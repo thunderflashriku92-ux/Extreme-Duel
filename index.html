@@ -17737,7 +17737,7 @@ const ROSTER_SRC = [
   ['jirachi','Jirachi','0385','steel psychic',[100,100,100,100,100,100],'doomdesire ironhead psychic thunderbolt','mythical'],
   ['deoxys','Deoxys','0386','psychic',[50,150,50,150,50,150],'psychoboost closecombat extremespeed icebeam','mythical'],
   ['darkrai','Darkrai','0491','dark',[70,90,90,135,90,125],'nastyplot darkpulse sludgebomb focusblast','mythical'],
-  ['arceus','Arceus','0493','normal',[120,120,120,120,120,120],'judgment nastyplot recover hyperbeam','mythical'],
+  ['arceus','Arceus','0493','normal',[120,120,120,120,120,120],'judgment extremespeed nastyplot recover','mythical'],
   ['victini','Victini','0494','psychic fire',[100,100,100,100,100,100],'vcreate zenheadbutt boltstrike uturn','mythical'],
   ['zeraora','Zeraora','0807','electric',[88,112,75,102,80,143],'bulkup plasmafists closecombat knockoff','mythical'],
   ['marshadow','Marshadow','0802','fighting ghost',[90,125,80,90,90,125],'spectralthief closecombat shadowclaw suckerpunch','mythical'],
@@ -20552,6 +20552,7 @@ class Fighter {
     SFX.dodge();
   }
   faint() {
+    if (typeof advBarHook === 'function' && advBarHook(this)) return;   /* final boss: another HP bar instead of fainting */
     this.state = 'faint'; this.clearAction(); this.status = null; this.hp = 0; this.tele.hide(); if (typeof advBtTalk === 'function') advBtTalk('faint', this);
     if (this.use3D) this.play3D('faint', false);
     else this.anim.play(this.pick(['Faint', 'Sleep', 'Hurt']), { loop:false });
@@ -34206,7 +34207,7 @@ function advKcInit() { const S = ADV.S; if (!S || !S.hero) return; if (S.kc && S
   S.kc = { v:4, plan, done:done0, wait:old.wait || {}, pos:old.pos || {} }; advSave(); }
 function advRoamInit() { const S = ADV.S; if (!S || !S.hero) return; advLegInit(); const L = advRoamList(); S.myth = S.myth || {};
   const held = new Set(advKcList().filter(k => k.myth && !S.kc.done[k.id]).map(k => k.myth)), fixed = new Set(Object.values(S.leg));
-  for (const id of Object.keys(S.myth)) if ((fixed.has(id) || ADV_MEM_IDS.has(id)) && S.myth[id] !== 'caught' && S.myth[id] !== 'held') delete S.myth[id];   /* now a floor legend / lives in the Memory Sanctuary */
+  for (const id of Object.keys(S.myth)) if ((fixed.has(id) || ADV_MEM_IDS.has(id)) && !(S.gkRoam && S.gkRoam[id]) && S.myth[id] !== 'caught' && S.myth[id] !== 'held') delete S.myth[id];   /* now a floor legend / lives in the Memory Sanctuary */
   for (const id of L) if (S.myth[id] == null) S.myth[id] = held.has(id) ? 'held' : 'sealed';
   for (const id of Object.keys(S.myth)) if (S.myth[id] === 'held' && !held.has(id) && !(S.tob || []).includes(id)) S.myth[id] = 'sealed';   /* its holder isn't in the Tower (no sprite yet): it roams instead */
   for (const id of Object.keys(S.myth)) if (typeof S.myth[id] === 'number' && S.myth[id] < 20) S.myth[id] = 'sealed';   /* rare encounters live on floor 20+ */
@@ -34222,7 +34223,8 @@ function advRoamInit() { const S = ADV.S; if (!S || !S.hero) return; advLegInit(
 const ADV_WAVES = 8, advBst = id => { const b = ROSTER[id] && ROSTER[id].base; return b ? b.hp + b.atk + b.def + b.spa + b.spd + b.spe : 600; };
 function advMythWave(id) { const S = ADV.S; S.mythW = S.mythW || {}; if (S.mythW[id] == null) { const L = ADV_MYTH.slice().sort((a, b) => advBst(a) - advBst(b) || (a < b ? -1 : 1)); L.forEach((k, i) => { if (S.mythW[k] == null) S.mythW[k] = Math.min(ADV_WAVES - 1, Math.floor(i * ADV_WAVES / L.length)); }); if (S.mythW[id] == null) S.mythW[id] = ADV_WAVES - 1; } return S.mythW[id]; }
 const advWaveFloor = id => 20 + 10 * advMythWave(id);
-function advMythFloor(not, id, near) { const S = ADV.S, lo = near ? Math.max(20, near - 10) : id ? advWaveFloor(id) : 20, hi = near ? Math.min(99, near + 10) : id ? Math.min(99, lo + 19) : 99;   /* near: a fleeing floor guardian stays around its own floor */
+function advMythFloor(not, id, near) { const S = ADV.S; if (id && S.gkRoam && S.gkRoam[id]) { id = null; near = null; }   /* roaming God Knights can turn up on any floor from 20 to 99 */
+  const lo = near ? Math.max(20, near - 10) : id ? advWaveFloor(id) : 20, hi = near ? Math.min(99, near + 10) : id ? Math.min(99, lo + 19) : 99;   /* near: a fleeing floor guardian stays around its own floor */
   const taken = new Set(Object.entries(S.myth || {}).filter(([k, v]) => k !== id && typeof v === 'number').map(([, v]) => v));
   const ok = f => f !== not && f % 10 !== 0 && !(S.leg && S.leg[f]) && !taken.has(f), C = [];
   for (let f = lo; f <= hi; f++) if (ok(f)) C.push(f); if (!C.length) for (let f = 20; f <= 99; f++) if (ok(f)) C.push(f);
@@ -34380,7 +34382,7 @@ function advUpWarp(m) { return m.ev.find(e => e.t === 'warp' && (advMapById(e.to
 function advLegObjs() { const S = ADV.S, m = ADV.m, f = m.floor; if (!(f > 0) || !S.leg || !S.leg[f]) return; let key = advLegKey(f), id = S.leg[f], two = false;
   if (ADV_LEG2[f] && ROSTER[ADV_LEG2[f]] && (S.beaten[key] || S.legend[key] === 'caught') && !advLeg2Done(f) && !ADV.legendAway[key + '.2']) { key += '.2'; id = ADV_LEG2[f]; two = true; }
   if (m.origin) { ADV.objs.push({ e:{ t:'portal', to:'down100', text:'Return to Floor 100?' }, key:'portalBack', x:m.origin.back.x, y:m.origin.back.y, px:m.origin.back.x, py:m.origin.back.y, face:'d' }); }
-  if (S.legend[key] === 'caught' || ADV.legendAway[key] || !ROSTER[id]) return; let w = m.origin ? { x:m.origin.x, y:m.origin.y - 1 } : advUpWarp(m);
+  if (S.legend[key] === 'caught' || S.legend[key] === 'roam' || ADV.legendAway[key] || !ROSTER[id]) return; let w = m.origin ? { x:m.origin.x, y:m.origin.y - 1 } : advUpWarp(m);
   if (!w && f === 100) { if (!S.t100 || S.t100.map !== m.id) { const t = advFarTile(12); S.t100 = { map:m.id, x:t.x, y:t.y }; } w = S.t100; }   /* Floor 100 has no stairs: the boss stands guard beside the way to the summit */
   if (!w) return;
   let spot = m.origin ? { x:m.origin.x, y:m.origin.y } : (m.gauntlet || m.sanct) ? { x:Math.floor(m.w / 2), y:Math.floor(m.h / 2) } : m.bossAt ? { x:m.bossAt.x, y:m.bossAt.y } : null; for (let r = 1; r <= 3 && !spot; r++) for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, 1], [1, -1], [-1, -1]]) { const x = w.x + dx * r, y = w.y + dy * r; if (advWalkable(m, x, y) && !m.ev.some(e => e.x === x && e.y === y)) { spot = { x, y }; break; } }
@@ -34745,6 +34747,8 @@ function advEndRest2(out, B) {
         if (e.myth) { ADV.legendAway[o.key] = 1; L = advMythMove(e.mon, `${nm} vanished in a flash of light!`); }
         else if (e.leg && (advLegKind(e.leg) === 'mid' || advLegKind(e.leg) === 'gate')) { const f = advMythFloor(e.leg, e.mon, e.leg); S.legGone = S.legGone || {}; S.legGone[e.leg] = 1; delete S.leg[e.leg]; S.myth = S.myth || {}; S.myth[e.mon] = f; S.mythLv = S.mythLv || {}; S.mythLv[e.mon] = +e.lv || 50;   /* guardians & gatekeepers flee and roam the Tower, stairs stay open */
           L = [`${nm} fled deeper into the Tower!`, `Your Pokédex picked up its signal: Floor ${f}.`]; }
+        else if (e.leg >= 91 && e.leg <= 99) { S.gkRoam = S.gkRoam || {}; S.gkRoam[e.mon] = 1; const f = advMythFloor(e.leg, e.mon); S.legend[o.key] = 'roam'; S.myth = S.myth || {}; S.myth[e.mon] = f; S.mythLv = S.mythLv || {}; S.mythLv[e.mon] = +e.lv || 90;   /* a God Knight left uncaught roams the top of the Tower */
+          L = [`${nm} fled into the Tower!`, `Your Pokédex picked up its signal: Floor ${f}.`]; }
         else if (e.ko === 'gone') { S.legend[o.key] = 'gone'; L = [`${nm} vanished. You won't see it again.`]; }
         else { ADV.legendAway[o.key] = 1; L = [`${nm} vanished into thin air… but it feels like it will return.`]; }
         advBuildObjs(); advSave(); advSay(L); };
@@ -35655,11 +35659,21 @@ function advApplyLv() { try { advTwistBattle(); } catch (e) {} const B = ADV.B; 
     if (w && B.ctx.totem && !w.tot && !w._callB) { w._callB = 1; setTimeout(() => { try { banner(`📣 The Totem called for help! ${ROSTER[w.id].name} appeared!`, '#ffd166', 1.4); } catch (e) {} }, 450); } }
   { const w = B.foes[B.fi]; if (w && w.al && game.foe && !w._alB) { w._alB = 1; const r = game.foe.hp / game.foe.maxHp; game.foe.maxHp = Math.round(game.foe.maxHp * 1.5); game.foe.hp = Math.max(1, Math.round(game.foe.maxHp * r)); }
     if (w && (w.sh || w.al) && !B.markT) { B.markT = 1; setTimeout(() => { try { banner(`${w.al ? 'α ALPHA ' : ''}${w.sh ? '✨ ' : ''}${ROSTER[w.id].name}!`, w.al ? '#ff5a5a' : '#ffe066', 1.5); } catch (e) {} }, 450); } }
-  for (const [sel, F] of [['#plateMe .nm', game.player], ['#plateThem .nm', game.foe]]) { const el = $(sel); if (el && F) el.innerHTML = esc(F.dispName || (F.def && F.def.name) || ROSTER[F.id].name) + advNameTag(F); + (F === game.foe && B.kind !== 'trainer' ? advCaughtTag(F.id) : ''); }
+  for (const [sel, F] of [['#plateMe .nm', game.player], ['#plateThem .nm', game.foe]]) { const el = $(sel); if (el && F) el.innerHTML = esc(F.dispName || (F.def && F.def.name) || ROSTER[F.id].name) + advNameTag(F) + (F === game.foe && B.kind !== 'trainer' ? advCaughtTag(F.id) : '') + (F === game.foe ? advBarStr(B) : ''); }
   if (B.kc && game.foe && B.fi === B.foes.length - 1 && B.foes.length > 1) { const r = game.foe.hp / game.foe.maxHp; game.foe.maxHp = Math.round(game.foe.maxHp * 1.5); game.foe.hp = Math.max(1, Math.round(game.foe.maxHp * r)); if (!B.aceT) { B.aceT = 1; setTimeout(() => { try { banner(`🔥 ACE · ${ROSTER[game.foe.id].name}`, '#ff6b6b', 1.4); } catch (e) {} }, 500); } }
   if (B.kind === 'legend' && game.foe) { const r = game.foe.hp / game.foe.maxHp; game.foe.maxHp *= 2; game.foe.hp = Math.max(1, Math.round(game.foe.maxHp * r)); }   /* boss: double HP */
+  if (B.kind === 'legend' && game.foe && game.foe.id === 'arceus' && ADV.m && ADV.m.floor === 101 && !B.bars) B.bars = { max:ADV_ARC_BARS, left:ADV_ARC_BARS };
   advBossForm(); }
 /* gauntlet bosses fight in their Mega / Primal / Ultra / Crowned form the whole battle, at full form stats (no timer) */
+/* Arceus (Hall of Origin): 3 HP bars. When one breaks the plates shift — a moment it can't be hurt — and Recover's PP comes back */
+const ADV_ARC_BARS = 3;
+const advBarStr = B => B && B.bars ? ' <span style="color:#ffd166;letter-spacing:1px">' + '◆'.repeat(B.bars.left) + '<span style="opacity:.3">' + '◆'.repeat(B.bars.max - B.bars.left) + '</span></span>' : '';
+function advBarHook(f) { const B = ADV.B; if (!B || f !== game.foe || B.kind !== 'legend' || !B.bars || B.bars.left <= 1) return false;
+  B.bars.left--; f.hp = f.maxHp; f.iframes = Math.max(f.iframes || 0, 2.2); f.status = null; try { f.clearAction(); } catch (e) {} f.state = 'idle';
+  const ri = (f.moves || []).findIndex(m => m.key === 'recover'); if (ri >= 0 && f.pp && f.moves[ri].pp) f.pp[ri] = f.moves[ri].pp;
+  const n = B.bars.max - B.bars.left + 1; try { banner(n === B.bars.max ? `⚠ ${ROSTER[f.id].name} unleashes its true power! (Bar ${n}/${B.bars.max})` : `✦ The plates shift! ${ROSTER[f.id].name} rises again! (Bar ${n}/${B.bars.max})`, '#ffd166', 1.8); } catch (e) {}
+  if (B.bars.left === 1 && f.stage) { for (const k of ['atk', 'spa', 'spe']) f.stage[k] = Math.min(6, (f.stage[k] || 0) + 1); }   /* last bar: +1 Atk, Sp. Atk, Speed */
+  const el = $('#plateThem .nm'); if (el) el.innerHTML = esc(f.dispName || ROSTER[f.id].name) + advBarStr(B); try { updateHud(); } catch (e) {} return true; }
 function advBossForm() { const B = ADV.B, F = game.foe, o = B && B.ctx && B.ctx.legend, it = o && o.e && o.e.form; if (!F || !it || B.kind !== 'legend') return;
   const v = megaVar(it), M = MEGA[F.id] && MEGA[F.id][v]; if (!M) return; const b = ROSTER[F.id].base, keys = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
   const full = () => { F.preMega = F.preMega || { stats:Object.assign({}, F.stats), speed:F.speed }; for (let i = 1; i < 6; i++) { const k = keys[i]; F.stats[k] = Math.round(F.preMega.stats[k] * M.b[i] / b[k]); } F.speed = (F.preMega.speed || F.speed) * speedOf(M.b[5]) / speedOf(b.spe); F.megaT = Infinity; F.megaPerm = true; };
@@ -36484,10 +36498,12 @@ function advCatchChance(f, k) { const B = ADV.B, w = B.foes[B.fi], r = ROSTER[w.
   const d = document.createElement('div'); d.id = 'advBalls'; document.body.appendChild(d); const d2 = document.createElement('div'); d2.id = 'advSw'; document.body.appendChild(d2);
   for (const D of [d, d2]) D.addEventListener('pointerdown', e => { const b = e.target.closest('[data-b],[data-sw],[data-run],[data-pick]'); if (!b) return; e.preventDefault(); e.stopPropagation(); if (b.dataset.pick) { SFX.click(); const v = b.dataset.pick; if (v === 'open') { ADV.ballOpen = true; ADV.swOpen = false; } else if (v === 'x') ADV.ballOpen = false; else { ADV.ballSel = v; ADV.ballOpen = false; } return advBallBar(); } if (b.dataset.run) { SFX.click(); return advRunAway(); } if (b.dataset.b) return advBattleThrow(b.dataset.b); const v = b.dataset.sw; if (v === 'open') { ADV.swOpen = true; ADV.ballOpen = false; } else if (v === 'x') ADV.swOpen = false; else { ADV.swOpen = false; advSwitchWait(+v); } advBallBar(); });
   setInterval(advBallBar, 250); })();
+/* God Knights (Floors 91–99) and Arceus (101): no balls mid-fight — win first, then you can catch */
+const advNoBattleCatch = () => !!(ADV.B && ADV.B.kind === 'legend' && ADV.m && ((ADV.m.floor >= 91 && ADV.m.floor <= 99) || ADV.m.floor === 101));
 function advBallBar() { const el = $('#advBalls'), B = ADV.B, S = ADV.S; if (!el) return;
   const on = !!(B && game.match && game.match.adv && game.mode === 'battle' && !ADV.throwing && game.foe && game.foe.hp > 0 && game.player && game.player.hp > 0);
   const sw = $('#advSw'); el.classList.toggle('on', on); if (sw) sw.classList.toggle('on', on); if (!on) { ADV.swOpen = false; ADV.ballOpen = false; return; }
-  const others = S.party.map((q, i) => [q, i]).filter(([q, i]) => i !== B.pi && q.hp > 0), wildish = B.kind === 'wild' || B.kind === 'legend', cd = (ADV.swT || 0) > performance.now() || !!ADV.swUsed;
+  const others = S.party.map((q, i) => [q, i]).filter(([q, i]) => i !== B.pi && q.hp > 0), wildish = (B.kind === 'wild' || B.kind === 'legend') && !advNoBattleCatch(), cd = (ADV.swT || 0) > performance.now() || !!ADV.swUsed;
   const swBest = ADV.swOpen ? advBestPick(others) : null;
   const shtml = ADV.swOpen ? others.map(([q, i]) => `<button data-sw="${i}" style="flex-wrap:wrap;justify-content:flex-end;max-width:260px">${esc(ROSTER[q.id].name)} <small>Lv ${q.lv} · ${Math.round(q.hp * 100)}%</small><span style="flex-basis:100%;text-align:right;line-height:1">${advMatchTags(q, i === swBest, true)}</span></button>`).join('') + '<button data-sw="x">✕ Close</button>'
     : ADV.ballOpen ? ADV_BALLS.filter(([k]) => S.bag[k] > 0).map(([k]) => `<button data-pick="${k}">${advIcon(k)} ${advItemName(k)} ×${S.bag[k]}${wildish ? advPctTag(advCatchChance(game.foe, k)) : ''}</button>`).join('') + '<button data-pick="x">✕ Close</button>'
@@ -36504,7 +36520,7 @@ function advSwitchWait(i) { if (!ADV.B || game.mode !== 'battle') return; if (ad
     if (!ADV.swWait) { ADV.swWait = performance.now(); try { toast('Switching when the move ends…'); } catch (e) {} } clearTimeout(ADV.swWT); ADV.swWT = setTimeout(() => advSwitchWait(i), 120); return; }
   ADV.swWait = 0; advSwitchTo(i); }
 function advBattleThrow(k) { const B = ADV.B, S = ADV.S, p = game.player, f = game.foe;
-  if (!B || (B.kind !== 'wild' && B.kind !== 'legend') || game.mode !== 'battle' || ADV.throwing || !p || !f || f.hp <= 0 || !(S.bag[k] > 0)) return;
+  if (!B || (B.kind !== 'wild' && B.kind !== 'legend') || advNoBattleCatch() || game.mode !== 'battle' || ADV.throwing || !p || !f || f.hp <= 0 || !(S.bag[k] > 0)) return;
   if (!advHasRoom()) { toast('Your party and PC are full'); return; }
   { const live = advBattleBusy();   /* wait for moves to finish, then throw */
     if (live && !(ADV.throwWait && performance.now() - ADV.throwWait > 3500)) { if (!ADV.throwWait) { ADV.throwWait = performance.now(); try { toast('Getting ready to throw…'); } catch (e) {} } clearTimeout(ADV.throwT); ADV.throwT = setTimeout(() => advBattleThrow(k), 120); return; }
