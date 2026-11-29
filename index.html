@@ -2494,6 +2494,19 @@ body.mpv #hud,body.mpv #actions,body.mpv #pauseBtn,body.mpv #stickZone,body.mpv 
 
 </head>
 <body>
+<div id="bootLoad"><div class="bl-ball"></div><h1>EXTREME DUEL</h1><small>TOWER OF GODS</small><div class="bl-bar"><i></i></div><p id="bootTip">Loading the Tower…</p><span id="bootPct">0%</span></div>
+<style>#bootLoad{position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:16px;box-sizing:border-box;background:radial-gradient(circle at 50% 30%,#3a2366,#140b26 60%,#07040f);color:#fff;font:600 14px/1.4 system-ui,sans-serif;text-align:center;transition:opacity .45s}
+#bootLoad.out{opacity:0;pointer-events:none}#bootLoad h1{margin:14px 0 0;font:italic 900 clamp(30px,8vw,54px)/1 system-ui,sans-serif;letter-spacing:.04em;background:linear-gradient(#fff3b0,#ffb347 55%,#e8541c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 #0008)}
+#bootLoad small{letter-spacing:.42em;opacity:.8;font-size:12px}#bootLoad .bl-bar{width:min(320px,80vw);height:10px;margin-top:22px;border-radius:6px;background:#ffffff22;overflow:hidden}#bootLoad .bl-bar i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,#e8541c,#ffd166);transition:width .3s}
+#bootLoad p{margin:12px 0 0;max-width:420px;min-height:40px;opacity:.9;font-weight:500}#bootLoad span{font-size:12px;opacity:.6}
+#bootLoad .bl-ball{width:64px;height:64px;border-radius:50%;border:4px solid #111;background:linear-gradient(#e8341c 0 46%,#111 46% 54%,#f4f4f4 54%);position:relative;animation:blSpin 1.1s cubic-bezier(.5,0,.5,1) infinite}
+#bootLoad .bl-ball::after{content:'';position:absolute;left:50%;top:50%;width:16px;height:16px;margin:-12px 0 0 -12px;border-radius:50%;background:#f4f4f4;border:4px solid #111}@keyframes blSpin{to{transform:rotate(360deg)}}</style>
+<script>(function(){var t0=Date.now(),T=['Tip: Floors 91–99 are guarded by the God Knights, mightiest legends of all.','Tip: Relive legendary moments in the Memory Sanctuary in Tower City.','Tip: Paradox Pokémon hide on high floors. About 1 in 200 encounters!','Tip: Beat a floor boss to raise your level cap.','Tip: Battles are real-time. Move to dodge, tap moves to attack!','Tip: Give a Mega Stone to your Pokémon in Bag → Held to Mega Evolve.','Tip: Auto Battle can grind for you, but bosses must be fought by hand.','Tip: Roaming legends move to another floor if they get away.'],i=Math.floor(Math.random()*T.length),d=false;
+function $(x){return document.getElementById(x)}function tip(){var p=$('bootTip');if(p)p.textContent=T[i++%T.length]}
+function tick(){if(d)return;var s=(Date.now()-t0)/1000,v=Math.round(95*(1-Math.exp(-s/9)));var b=document.querySelector('#bootLoad .bl-bar i');if(b)b.style.width=v+'%';var c=$('bootPct');if(c)c.textContent=v+'%'}
+tip();var iv=setInterval(tick,200),it=setInterval(tip,3500);
+function done(){if(d)return;d=true;clearInterval(iv);clearInterval(it);var L=$('bootLoad');if(!L)return;var b=L.querySelector('.bl-bar i');b.style.width='100%';$('bootPct').textContent='100%';setTimeout(function(){L.classList.add('out');setTimeout(function(){L.remove()},500)},250)}
+if(document.readyState!=='loading')done();else document.addEventListener('DOMContentLoaded',done);})();</script>
 <div id="app">
   <div id="stage"></div>
 
@@ -33651,7 +33664,7 @@ function advTalk(o) { const e = o.e, who = e.name, S = ADV.S; ADV.sp = o; if (e.
       else if (g[0] === 'item' && g[1]) { const n = Math.max(1, +g[2] || 1); S.bag[g[1]] = (S.bag[g[1]] || 0) + n; advSay([`You received ${advItemName(g[1])}${n > 1 ? ' ×' + n : ''}!`, `You put it in the Bag.`]); }
       advSave(); }); }
   if (role === 'center') advTip('center', 'Pokémon Centers heal your whole party for free, and the PC stores extra Pokémon. If you lose, you return to the last one you used.');
-  if (role === 'mart') advTip('mart', 'Poké Marts sell Poké Balls and potions. Your money is shown at the top right.');
+  if (role === 'mart') advTip('mart', 'Poké Marts sell Poké Balls, medicine, daily TMs, battle items and Z-Crystals. Every 10 floors you clear, two new Mega Stones go on sale!');
   if (role === 'center') return advSay(e.text ? advPages(e.text, who) : ['Welcome to the Pokémon Center!'], () => advAsk('Shall we heal your Pokémon?', ['Heal', 'Use the PC', '⚔️ Link Battle', 'No thanks'], i => {
     if (!S.pcLink) { S.pcLink = 1; advTip('pcapp', 'Rotom linked to the PC! Open Rotom → PC anywhere to swap Pokémon. Healing and buying slots still need a Pokémon Center.'); }
     if (i === 0) { for (const p of S.party) p.hp = 1; S.center = { map:ADV.m.id, x:ADV.x, y:ADV.y }; advSave(); if (!advSnd('heal', { duck:7 })) try { SFX.heal ? SFX.heal() : SFX.click(); } catch (er) {} advSay(['♪ Your Pokémon are fully healed!', 'We hope to see you again!']); }
@@ -33687,7 +33700,7 @@ function advArrive() { advGoal('steps'); try { advEggStep(); } catch (e) {} cons
   advSeeStairs(); advSpot(); advKcCheck(); }
 /* ---------- Tower of Gods: floors, rest area, sealed stairs, Rotom Elevator ---------- */
 function advTeleport(t, x, y) { try { advSpeedCheck(t); } catch (e) {} advFade(0.45); ADV.legendAway = {}; ADV.visit = null; ADV.m = t; ADV.x = ADV.px = x; ADV.y = ADV.py = y; Object.assign(ADV.fol, { x, y, px:x, py:y }); ADV.roam = []; ADV.roamT = 1.5; advBuildObjs();
-  for (const w of advWild(t)) try { ensureSprite(w.id); } catch (er) {} advFloorIn(true); advSave(); if (ADV.m && ADV.m.id === 'memsanct') setTimeout(() => advTip('memsanct', 'This is the Memory Sanctuary! Talk to the glowing Memory Stone in the middle. Each disc is a hero\'s memory — if you hold their keepsake, you can relive the moment their legendary appeared, then battle and catch it.'), 1200); }
+  for (const w of advWild(t)) try { ensureSprite(w.id); } catch (er) {} advFloorIn(true); advSave(); if (ADV.m && ADV.m.name === 'Tower City' && ADV.S.firstB) setTimeout(() => advTip('city', 'Welcome to Tower City! The Pokémon Center heals your team for free, and the golden temple is the Memory Sanctuary — relive legendary moments and battle those legends. The stairs up to Floor 1 are where your climb begins!'), 900); if (ADV.m && ADV.m.id === 'memsanct') setTimeout(() => advTip('memsanct', 'This is the Memory Sanctuary! Talk to the glowing Memory Stone in the middle. Each disc is a hero\'s memory — if you hold their keepsake, you can relive the moment their legendary appeared, then battle and catch it.'), 1200); }
 /* the Tower's Ground Floor: the map marked as Rest Area, else the one named "Ground Floor", else the map the stairs of Floor 1 lead down to */
 const advRestMap = () => ADV.P.maps.find(q => q.rest) || ADV.P.maps.find(q => !(q.floor > 0) && /ground\s*floor/i.test(q.name || '')) || (() => { const f1 = ADV.P.maps.find(q => q.floor === 1), w = f1 && f1.ev.find(e => e.t === 'warp' && !((advMapById(e.to) || {}).floor > 0)); return w ? advMapById(w.to) : null; })();
 /* first arrival on a floor (or the rest area) = its start point for the Elevator */
@@ -33696,7 +33709,7 @@ function advFloorIn(show) { const S = ADV.S, m = ADV.m; S.reach = S.reach || {};
   if (m.floor > 0 && S.lastFl !== m.id) { S.lastFl = m.id; advGoal('floors'); const OB = advOutbreak(); if (OB && advBiome(m) === OB.bio) setTimeout(() => toast(`🔥 Outbreak! ${ROSTER[OB.id].name} are swarming this floor`), 1400); } else if (!(m.floor > 0)) S.lastFl = null;
   ADV.entry = S.reach[m.id]; advSeeStairs();
   if (show) { const F = $('#advFloor'); const bi = ADV_BIOMES[advBiome(m)]; F.innerHTML = m.rest ? `<b>GROUND FLOOR</b><small>Rest Area · ${esc(m.name)}</small>` : `${bi ? `<i>${bi.ic}</i>` : ''}<b>FLOOR ${m.floor}</b><small>${esc(m.name)}</small>${first ? '<em>NEW FLOOR</em>' : ''}`; F.classList.add('on'); clearTimeout(advFloorIn.t); advFloorIn.t = setTimeout(() => F.classList.remove('on'), 2200); }
-  if (m.floor > 0 && first) advTip('elevator', 'New floor! Find the stairs to climb higher. Standing at the stairs or where you arrived, open Rotom → Elevator to go back to the Rest Area or any floor you reached.'); }
+  if (m.floor > 0 && first) advTip('elevator', 'New floor! Find the stairs to climb higher — beat floor bosses to raise your level cap. Floors 91 to 99 hold the God Knights, the mightiest legends of all. Standing at the stairs or where you arrived, open Rotom → Elevator to go back to the Rest Area or any floor you reached.'); }
 /* stairs show on the Rotom map once you've been near them */
 function advSeeStairs() { const S = ADV.S, m = ADV.m; if (!(m.floor > 0)) return; S.found = S.found || {};
   S.reach = S.reach || {};
@@ -34738,7 +34751,7 @@ function advEndRest2(out, B) {
       const caught = () => { if (e.myth) S.myth[e.mon] = 'caught'; S.legend[o.key] = 'caught'; S.beaten[o.key] = 1; advBuildObjs(); };
       ADV.catch = { id:e.mon, lv:Math.max(1, Math.min(100, +e.lv || 50)), mon:null, x:o.x, y:o.y, tries:3, anim:null, legend:{ o, flee, caught } }; advCatchUI();
       advSay([`${nm} fainted!`, ...B.log, 'Now\'s your chance — throw a Poké Ball before it recovers!']); }
-    else if (B.kind === 'wild') { const q = B.ctx.q, w = B.foes[0]; ADV.catch = { id:w.id, lv:w.lv, mon:w, x:q.x, y:q.y, tries:3, anim:null }; advCatchUI(); advTip('catch', 'It fainted! Throw as many Poké Balls as you like. Better balls catch more easily, and legendaries are hard!'); advSay([`The wild ${ROSTER[w.id].name} fainted!`, ...B.log, 'Throw a Poké Ball to catch it!']); }
+    else if (B.kind === 'wild') { advTip('gear', 'Nice! Give Mega Stones, Z-Crystals or the Dynamax Band to your Pokémon in Bag → Held to use them in battle. Auto Battle can grind for you too — but floor bosses must be fought by hand!'); const q = B.ctx.q, w = B.foes[0]; ADV.catch = { id:w.id, lv:w.lv, mon:w, x:q.x, y:q.y, tries:3, anim:null }; advCatchUI(); advTip('catch', 'It fainted! Throw as many Poké Balls as you like. Better balls catch more easily, and legendaries are hard!'); advSay([`The wild ${ROSTER[w.id].name} fainted!`, ...B.log, 'Throw a Poké Ball to catch it!']); }
     else { const o = B.ctx.o, e = o.e; if (!e.evStat && !S.beaten[o.key]) try { advTPGain(advTPts(o), `${e.name || 'Trainer'} (${ADV_TIERS[advTRank(o)].n})`); } catch (er) {} if (!e.evStat) S.beaten[o.key] = 1; const pz = advPrize(e.prize) * (advTwist() === 'gold' ? 2 : 1); S.money += pz; const capM = advRaiseCap(e.cap) || advGateCap(e); ADV.sp = o;
       const kw = e.kc ? advKcWin(o) : [];
       advSay([...advPages(e.lose, e.name || 'Trainer'), pz ? `You got ₽${pz.toLocaleString()} for winning!${advVip() ? ' 👑' : ''}` : '', ...kw, capM, ...B.log], () => { if (e.vanish === 'vanish') { advFade(0.3); ADV.objs = ADV.objs.filter(q => q !== o); } }); }
@@ -34760,13 +34773,20 @@ function advXpScreen(B, done) { const S = ADV.S, X = B.xp || new Map();
     P.onclick = e => { if (!e.target.closest('[data-x]')) return; if (!fin) { t0 = -1e9; return; } SFX.click(); advPanelClose(); done(); }; }); }
 
 /* ---------- catching: 3 throws at the fainted Pokémon ---------- */
+/* caught already? a little Poké Ball next to the name, like the real games; NEW if you've never caught one */
+const advCaught = id => !!(ADV.S && ADV.S.dex && ADV.S.dex[id] >= 2);
+const advCaughtTag = id => advCaught(id) ? '<span title="Caught" style="display:inline-block;width:.85em;height:.85em;margin-left:5px;vertical-align:-.08em;border-radius:50%;border:1.5px solid #222;background:linear-gradient(#e8341c 0 44%,#222 44% 56%,#fff 56%)"></span>'
+  : '<span title="Not caught yet" style="display:inline-block;margin-left:5px;padding:0 5px;border-radius:6px;background:#ffd166;color:#3a2a00;font:800 .62em/1.5 system-ui;letter-spacing:.06em;vertical-align:.12em">NEW</span>';
 function advCatchUI() { const C = ADV.catch, el = $('#advCatch'); if (!C) { el.classList.remove('on'); el.innerHTML = ''; return; } const S = ADV.S;
-  el.innerHTML = `<div class="cinfo">${esc(ROSTER[C.id].name)} Lv${C.lv} · throw as many balls as you like</div>` + ADV_BALLS.filter(([k]) => S.bag[k] > 0 || k === 'pokeball').map(([k]) => `<button data-b="${k}"${S.bag[k] > 0 && !C.anim ? '' : ' disabled'}>${advIcon(k)} ${advItemName(k)} ×${S.bag[k] || 0}</button>`).join('') + `<button data-b="leave"${C.anim ? ' disabled' : ''}>Leave it</button>`;
+  el.innerHTML = `<div class="cinfo">${esc(ROSTER[C.id].name)}${advCaughtTag(C.id)} Lv${C.lv} · ${advCaught(C.id) ? 'already in your Pokédex' : 'not caught yet!'}</div>` + ADV_BALLS.filter(([k]) => S.bag[k] > 0 || k === 'pokeball').map(([k]) => `<button data-b="${k}"${S.bag[k] > 0 && !C.anim ? '' : ' disabled'}>${advIcon(k)} ${advItemName(k)} ×${S.bag[k] || 0}${advPctTag(advKoChance(C.id, k))}</button>`).join('') + `<button data-b="leave"${C.anim ? ' disabled' : ''}>Leave it</button>`;
   el.classList.add('on'); el.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { if (b.dataset.b === 'leave') { advCatchEnd(false, true); return; } advThrow(b.dataset.b); }); }
+/* chance that one throw catches it: the ball's power × how hard the Pokémon is to catch (legendary / mythical) */
+const advPctTag = c => { const p = Math.round(c * 100); return `<b style="margin-left:4px;padding:0 6px;border-radius:7px;background:${p >= 90 ? '#2e9b55' : p >= 45 ? '#c98a14' : '#c0392b'};color:#fff">${p}%</b>`; };
+function advKoChance(id, ball) { const mult = (ADV_BALLS.find(b => b[0] === ball) || [0, 1])[1]; if (mult >= 255) return 1; const base = ROSTER[id].group === 'mythical' ? 0.12 : isLegend(id) ? 0.16 : 0.5; return Math.min(0.97, base * mult); }
 function advThrow(ball) { const C = ADV.catch, S = ADV.S; if (!C || C.anim || !(S.bag[ball] > 0) || ADV.msg) return; SFX.click();
   if (!advHasRoom()) { advSay(['Your party and PC are full!', `Release a Pokémon or unlock another PC box at a Pokémon Center (${S.box.length}/${advSlots()} slots used).`]); return; }
-  S.bag[ball]--; const mult = ADV_BALLS.find(b => b[0] === ball)[1], base = ROSTER[C.id].group === 'mythical' ? 0.12 : isLegend(C.id) ? 0.16 : 0.5;
-  const ok = mult >= 255 || Math.random() < Math.min(0.97, base * mult), shakes = ok ? 3 : Math.floor(Math.random() * 3);
+  S.bag[ball]--;
+  const ok = Math.random() < advKoChance(C.id, ball), shakes = ok ? 3 : Math.floor(Math.random() * 3);
   C.anim = { t:0, ball, ok, shakes }; advCatchUI(); }
 function advCatchTick(dt) { if (ADV.flee && (ADV.flee.t += dt) > 1.1) ADV.flee = null; const C = ADV.catch; if (!C || !C.anim) return; const A = C.anim; A.t += dt; const end = 0.55 + 0.45 * A.shakes + (A.ok ? 0.8 : 0.3);   /* success: the light holds blue a moment first */
   if (A.t >= end && !A.done) { A.done = true;
@@ -35635,7 +35655,7 @@ function advApplyLv() { try { advTwistBattle(); } catch (e) {} const B = ADV.B; 
     if (w && B.ctx.totem && !w.tot && !w._callB) { w._callB = 1; setTimeout(() => { try { banner(`📣 The Totem called for help! ${ROSTER[w.id].name} appeared!`, '#ffd166', 1.4); } catch (e) {} }, 450); } }
   { const w = B.foes[B.fi]; if (w && w.al && game.foe && !w._alB) { w._alB = 1; const r = game.foe.hp / game.foe.maxHp; game.foe.maxHp = Math.round(game.foe.maxHp * 1.5); game.foe.hp = Math.max(1, Math.round(game.foe.maxHp * r)); }
     if (w && (w.sh || w.al) && !B.markT) { B.markT = 1; setTimeout(() => { try { banner(`${w.al ? 'α ALPHA ' : ''}${w.sh ? '✨ ' : ''}${ROSTER[w.id].name}!`, w.al ? '#ff5a5a' : '#ffe066', 1.5); } catch (e) {} }, 450); } }
-  for (const [sel, F] of [['#plateMe .nm', game.player], ['#plateThem .nm', game.foe]]) { const el = $(sel); if (el && F) el.innerHTML = esc(F.dispName || (F.def && F.def.name) || ROSTER[F.id].name) + advNameTag(F); }
+  for (const [sel, F] of [['#plateMe .nm', game.player], ['#plateThem .nm', game.foe]]) { const el = $(sel); if (el && F) el.innerHTML = esc(F.dispName || (F.def && F.def.name) || ROSTER[F.id].name) + advNameTag(F); + (F === game.foe && B.kind !== 'trainer' ? advCaughtTag(F.id) : ''); }
   if (B.kc && game.foe && B.fi === B.foes.length - 1 && B.foes.length > 1) { const r = game.foe.hp / game.foe.maxHp; game.foe.maxHp = Math.round(game.foe.maxHp * 1.5); game.foe.hp = Math.max(1, Math.round(game.foe.maxHp * r)); if (!B.aceT) { B.aceT = 1; setTimeout(() => { try { banner(`🔥 ACE · ${ROSTER[game.foe.id].name}`, '#ff6b6b', 1.4); } catch (e) {} }, 500); } }
   if (B.kind === 'legend' && game.foe) { const r = game.foe.hp / game.foe.maxHp; game.foe.maxHp *= 2; game.foe.hp = Math.max(1, Math.round(game.foe.maxHp * r)); }   /* boss: double HP */
   advBossForm(); }
@@ -35823,26 +35843,9 @@ const ADV_GUIDE_TOUR = () => { const app = (k, t) => ({ el:`#advPanel .rp-app[da
   { el:'#advTop .atc', t:'Your name and money. Tap here any time to open your Trainer Card.' },
   { el:'#advLoc', t:'Where you are. On Tower floors it also shows your level cap — Pokémon can\'t level past it until you beat that floor\'s boss.' },
   { el:'#advTop [data-a="menu"]', tap:true, t:'Now tap me — 📱 Rotom — to open the phone!' },
-  app('party', 'Pokémon: your team. See Summaries, switch moves, give or take held items and pick your lead.'),
-  app('bag', 'Bag: medicine, Poké Balls, TMs and Held items. TMs are reusable — teach one to as many Pokémon as you like!'),
-  app('dex', 'Pokédex: every Pokémon you\'ve seen and caught, with where to find them.'),
-  app('map', 'Map: Tower City and every floor you\'ve reached.'),
-  app('radar', 'PokéRadar: shows the Pokémon living on this floor, including rare ones.'),
-  app('lift', 'Elevator: standing at the stairs or where you arrived on a floor, ride back to Tower City or up to any floor you\'ve reached.'),
-  app('pc', 'PC: once I link to a Pokémon Center\'s PC, you can swap Pokémon from your boxes anywhere.'),
-  app('goals', 'Daily Goals: small tasks every day for extra rewards.'),
-  app('card', 'Trainer Card: your Challenger Card, badges and records.'),
-  app('vip', 'VIP: perks like double EXP and the VIP Shop, bought with in-game money.'),
-  app('tips', 'Tips: everything I teach you is saved here, so you can read it again.'),
-  app('set', 'Settings: shortcuts, sounds… and you can replay this tour from here.'),
-  { t:"That's the phone! Close it with B or the back button. Now, about Tower City…", before:() => { try { advPanelClose(); } catch (e) {} } },
-  { t:'The Pokémon Center heals your whole team for free. If you ever lose, you wake up at the last one you used.' },
-  { t:'The Poké Mart sells Poké Balls, medicine, daily TMs, battle items and Z-Crystals. Every 10 floors you clear, two new Mega Stones go on sale!' },
-  { t:'The golden temple is the Memory Sanctuary. Talk to the Memory Stone inside with a hero\'s keepsake to relive a legendary moment — and battle that legendary!' + (hasKeep ? ' Your own keepsake is already in your Bag.' : '') + ' Other heroes\' keepsakes come from beating them in the Tower.' },
-  { t:'To climb, find the stairs on each floor. Beat floor bosses to raise your level cap. Floors 91 to 99 hold the mightiest legends of all…' },
-  { t:'Battles are real-time! Move to dodge and tap moves to attack. Give Mega Stones, Z-Crystals or the Dynamax Band to your Pokémon in Bag → Held to use them in battle.' },
-  { t:'Auto Battle can grind for you, even with your phone upright. But floor bosses are too smart for it — you\'ll have to fight those yourself!' },
-  { t:'That\'s everything! I\'ll pop up with more tips when something new happens. Good luck, challenger — bzzt!' } ]; };
+  { t:"Each app explains itself the first time you open it, so explore at your own pace! Close the phone with B or the back button.", before:() => { try { advPanelClose(); } catch (e) {} } },
+  { t:'Battles are real-time! Move to dodge and tap a move to attack. Let\'s try one right now — a wild Pokémon is coming!' } ]; };
+const ADV_APP_TIPS = {party:'Pokémon: your team. See Summaries, switch moves, give or take held items and pick your lead.', bag:'Bag: medicine, Poké Balls, TMs and Held items. TMs are reusable — teach one to as many Pokémon as you like!', dex:'Pokédex: every Pokémon you\'ve seen and caught, with where to find them.', map:'Map: Tower City and every floor you\'ve reached.', radar:'PokéRadar: shows the Pokémon living on this floor, including rare ones.', lift:'Elevator: standing at the stairs or where you arrived on a floor, ride back to Tower City or up to any floor you\'ve reached.', pc:'PC: once I link to a Pokémon Center\'s PC, you can swap Pokémon from your boxes anywhere.', goals:'Daily Goals: small tasks every day for extra rewards.', card:'Trainer Card: your Challenger Card, badges and records.', vip:'VIP: perks like double EXP and the VIP Shop, bought with in-game money.', tips:'Tips: everything I teach you is saved here, so you can read it again.', set:'Settings: shortcuts, sounds… and you can replay this tour from here.' };   /* Rotom explains each app the first time you open it */
 function advGuide(steps, done) { const old = document.getElementById('advGuide'); if (old) old.remove(); ADV.guide = true; ADV.hold = null; let i = -1, block = null;
   const o = document.createElement('div'); o.id = 'advGuide'; o.innerHTML = `<style>#advGuide{position:fixed;inset:0;z-index:9000;pointer-events:auto}#advGuide.tap{pointer-events:none}#advGuide .gH{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(5,8,20,.62),0 0 0 3px #ffd76a,0 0 18px 4px #ffd76a99;transition:all .25s;pointer-events:none;animation:gPulse 1.2s ease-in-out infinite}
   #advGuide .gH.none{left:50%!important;top:50%!important;width:0!important;height:0!important;box-shadow:0 0 0 9999px rgba(5,8,20,.62)}@keyframes gPulse{50%{box-shadow:0 0 0 9999px rgba(5,8,20,.62),0 0 0 3px #fff,0 0 26px 8px #ffd76acc}}
@@ -35868,7 +35871,10 @@ function advGuide(steps, done) { const old = document.getElementById('advGuide')
   B.querySelector('.gN').onclick = e => { e.stopPropagation(); show(); }; B.querySelector('.gS').onclick = e => { e.stopPropagation(); end(); };
   o.addEventListener('click', e => { if (e.target === o || e.target === H) show(); }); show(); }
 function advGuideStart(force) { const S = ADV.S; if (!S || (S.tips && S.tips.guide1 && !force)) return; S.tips = S.tips || {}; S.tips.guide1 = 'Rotom gave you the tour of the Tower. Replay it any time from Rotom → Settings.'; advSave();
-  const go = () => { if (ADV.msg || ADV.B || ADV.fx || ADV.catch) return setTimeout(go, 600); try { advPanelClose(); } catch (e) {} advGuide(ADV_GUIDE_TOUR()); }; setTimeout(go, 500); }
+  const go = () => { if (ADV.msg || ADV.B || ADV.fx || ADV.catch) return setTimeout(go, 600); try { advPanelClose(); } catch (e) {} advGuide(ADV_GUIDE_TOUR(), force ? null : advFirstBattle); }; setTimeout(go, 500); }
+/* a practice battle the moment the tour ends: new players fight within the first minute */
+function advFirstBattle() { const S = ADV.S; if (!S || S.firstB || ADV.B || !ADV.m) return; S.firstB = 1; advSave(); const P = ['pidgeot', 'raichu', 'lopunny', 'ampharos'].filter(id => ROSTER[id]), id = P[Math.floor(Math.random() * P.length)]; if (!id) return;
+  const x = ADV.x, y = ADV.y + 1; setTimeout(() => { if (ADV.B || ADV.msg) return; advSay([`A wild ${ROSTER[id].name} jumped out!`], () => advWildTouch({ id, lv:Math.max(5, ADV_START_LV - 3), x, y, px:x, py:y, dir:'u', t:1, born:0 })); }, 400); }
 function advTip(key, text, force) { const S = ADV.S; if (!S) return; S.tips = S.tips || {}; if (S.tips[key]) return; S.tips[key] = text; advSave();
   if (S.tipsOff && !force) return; if (!['battle', 'catch', 'trainer', 'level'].includes(key) && key !== 'phone') { const go = () => { if (ADV.guide || ADV.msg || ADV.B || ADV.fx || ADV.catch) return setTimeout(go, 700); advGuide([{ t:text }]); }; return setTimeout(go, 300); }
   ADV_TIPQ.push(text); if (ADV_TIPQ.length === 1) advTipShow(); }
@@ -36347,7 +36353,7 @@ function advRadarDraw(ctx, scr, sz, W, H) { const p = advTgtPos(); if (!p || ADV
 const ADV_APPS = { dex:['📖', 'Pokédex', '#e8473c'], party:['<svg viewBox="0 0 32 32" width="32" height="32"><path d="M2 16a14 14 0 0 1 28 0z" fill="#ee2b2b"/><path d="M2 16a14 14 0 0 0 28 0z" fill="#fff"/><circle cx="16" cy="16" r="14" fill="none" stroke="#222" stroke-width="2"/><path d="M2 16h28" stroke="#222" stroke-width="2.5"/><circle cx="16" cy="16" r="4.5" fill="#fff" stroke="#222" stroke-width="2"/></svg>', 'Pokémon', '#f05a4f'], radar:['📡', 'PokéRadar', '#16a37a'], bag:['🎒', 'Bag', '#d9752b'], map:['🗺️', 'Map', '#2f9e6b'], pc:['💻', 'PC', '#4f6ad9'], lift:['🛗', 'Elevator', '#3a8fd6'],
   goals:['📅', 'Daily Goals', '#e0a024'], card:['🪪', 'Trainer Card', '#3d7fd1'], vip:['👑', 'VIP', '#a55be0'], tips:['💡', 'Tips', '#e8c13a'], set:['⚙️', 'Settings', '#6b7385'], save:['💾', 'Save', '#5560a8'],
   cred:['📜', 'Credits', '#b5824a'], maps:['📂', 'Load maps', '#d0a03a'], exit:['🏟️', 'Lobby', '#7b5cc4'], friends:['👥', 'Friends', '#2bb3a3'], gift:['🎁', 'Mystery Gift', '#e0457b'], board:['🏆', 'Rankings', '#e0a024'] };
-function advPhoneOpen(k) { ADV.inPhone = true; if (ADV_APPS[k] && !['maps', 'exit'].includes(k)) { ADV.recent = [k, ...(ADV.recent || []).filter(x => x !== k)].slice(0, 6); } if (k === 'x') advPanelClose(); else if (k === 'dex') advPokedex(); else if (k === 'party') advParty(); else if (k === 'bag') advBag(); else if (k === 'map') advMapApp(); else if (k === 'pc') advPC(true); else if (k === 'lift') advElevator(); else if (k === 'card') advCard(); else if (k === 'goals') advGoalsApp(); else if (k === 'tips') advTipsApp();
+function advPhoneOpen(k) { ADV.inPhone = true; if (ADV_APP_TIPS[k]) setTimeout(() => { try { advTip('app_' + k, ADV_APP_TIPS[k]); } catch (e) {} }, 400); if (ADV_APPS[k] && !['maps', 'exit'].includes(k)) { ADV.recent = [k, ...(ADV.recent || []).filter(x => x !== k)].slice(0, 6); } if (k === 'x') advPanelClose(); else if (k === 'dex') advPokedex(); else if (k === 'party') advParty(); else if (k === 'bag') advBag(); else if (k === 'map') advMapApp(); else if (k === 'pc') advPC(true); else if (k === 'lift') advElevator(); else if (k === 'card') advCard(); else if (k === 'goals') advGoalsApp(); else if (k === 'tips') advTipsApp();
   else if (k === 'save') advSaveApp(); else if (k === 'maps') advMapsMenu(); else if (k === 'exit') { advPanelClose(); advExit(); } else if (k === 'vip') advVipApp(); else if (k === 'set') advSettings(); else if (k === 'cred') advCredits(); else if (k === 'ob') advOutbreakApp(); else if (k === 'friends') advFriendsApp(); else if (k === 'board') advRankApp(); else if (k === 'gift') advGiftApp(); else if (k === 'radar') advRadarApp(); }
 function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.inPhone = true; const S = ADV.S, c = advDexCount(), h = ADV_HEROES.find(x => x.k === S.hero), m = ADV.m;
   let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'gift', 'friends', 'board', 'vip', 'save', 'tips', 'set', 'cred', ...(ADV_BETA ? [] : ['maps', 'exit'])];
@@ -36484,10 +36490,10 @@ function advBallBar() { const el = $('#advBalls'), B = ADV.B, S = ADV.S; if (!el
   const others = S.party.map((q, i) => [q, i]).filter(([q, i]) => i !== B.pi && q.hp > 0), wildish = B.kind === 'wild' || B.kind === 'legend', cd = (ADV.swT || 0) > performance.now() || !!ADV.swUsed;
   const swBest = ADV.swOpen ? advBestPick(others) : null;
   const shtml = ADV.swOpen ? others.map(([q, i]) => `<button data-sw="${i}" style="flex-wrap:wrap;justify-content:flex-end;max-width:260px">${esc(ROSTER[q.id].name)} <small>Lv ${q.lv} · ${Math.round(q.hp * 100)}%</small><span style="flex-basis:100%;text-align:right;line-height:1">${advMatchTags(q, i === swBest, true)}</span></button>`).join('') + '<button data-sw="x">✕ Close</button>'
-    : ADV.ballOpen ? ADV_BALLS.filter(([k]) => S.bag[k] > 0).map(([k]) => `<button data-pick="${k}">${advIcon(k)} ${advItemName(k)} ×${S.bag[k]}</button>`).join('') + '<button data-pick="x">✕ Close</button>'
+    : ADV.ballOpen ? ADV_BALLS.filter(([k]) => S.bag[k] > 0).map(([k]) => `<button data-pick="${k}">${advIcon(k)} ${advItemName(k)} ×${S.bag[k]}${wildish ? advPctTag(advCatchChance(game.foe, k)) : ''}</button>`).join('') + '<button data-pick="x">✕ Close</button>'
     : (others.length ? `<button data-sw="open"${cd ? ' disabled' : ''}>${ADV.swUsed ? '⇄ Switched' : '⇄ Switch'}</button>` : '') + (wildish ? (() => {   /* ball: left = throw the chosen ball, right = choose which ball */
         const have = ADV_BALLS.filter(([k]) => S.bag[k] > 0).map(([k]) => k); if (!have.includes(ADV.ballSel)) ADV.ballSel = have[0]; const k = ADV.ballSel;
-        return `<div class="brow">${k ? `<button class="bthrow" data-b="${k}">${advIcon(k)}<span>×${S.bag[k]}</span></button>` : '<button class="bthrow" disabled>No<br>balls</button>'}<button class="bpick" data-pick="open"${have.length ? '' : ' disabled'}>Ball ▾</button></div>`; })() : '');
+        return `<div class="brow">${k ? `<button class="bthrow" data-b="${k}">${advIcon(k)}<span>×${S.bag[k]} · ${Math.round(advCatchChance(game.foe, k) * 100)}%</span></button>` : '<button class="bthrow" disabled>No<br>balls</button>'}<button class="bpick" data-pick="open"${have.length ? '' : ' disabled'}>Ball ▾</button></div>`; })() : '');
   if (sw) { if (sw._h !== shtml) { sw._h = shtml; sw.innerHTML = shtml; } const A = document.getElementById('actions'), r = A && A.getBoundingClientRect(); sw.style.bottom = (r && r.height ? Math.round(innerHeight - r.top + 10) : 230) + 'px'; }
   const html = (B.kind === 'wild' || (B.kind === 'legend' && B.ctx.legend && B.ctx.legend.e.run) ? '<button data-run="1">🏃 Run</button>' : '');
   if (el._h !== html) { el._h = html; el.innerHTML = html; } }
@@ -36576,6 +36582,12 @@ function advDrawArt(ctx, scr) { for (const o of ADV.objs) { if (!o.e.av) continu
 /* phones: the first touch puts the game in fullscreen (no browser bars) */
 addEventListener('pointerdown', function advFsOnce(e) { if (e.pointerType !== 'touch') return; removeEventListener('pointerdown', advFsOnce, true); const el = document.documentElement; if (document.fullscreenElement || !(el.requestFullscreen || el.webkitRequestFullscreen)) return;
   try { const p = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (p && p.catch) p.catch(() => {}); } catch (er) {} }, true);
+/* Sim build: the game plays itself, so nobody taps — a ⛶ button gives the browser the tap it needs for fullscreen */
+if (window.ADV_SIM) addEventListener('DOMContentLoaded', () => { const b = document.createElement('button'); b.id = 'simFs'; b.textContent = '⛶'; b.title = 'Fullscreen';
+  b.style.cssText = 'position:fixed;right:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:2147483000;width:44px;height:44px;border-radius:12px;border:1px solid #ffffff55;background:#000a;color:#fff;font-size:22px;line-height:1;cursor:pointer';
+  const fs = () => !!(document.fullscreenElement || document.webkitFullscreenElement), sync = () => { b.textContent = fs() ? '🗗' : '⛶'; b.title = fs() ? 'Exit fullscreen' : 'Fullscreen'; };
+  b.onclick = e => { e.stopPropagation(); const el = document.documentElement; try { if (fs()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else { const q = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (q && q.catch) q.catch(() => { b.textContent = '✕'; setTimeout(sync, 1500); }); } } catch (er) { b.textContent = '✕'; setTimeout(sync, 1500); } };
+  document.addEventListener('fullscreenchange', sync); document.addEventListener('webkitfullscreenchange', sync); document.body.appendChild(b); });
 /* beta build: the game is the Tower — skip the old Rumble title / lobby and open the Tower straight away */
 /* beta: show the normal title screen (New Game / Continue) instead of auto-entering the Tower */
 function frame(now) {
