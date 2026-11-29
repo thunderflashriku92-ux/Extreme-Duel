@@ -33300,7 +33300,7 @@ function advBuildDom() {
   d.querySelector('#advSc').onclick = e => { const b = e.target.closest('[data-sc]'); if (!b || ADV.msg || ADV.B) return; SFX.click(); advPhoneOpen(b.dataset.sc); };   /* shortcut apps beside Rotom (chosen in Rotom → Settings) */
   $('#advMsg').addEventListener('pointerdown', e => { if (!e.target.closest('button')) { e.preventDefault(); advA(); } });
   addEventListener('keydown', e => { if (!ADV.onMap) return; const k = e.key.toLowerCase(), dd = { arrowup:'u', w:'u', arrowdown:'d', s:'d', arrowleft:'l', a:'l', arrowright:'r', d:'r' }[k];
-    if (ADV.panel) { if (k === 'escape') advPanelClose(); return; }
+    if (ADV.panel) { if (k === 'escape' && !ADV.noClose) advPanelClose(); return; }
     if (dd) { e.preventDefault(); e.stopPropagation(); ADV.hold = dd; advTryStep(dd); } else if (k === ' ' || k === 'enter' || k === 'z') { e.preventDefault(); e.stopPropagation(); advA(); } else if (k === 'x' || k === 'shift') ADV.run = true; else if (k === 'escape') advMenu(); }, true);
   addEventListener('keyup', e => { const k = e.key.toLowerCase(), dd = { arrowup:'u', w:'u', arrowdown:'d', s:'d', arrowleft:'l', a:'l', arrowright:'r', d:'r' }[k]; if (dd && ADV.hold === dd) ADV.hold = null; if (k === 'x' || k === 'shift') ADV.run = false; });
 }
@@ -33706,7 +33706,7 @@ function advTeleport(t, x, y) { try { advSpeedCheck(t); } catch (e) {} advFade(0
 const advRestMap = () => ADV.P.maps.find(q => q.rest) || ADV.P.maps.find(q => !(q.floor > 0) && /ground\s*floor/i.test(q.name || '')) || (() => { const f1 = ADV.P.maps.find(q => q.floor === 1), w = f1 && f1.ev.find(e => e.t === 'warp' && !((advMapById(e.to) || {}).floor > 0)); return w ? advMapById(w.to) : null; })();
 /* first arrival on a floor (or the rest area) = its start point for the Elevator */
 function advFloorIn(show) { const S = ADV.S, m = ADV.m; S.reach = S.reach || {}; S.found = S.found || {}; if (!(m.floor > 0) && !m.rest) return;
-  const first = !S.reach[m.id]; if (first) S.reach[m.id] = { x:ADV.x, y:ADV.y }; if (m.floor > 0) { const t0 = S.top || 0; S.top = Math.max(t0, m.floor); if (S.top > t0) { advMythWake(); advBoxHeal(S.top - t0); const R = advRec(); for (let f = 10; f <= S.top; f += 10) if (R.ms[f] == null) R.ms[f] = Math.floor(R.play); } }
+  const first = !S.reach[m.id]; if (first) S.reach[m.id] = { x:ADV.x, y:ADV.y }; if (m.floor > 0) { const t0 = S.top || 0; S.top = Math.max(t0, m.floor); if (S.top >= ADV_WATCH_FLOOR && !S.updRadar) setTimeout(advRotomUpdate, 1500); if (S.top > t0) { advMythWake(); advBoxHeal(S.top - t0); const R = advRec(); for (let f = 10; f <= S.top; f += 10) if (R.ms[f] == null) R.ms[f] = Math.floor(R.play); } }
   if (m.floor > 0 && S.lastFl !== m.id) { S.lastFl = m.id; advGoal('floors'); const OB = advOutbreak(); if (OB && advBiome(m) === OB.bio) setTimeout(() => toast(`🔥 Outbreak! ${ROSTER[OB.id].name} are swarming this floor`), 1400); } else if (!(m.floor > 0)) S.lastFl = null;
   ADV.entry = S.reach[m.id]; advSeeStairs();
   if (show) { const F = $('#advFloor'); const bi = ADV_BIOMES[advBiome(m)]; F.innerHTML = m.rest ? `<b>GROUND FLOOR</b><small>Rest Area · ${esc(m.name)}</small>` : `${bi ? `<i>${bi.ic}</i>` : ''}<b>FLOOR ${m.floor}</b><small>${esc(m.name)}</small>${first ? '<em>NEW FLOOR</em>' : ''}`; F.classList.add('on'); clearTimeout(advFloorIn.t); advFloorIn.t = setTimeout(() => F.classList.remove('on'), 2200); }
@@ -34534,7 +34534,8 @@ function advRoamTick(dt) { const m = ADV.m; if (m && m.floor > 0 && ADV.roamM !=
   if (ADV.roamM !== m) { try { advChainEnter(ADV.roamM, m); } catch (e) {} ADV.roamM = m; ADV.visit = { m:m.id, totem:m.floor > 0 && !m.sanct && !m.midroom && Math.random() < ADV_TOTEM_P, alpha:m.floor > 0 && !m.sanct && !m.midroom && Math.random() < ADV_ALPHA_P, T:null }; ADV.roam = ADV.roam.filter(q => q.m === m.id); advKeepRestore(m); ADV.roamG = []; const WP = m.ev.filter(e => e.t === 'warp'); for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) if ((advColl(m, x, y) === 'grass' || (advBiome(m) === 'sea' && advColl(m, x, y) === 'walk')) && !WP.some(e => Math.abs(e.x - x) + Math.abs(e.y - y) <= 2)) ADV.roamG.push([x, y]);   /* stairs stay clear */ ADV.roamT = 3; try { advFixAlpha(m); } catch (e) {}
     /* the whole floor is populated the moment you arrive (PokéRadar can scan it); leaving and coming back rolls a new set */
     const G0 = ADV.roamG, cap0 = advRoamCap(m, G0); for (let k = 0; k < cap0 * 2 && ADV.roam.length < cap0 && G0.length; k++) advRoamSpawn(m, list, G0, true); for (const q of ADV.roam) q.m = m.id;
-    if (ADV.visit && ADV.visit.alpha) { const q = ADV.roam.filter(q => !q.sh)[Math.floor(Math.random() * ADV.roam.length)] || ADV.roam[0]; if (q) { q.al = true; q.lv = Math.min(100, q.lv + 5 + Math.floor(Math.random() * 4)); q.iv = advRollIv(3, ADV.chainC); setTimeout(() => { try { toast('👑 An Alpha Pokémon is on this floor!'); } catch (e) {} }, 1200); } } }
+    if (ADV.visit && ADV.visit.alpha) { const q = ADV.roam.filter(q => !q.sh)[Math.floor(Math.random() * ADV.roam.length)] || ADV.roam[0]; if (q) { q.al = true; q.lv = Math.min(100, q.lv + 5 + Math.floor(Math.random() * 4)); q.iv = advRollIv(3, ADV.chainC); setTimeout(() => { try { toast('👑 An Alpha Pokémon is on this floor!'); } catch (e) {} }, 1200); } }
+    setTimeout(() => { try { advWatchCheck(m); } catch (e) {} }, 900); }
   const G = ADV.roamG, cap = advRoamCap(m, G); if (!G.length) return;
   ADV.roamT -= dt;
   if (ADV.roamT <= 0 && ADV.roam.length < cap) { ADV.roamT = ADV.roam.length < cap / 2 ? 0.4 + Math.random() * 0.6 : 2 + Math.random() * 3;
@@ -36287,6 +36288,40 @@ function advTgtPos() { const t = ADV.tgt; if (!t) return null; if (t.m !== ADV.m
   if (t.o) return ADV.objs.includes(t.o) && !ADV.S.beaten[t.o.key] ? { x:t.o.px != null ? t.o.px : t.o.x, y:t.o.py != null ? t.o.py : t.o.y } : (ADV.tgt = null);
   if (t.T) return !t.T.done ? { x:t.T.x, y:t.T.y } : (ADV.tgt = null); return null; }
 const advArrow = (dx, dy) => { if (!dx && !dy) return '•'; const a = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)); return ['→', '↘', '↓', '↙', '←', '↖', '↑', '↗'][(a + 8) % 8]; };
+/* PokéRadar Watch list (free from Floor 21, where IVs, Alphas and Totems start to matter): up to 3 things you're hunting.
+   Every floor visit is scanned on arrival; the best match gets pinged and marked automatically. Legends never count. */
+const ADV_WATCH_FLOOR = 21, ADV_WATCH_MAX = 3, ADV_WATCH_IV = [0, 70, 80, 90, 100];
+const advWatchOn = () => (ADV.S.top || 0) >= ADV_WATCH_FLOOR && !!ADV.S.updRadar;
+const advWatchHit = (w, r) => r.cat !== 'legend' && r.cat !== 'myth' && (!w.id || w.id === r.id) && (!w.sh || r.sh) && (!w.al || r.al || r.cat === 'totem') && Math.round(100 * r.tot / 186) >= (w.iv || 0) && (!w.mx || r.iv[w.mx] === 31);
+const advWatchName = w => [w.id ? ROSTER[w.id].name : 'Any Pokémon', w.sh ? '✨ Shiny' : '', w.al ? '👑 Alpha/Totem' : '', w.iv ? `IV ${w.iv}%+` : '', w.mx ? `31 ${(ADV_IVK.find(k => k[0] === w.mx) || [0, w.mx])[1]}` : ''].filter(Boolean).join(' · ');
+/* Rotom "system update" — like a phone OTA: download → install → reboot → what's new */
+function advRotomUpdate() { const S = ADV.S; if (!S || S.updRadar) return; if (ADV.B || ADV.msg || ADV.panel || ADV.catch || document.getElementById('advGuide')) return setTimeout(advRotomUpdate, 1500);
+  const css = '<style>.ru{text-align:center}.ru .ic{font-size:44px;line-height:1;margin:4px 0}.ru .bar{height:10px;border-radius:6px;background:#ffffff22;overflow:hidden;margin:10px 0 4px}.ru .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#3ddc84,#a6f5c8)}.ru ul{text-align:left;margin:8px 0;padding-left:20px;font-size:13px;line-height:1.5}.ru small{opacity:.75}</style>';
+  const step2 = () => { ADV.noClose = true; advPanel(`${css}<div class="ru"><p style="margin:0 0 4px"><b>RotomOS 2.1 — PokéRadar Pro</b><br><small>Rotom is updating itself. Bzzt — don't turn off your Rotom Phone!</small></p><div class="ic" id="ruIc">⬇</div><h3 style="margin:2px 0" id="ruT">Downloading…</h3><div class="bar"><i id="ruB"></i></div><small id="ruP">0%</small></div>`, B => {
+    const t0 = performance.now(), T = [[0, '⬇', 'Downloading…'], [0.45, '⚙️', 'Installing…'], [0.8, '🔄', 'Rebooting Rotom… bzzt!']];
+    const tick = now => { const k = Math.min(1, (now - t0) / 4200), st = T.filter(x => k >= x[0]).pop(), b = B.querySelector('#ruB'); if (!b) return;
+      b.style.width = (k * 100) + '%'; B.querySelector('#ruP').textContent = Math.floor(k * 100) + '%'; B.querySelector('#ruIc').textContent = st[1]; B.querySelector('#ruT').textContent = st[2];
+      if (k < 1) requestAnimationFrame(tick); else setTimeout(step3, 400); }; requestAnimationFrame(tick); }); };
+  const step3 = () => { ADV.noClose = false; S.updRadar = 1; advSave(); try { advSnd('heal', { vol:0.6 }); } catch (e) {}
+    advPanel(`${css}<div class="ru"><div class="ic">✅</div><h3 style="margin:2px 0">Update complete!</h3><small>RotomOS 2.1 · What's new</small></div>
+      <ul><li><b>📡 PokéRadar Watch list</b> — tap 👁 Watch on any Pokémon in the Radar (up to 3).</li><li>Set a minimum IV, a perfect 31 stat, Shiny or Alpha/Totem.</li><li>Every floor you enter is scanned — the best match is <b>pinged and marked</b> for you.</li><li>From here on IVs, Alphas and Totems really matter. Happy hunting!</li></ul>
+      <div class="acts"><button class="ab" data-r="1">Open PokéRadar</button><button class="ab go" data-x="1">OK</button></div>`, B => { B.onclick = e => { const t = e.target.closest('button'); if (!t) return; if (t.dataset.r) { advPanelClose(); advPhoneOpen('radar'); } else advPanelClose(); }; }); };
+  step2(); }
+function advWatchCheck(m) { const S = ADV.S; if (!S || !advWatchOn() || !(S.watch && S.watch.length) || !m || ADV.m !== m || !(m.floor > 0)) return;
+  const hits = advRadarScan().filter(r => S.watch.some(w => advWatchHit(w, r))).sort((a, b) => (b.sh - a.sh) || b.tot - a.tot || a.d - b.d);
+  if (!hits.length) { toast('📡 Watch list: no match on this floor'); return; }
+  const r = hits[0]; ADV.tgt = { m, q:r.q, o:r.o, T:r.T, id:r.id }; try { advSnd('spot', { vol:0.7 }); } catch (e) {}
+  toast(`📡 Watch match! ${r.sh ? '✨ ' : ''}${ROSTER[r.id].name} · ${Math.round(100 * r.tot / 186)}% IV${hits.length > 1 ? ` (+${hits.length - 1} more)` : ''} — marked!`); }
+function advWatchEdit(i, back) { const S = ADV.S; S.watch = S.watch || []; const w = S.watch[i]; if (!w) return back();
+  advPanel(`<h3>👁 Watch: ${esc(w.id ? ROSTER[w.id].name : 'Any Pokémon')}</h3>
+    <div class="rd-f">Min IV: ${ADV_WATCH_IV.map(v => `<button class="ab${(w.iv || 0) === v ? ' go' : ''}" data-iv="${v}">${v ? v + '%+' : 'Any'}</button>`).join('')}</div>
+    <div class="rd-f">Perfect stat: <button class="ab${!w.mx ? ' go' : ''}" data-mx="">None</button>${ADV_IVK.map(([k, l]) => `<button class="ab${w.mx === k ? ' go' : ''}" data-mx="${k}">31 ${l}</button>`).join('')}</div>
+    <div class="rd-f"><button class="ab${w.sh ? ' go' : ''}" data-t="sh">✨ Shiny only</button><button class="ab${w.al ? ' go' : ''}" data-t="al">👑 Alpha / Totem only</button>${w.id ? '<button class="ab" data-t="any">Any species</button>' : ''}</div>
+    <p style="font-size:12px;opacity:.8;margin:6px 0">Looking for: <b>${esc(advWatchName(w))}</b></p>
+    <div class="acts"><button class="ab" data-del="1">🗑 Remove</button><button class="ab go" data-x="1">Done</button></div>`, B => {
+    B.onclick = e => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
+      if (d.x) { advSave(); return back(); } if (d.del) { S.watch.splice(i, 1); advSave(); return back(); }
+      if (d.iv != null) w.iv = +d.iv; if (d.mx != null) w.mx = d.mx || null; if (d.t === 'sh') w.sh = !w.sh; if (d.t === 'al') w.al = !w.al; if (d.t === 'any') w.id = null; advSave(); advWatchEdit(i, back); }; }); }
 const ADV_RADAR_CAT = { all:'All', rare:'⭐ Legend & Myth', alpha:'👑 Alpha', totem:'🛡️ Totem', shiny:'✨ Shiny', wild:'🌿 Normal' };
 function advRadarApp() { const m = ADV.m; ADV.radarF = ADV.radarF || 'all'; ADV.radarS = ADV.radarS || 'iv';
   const all = advRadarScan(), F = ADV.radarF, L = all.filter(r => F === 'all' || (F === 'rare' ? r.cat === 'legend' || r.cat === 'myth' : F === 'shiny' ? r.sh : F === 'alpha' ? r.al : r.cat === F));
@@ -36297,14 +36332,19 @@ function advRadarApp() { const m = ADV.m; ADV.radarF = ADV.radarF || 'all'; ADV.
     return `<div class="rd-row${on ? ' on' : ''}"><div class="rd-pt">${advPort(r.id, r.sh)}</div><div class="rd-mid"><div class="rd-nm"><b>${esc(ROSTER[r.id].name)}</b> <small>Lv ${advFoeLvShow(r)}</small>${tag(r)}</div>
       <div class="rd-ivs">${ADV_IVK.map(([k, l]) => `<span class="${r.iv[k] === 31 ? 'mx' : r.iv[k] >= 25 ? 'hi' : r.iv[k] <= 5 ? 'lo' : ''}"><small>${l}</small>${r.iv[k]}</span>`).join('')}</div>
       <div class="rd-bar"><i style="width:${pct}%;background:${pct >= 90 ? '#ffd23f' : pct >= 70 ? '#4ade80' : pct >= 45 ? '#60a5fa' : '#94a3b8'}"></i><small>${r.tot}/186 · ${pct}%</small></div></div>
-      <div class="rd-side"><small>${advArrow(r.x - ADV.x, r.y - ADV.y)} ${r.d} tiles</small><button class="ab${on ? ' go' : ''}" data-tg="${i}">${on ? '🎯 Marked' : '🎯 Mark'}</button></div></div>`; };
+      <div class="rd-side"><small>${advArrow(r.x - ADV.x, r.y - ADV.y)} ${r.d} tiles</small><button class="ab${on ? ' go' : ''}" data-tg="${i}">${on ? '🎯 Marked' : '🎯 Mark'}</button>${advWatchOn() && r.cat !== 'legend' && r.cat !== 'myth' ? `<button class="ab" data-wa="${i}">👁 Watch</button>` : ''}</div></div>`; };
+  const W = ADV.S.watch || [], wsec = !advWatchOn() ? `<p style="margin:0 0 6px;font-size:12px;opacity:.65">👁 Watch list unlocks on Floor ${ADV_WATCH_FLOOR}.</p>` : `<div class="rd-f" style="align-items:center"><b style="font-size:12px">👁 Watch</b>${W.map((w, j) => `<button class="ab${W.length && L.some(r => advWatchHit(w, r)) ? ' go' : ''}" data-we="${j}">${esc(advWatchName(w))}</button>`).join('')}${W.length < ADV_WATCH_MAX ? '<button class="ab" data-wn="1">+ Any Shiny</button>' : ''}${W.length ? '' : '<small style="opacity:.7">Tap 👁 Watch on a Pokémon to hunt it on every visit.</small>'}</div>`;
   advPanel(`<h3>📡 PokéRadar</h3><p style="margin:0 0 6px;font-size:12px;opacity:.8">${m.floor > 0 ? `Floor ${m.floor} · ` : ''}${esc(m.name)} — ${all.length} Pokémon on this floor. Leave and come back for a new set.</p>${(() => { const c = ADV.chains[m.id]; if (!c || !(m.floor > 0)) return ''; return `<p style="margin:0 0 6px;font-size:12px;padding:5px 8px;border-radius:8px;background:#16a37a33">📡 <b>Chain ×${c.n}</b>${c.n >= 11 ? ' (max)' : ''} — IVs roll ${1 + Math.floor((c.n - 1) / 2)}× and keep the best${c.n >= 11 ? ', 2 perfect IVs guaranteed' : c.n >= 6 ? ', 1 perfect IV guaranteed' : ''}. Re-enter within 90 s to grow it.</p>`; })()}
-    <div class="rd-f">${Object.keys(ADV_RADAR_CAT).map(k => `<button class="ab${F === k ? ' go' : ''}" data-f="${k}">${ADV_RADAR_CAT[k]} ${n(k)}</button>`).join('')}</div>
+    ${wsec}<div class="rd-f">${Object.keys(ADV_RADAR_CAT).map(k => `<button class="ab${F === k ? ' go' : ''}" data-f="${k}">${ADV_RADAR_CAT[k]} ${n(k)}</button>`).join('')}</div>
     <div class="rd-f">Sort: ${[['iv', 'Best IV'], ['lv', 'Level'], ['d', 'Nearest']].map(([k, l]) => `<button class="ab${ADV.radarS === k ? ' go' : ''}" data-s="${k}">${l}</button>`).join('')}</div>
     <div class="rd-list">${L.length ? L.map(row).join('') : '<p style="opacity:.7">Nothing here. No wild Pokémon live on this map.</p>'}</div>
     <div class="acts">${ADV.tgt ? '<button class="ab" data-clr="1">Clear target</button>' : ''}<button class="ab" data-re="1">🔄 Rescan</button><button class="ab go" data-x="1">Back</button></div>`, B => {
     B.onclick = e => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
-      if (d.x) return advPhone(); if (d.f) { ADV.radarF = d.f; return advRadarApp(); } if (d.s) { ADV.radarS = d.s; return advRadarApp(); } if (d.re) return advRadarApp(); if (d.clr) { ADV.tgt = null; return advRadarApp(); }
+      if (d.x) return advPhone(); const S = ADV.S; S.watch = S.watch || [];
+      if (d.we != null) return advWatchEdit(+d.we, advRadarApp);
+      if (d.wn) { if (S.watch.length < ADV_WATCH_MAX) S.watch.push({ id:null, sh:true, al:false, iv:0, mx:null }); advSave(); return advRadarApp(); }
+      if (d.wa != null) { const r = L[+d.wa]; if (!r) return; if (S.watch.length >= ADV_WATCH_MAX) return toast(`Watch list is full (${ADV_WATCH_MAX}) — remove one first`); S.watch.push({ id:r.id, sh:false, al:false, iv:90, mx:null }); advSave(); return advWatchEdit(S.watch.length - 1, advRadarApp); }
+      if (d.f) { ADV.radarF = d.f; return advRadarApp(); } if (d.s) { ADV.radarS = d.s; return advRadarApp(); } if (d.re) return advRadarApp(); if (d.clr) { ADV.tgt = null; return advRadarApp(); }
       if (d.tg != null) { const r = L[+d.tg]; if (!r) return; if (advTgtSame(ADV.tgt, r)) ADV.tgt = null; else { ADV.tgt = { m:ADV.m, q:r.q, o:r.o, T:r.T, id:r.id }; toast(`🎯 Tracking ${ROSTER[r.id].name} — follow the marker!`); } advRadarApp(); } }; }); }
 /* the target marker: a bouncing pin over it, or an arrow at the screen edge pointing the way */
 /* name + level tags over wild Pokémon on the map: the ones within 3 tiles (or all / none, Settings → Wild Pokémon tags), and always the PokéRadar target */
@@ -36510,7 +36550,9 @@ function advBallBar() { const el = $('#advBalls'), B = ADV.B, S = ADV.S; if (!el
     : (others.length ? `<button data-sw="open"${cd ? ' disabled' : ''}>${ADV.swUsed ? '⇄ Switched' : '⇄ Switch'}</button>` : '') + (wildish ? (() => {   /* ball: left = throw the chosen ball, right = choose which ball */
         const have = ADV_BALLS.filter(([k]) => S.bag[k] > 0).map(([k]) => k); if (!have.includes(ADV.ballSel)) ADV.ballSel = have[0]; const k = ADV.ballSel;
         return `<div class="brow">${k ? `<button class="bthrow" data-b="${k}">${advIcon(k)}<span>×${S.bag[k]} · ${Math.round(advCatchChance(game.foe, k) * 100)}%</span></button>` : '<button class="bthrow" disabled>No<br>balls</button>'}<button class="bpick" data-pick="open"${have.length ? '' : ' disabled'}>Ball ▾</button></div>`; })() : '');
-  if (sw) { if (sw._h !== shtml) { sw._h = shtml; sw.innerHTML = shtml; } const A = document.getElementById('actions'), r = A && A.getBoundingClientRect(); sw.style.bottom = (r && r.height ? Math.round(innerHeight - r.top + 10) : 230) + 'px'; }
+  if (sw) { if (sw._h !== shtml) { sw._h = shtml; sw.innerHTML = shtml; } const A = document.getElementById('actions'), r = A && A.getBoundingClientRect(); const need = sw.scrollHeight || 0, room = r && r.height ? r.top - 14 : innerHeight;
+    if (r && r.height && need > room) { sw.style.bottom = Math.max(8, Math.round(innerHeight - r.bottom)) + 'px'; sw.style.right = Math.round(innerWidth - r.left + 8) + 'px'; sw.style.maxHeight = (innerHeight - 16) + 'px'; }   /* short screen: no room above the moves — sit beside them instead of running off the top */
+    else { sw.style.bottom = (r && r.height ? Math.round(innerHeight - r.top + 10) : 230) + 'px'; sw.style.right = ''; sw.style.maxHeight = ''; } }
   const html = (B.kind === 'wild' || (B.kind === 'legend' && B.ctx.legend && B.ctx.legend.e.run) ? '<button data-run="1">🏃 Run</button>' : '');
   if (el._h !== html) { el._h = html; el.innerHTML = html; } }
 /* is a move still playing out? (attacks, dodges, flinches, shots in flight, lingering effects) — throws and switches wait for it */
