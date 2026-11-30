@@ -35727,6 +35727,7 @@ function a3Frame(dt) { const m = ADV.m; if (A3.m !== m) a3Build(m); a3WaterTick(
   if (advRiding() && advMountReady() && !A3.surfing) want.set('mount', { id:ADV.S.ride.on, x:ADV.px, y:ADV.py, dir:ADV.dir, mv:ADV.moving, big:ADV_MOUNT_K });
   if (lead && !A3.surfing && !(advRiding() && advMountReady()) && !(F.x === ADV.x && F.y === ADV.y && !ADV.moving)) want.set('fol', { id:lead.id, x:F.px, y:F.py, dir:F.dir, mv:ADV.moving, sh:!!lead.sh, big:lead.al ? ADV_ALPHA_K : 1 });
   { const T = advTotem(m); if (T) { const d = Math.abs(T.x - ADV.x) + Math.abs(T.y - ADV.y); if (d < 9 && !T.seen) { T.seen = 1; advSave(); toast(`🛡️ You sense a powerful aura… a Totem ${ROSTER[T.id].name}!`); } want.set('totem', { id:T.id, x:T.x, y:T.y, dir:ADV.y > T.y ? 'd' : ADV.y < T.y ? 'u' : ADV.x < T.x ? 'l' : 'r', mv:false, big:ADV_TOTEM_K, aura:true }); } }
+  if (advInCity()) for (const P of HUB.peers.values()) if (P.fol && ROSTER[P.fol] && !advBlocked(P.pid) && !(Math.round(P.fpx) === P.x && Math.round(P.fpy) === P.y && !P.walk)) want.set('peer:' + P.sid, { id:P.fol, x:P.fpx, y:P.fpy, dir:P.fdir || P.d || 'd', mv:!!P.fwalk, sh:!!P.fsh });
   for (const q of ADV.roam) want.set(q, { id:q.id, x:q.px, y:q.py, dir:q.dir, mv:!!q.mv, a:q.born, sh:q.sh, al:q.al, big:q.al ? ADV_ALPHA_K : 1 });
   if (ADV.amb && ADV.ambM === m) for (const q of ADV.amb) if (q.a > 0.02) want.set(q, { id:q.id, x:q.x - 0.5 + 0.5, y:q.y, dir:q.dir || 'd', mv:q.k === 'sky' || !!q.mv, a:q.a, hy:q.k === 'sky' ? q.h + Math.sin(q.ph) * 0.15 : q.k === 'water' ? -0.15 : q.h || 0 });
   for (const o of ADV.objs) if (o.e.t === 'mon' && ROSTER[o.e.mon]) want.set(o, { id:o.e.form && typeof real !== 'undefined' && real[o.e.mon + '_mega_' + megaVar(o.e.form)] ? o.e.mon + '_mega_' + megaVar(o.e.form) : o.e.mon, x:o.px, y:o.py, dir:o.face, mv:!!o.wmv });
@@ -36293,15 +36294,16 @@ setInterval(() => { try { if (ADV.S && !document.hidden && (ADV.onMap || ADV.B |
 function advHubProf() { const S = ADV.S; if (S.pubOff) return null; const all = [...S.party, ...S.box], c = advDexCount(); let pts = 0; try { pts = rankState().pts || 0; } catch (e) {}
   return { top:S.top || 0, dex:c.caught, shiny:all.filter(m => m.sh).length, alpha:all.filter(m => m.al).length, pts, play:Math.floor(advRec().play || 0) }; }   /* your team is shared with friends only, on request */
 function advHubSend(o) { try { if (HUB.ws && HUB.ws.readyState === 1) HUB.ws.send(JSON.stringify(o)); } catch (e) {} }
-function advHubHi() { const S = ADV.S; advHubSend({ t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, dnd:!!S.dnd, prof:advHubProf() }); }
-function advHubPf() { const S = ADV.S; advHubSend({ t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
+const advHubFol = () => { const L = ADV.S.party[0]; return L ? { fol:L.id, fsh:!!L.sh } : { fol:'', fsh:false }; };
+function advHubHi() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, dnd:!!S.dnd, prof:advHubProf() }); }
+function advHubPf() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
 function advHubOpen() { let ws; try { ws = new WebSocket(ADV_HUB_URL.replace(/\/$/, '') + '/plaza/' + HUB.ch); } catch (e) { HUB.nextT = performance.now() + 30000; return; } HUB.ws = ws;
   ws.onopen = () => { HUB.back = 3000; };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (er) { return; } advHubMsg(d); };
   ws.onclose = () => { if (HUB.ws === ws) { HUB.ws = null; HUB.in = false; HUB.peers.clear(); HUB.nextT = performance.now() + HUB.back; HUB.back = Math.min(30000, HUB.back * 2); } }; }
 function advHubClose() { const ws = HUB.ws; HUB.ws = null; HUB.in = false; HUB.peers.clear(); HUB.req = null; try { ws && ws.close(); } catch (e) {} }
 const advBlocked = pid => !!(ADV.S.blocked && ADV.S.blocked[pid]);
-function advHubAdd(p) { if (!p || p.sid === HUB.sid) return; const old = HUB.peers.get(p.sid); HUB.peers.set(p.sid, Object.assign(old || { px:p.x, py:p.y, stepT:0, emT:0 }, p)); }
+function advHubAdd(p) { if (!p || p.sid === HUB.sid) return; const old = HUB.peers.get(p.sid); HUB.peers.set(p.sid, Object.assign(old || { px:p.x, py:p.y, stepT:0, emT:0, fx:p.x, fy:p.y + 1, fpx:p.x, fpy:p.y + 1, fdir:'d' }, p)); if (p.fol && ROSTER[p.fol]) try { ensureSprite(p.fol); if (p.fsh) ensureShiny(p.fol); } catch (e) {} }
 function advHubMsg(d) {
   if (d.t === 'full') { HUB.ch = HUB.ch >= 20 ? 1 : HUB.ch + 1; HUB.nextT = 0; return; }
   if (d.t === 'you') { HUB.sid = d.sid; HUB.in = true; advHubHi(); return; }
@@ -36309,7 +36311,8 @@ function advHubMsg(d) {
   if (d.t === 'join' || d.t === 'pf') return advHubAdd(d.p);
   if (d.t === 'leave') return void HUB.peers.delete(d.sid);
   const P = HUB.peers.get(d.sid || d.from);
-  if (d.t === 'mv' && P) { P.x = d.x; P.y = d.y; P.d = d.d; P.r = d.r; return; }
+  if (d.t === 'mv' && P) { if (d.x !== P.x || d.y !== P.y) { if (Math.abs(d.x - P.x) + Math.abs(d.y - P.y) > 2) { P.fx = d.x; P.fy = d.y + 1; P.fpx = P.fx; P.fpy = P.fy; } else { P.fdir = P.fx < P.x ? 'r' : P.fx > P.x ? 'l' : P.fy < P.y ? 'd' : 'u'; P.fx = P.x; P.fy = P.y; } }   /* their partner steps into the tile they just left */
+    P.x = d.x; P.y = d.y; P.d = d.d; P.r = d.r; return; }
   if (d.t === 'em' && P && !advBlocked(P.pid)) { P.em = d.k; P.emT = 2.5; return; }
   if (d.t === 'ch') { if (!P || advBlocked(P.pid) || ADV.S.dnd || ADV.B || ADV.msg || ADV.catch || HUB.req || HUB.out) return advHubSend({ t:'ans', to:d.from, ok:false, why:'busy' }); advDuelAsk(P); return; }
   if (d.t === 'ans' && HUB.out && HUB.out.sid === d.from) { clearTimeout(HUB.out.t); const Q = HUB.out; HUB.out = null;
@@ -36324,13 +36327,18 @@ function advHubTick(dt) { const want = !!ADV_HUB_URL && advInCity() && !advSim()
   if (want && !HUB.ws && now > HUB.nextT) advHubOpen(); if (!want && HUB.ws) advHubClose();
   if (HUB.in && HUB.ws && HUB.ws.readyState === 1) { const k = ADV.x + ',' + ADV.y + ',' + ADV.dir; if (k !== HUB.lastK && now - HUB.sentT > 120) { HUB.lastK = k; HUB.sentT = now; advHubSend({ t:'mv', x:ADV.x, y:ADV.y, d:ADV.dir, m:ADV.moving ? 1 : 0, r:advRiding() ? 1 : 0 }); } }
   for (const P of HUB.peers.values()) { const dx = P.x - P.px, dy = P.y - P.py, L = Math.hypot(dx, dy); if (L > 4) { P.px = P.x; P.py = P.y; } else if (L > 0.001) { const st = Math.min(L, dt * (L > 1.5 ? 9 : 4.4)); P.px += dx / L * st; P.py += dy / L * st; }
-    P.walk = L > 0.02; if (P.walk) P.stepT += dt; if (P.emT > 0) P.emT -= dt; }
+    P.walk = L > 0.02; if (P.walk) P.stepT += dt; if (P.emT > 0) P.emT -= dt;
+    { const fx = P.fx - P.fpx, fy = P.fy - P.fpy, fl = Math.hypot(fx, fy); if (fl > 4) { P.fpx = P.fx; P.fpy = P.fy; } else if (fl > 0.001) { const st = Math.min(fl, dt * (fl > 1.5 ? 9 : 4.4)); P.fpx += fx / fl * st; P.fpy += fy / fl * st; } P.fwalk = fl > 0.02; } }
+  if (HUB.in && HUB.ws && HUB.ws.readyState === 1 && HUB.folK !== JSON.stringify(advHubFol())) advHubPf();   /* lead Pokémon changed: show the new partner */
   advHubHud(want); }
 /* names and emotes over heads; remembers where each one is on screen so you can tap them */
 function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * dpr);
-  const tag = (x, y, txt, col) => { ctx.font = `800 ${fs}px system-ui`; const w = ctx.measureText(txt).width + 10 * dpr; ctx.fillStyle = 'rgba(10,12,28,.72)'; ctx.fillRect(x - w / 2, y - fs - 4 * dpr, w, fs + 6 * dpr); ctx.fillStyle = col; ctx.textAlign = 'center'; ctx.fillText(txt, x, y - 1 * dpr); };
+  const tag = (x, y, txt, col, sub) => { ctx.font = `800 ${fs}px system-ui`; const sfs = Math.round(fs * 0.78); let w = ctx.measureText(txt).width; if (sub) { ctx.font = `600 ${sfs}px system-ui`; w = Math.max(w, ctx.measureText(sub).width); } w += 14 * dpr; const h = fs + (sub ? sfs + 3 * dpr : 0) + 8 * dpr, top = y - h, r = 6 * dpr;
+    ctx.fillStyle = 'rgba(12,14,34,.82)'; ctx.strokeStyle = col; ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, top, w, h, r); else ctx.rect(x - w / 2, top, w, h); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - 4 * dpr, y); ctx.lineTo(x + 4 * dpr, y); ctx.lineTo(x, y + 4 * dpr); ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#fff'; ctx.font = `800 ${fs}px system-ui`; ctx.fillText(txt, x, top + 4 * dpr); if (sub) { ctx.fillStyle = col; ctx.font = `600 ${sfs}px system-ui`; ctx.fillText(sub, x, top + 4 * dpr + fs + 2 * dpr); } ctx.textBaseline = 'alphabetic'; };
   const emo = (x, y, k) => { ctx.font = `${Math.round(26 * dpr)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(ADV_EMOTES[k] || '', x, y); };
-  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.75, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; tag(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), '#9fd0ff'); if (P.emT > 0) emo(q.x, q.y - 22 * dpr, P.em); }
+  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; tag(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); }
   if (HUB.myEmT > 0) { const q = scr(ADV.px + 0.5, 1.75, ADV.py + 0.55); emo(q.x, q.y - 6 * dpr, HUB.myEm); } }
 /* small Tower City bar: who's here + emote button */
 function advHubHud(on) { let el = document.getElementById('advHubB'); if (!on) { if (el) el.hidden = true; return; }
