@@ -36285,6 +36285,7 @@ function advGiftApp() { advPanel(`<h3>🎁 Mystery Gift</h3><p style="font-size:
    Talks to the "tog-hub" Cloudflare Worker. Only positions, emotes and challenges travel; saves never leave the device. */
 const ADV_HUB_URL = 'wss://tog-hub.thunderflashriku92.workers.dev';   /* set after deploying the hub, e.g. 'wss://tog-hub.yourname.workers.dev' */
 const HUB = { ws:null, ch:1, sid:null, peers:new Map(), in:false, nextT:0, back:3000, lastK:'', sentT:0, out:null, req:null, duelHost:false };
+const ADV_QC = ['Hi! 👋', 'Nice team!', 'Want to trade?', 'Want to battle?', 'Good luck on the climb!', 'Thanks!', 'GG!', 'Where did you find that?', "I'm hunting a shiny ✨", 'Wow!', 'See you later!', 'Can you help me?', "Let's go together!", 'Sorry, busy right now', 'Yes!', 'No, thanks'];   /* quick chat: no free typing, by design */
 const ADV_EMOTES = { wave:'👋', heart:'❤️', laugh:'😂', battle:'⚔️', shiny:'✨', gg:'🤝', wow:'😮', sad:'😢' };
 const advInCity = () => !!(ADV.m && /^Tower City/i.test(ADV.m.name || '') && ADV.onMap && !ADV.B && !ADV.ext && !$('#adv').hidden);
 function advHubPid() { try { socState(); } catch (e) {} if (!prof.pid) { prof.pid = Math.random().toString(36).slice(2, 10).toUpperCase(); } return prof.pid; }   /* same as your friend code */
@@ -36309,11 +36310,13 @@ function advHubMsg(d) {
   if (d.t === 'you') { HUB.sid = d.sid; HUB.in = true; advHubHi(); return; }
   if (d.t === 'all') { HUB.peers.clear(); for (const p of d.list || []) advHubAdd(p); return; }
   if (d.t === 'join' || d.t === 'pf') return advHubAdd(d.p);
-  if (d.t === 'leave') return void HUB.peers.delete(d.sid);
+  if (d.t === 'leave') { if (HUB.tr && HUB.tr.sid === d.sid) advTradeEnd(`${HUB.tr.name} left — trade cancelled`); return void HUB.peers.delete(d.sid); }
   const P = HUB.peers.get(d.sid || d.from);
   if (d.t === 'mv' && P) { if (d.x !== P.x || d.y !== P.y) { if (Math.abs(d.x - P.x) + Math.abs(d.y - P.y) > 2) { P.fx = d.x; P.fy = d.y + 1; P.fpx = P.fx; P.fpy = P.fy; } else { P.fdir = P.fx < P.x ? 'r' : P.fx > P.x ? 'l' : P.fy < P.y ? 'd' : 'u'; P.fx = P.x; P.fy = P.y; } }   /* their partner steps into the tile they just left */
     P.x = d.x; P.y = d.y; P.d = d.d; P.r = d.r; return; }
   if (d.t === 'em' && P && !advBlocked(P.pid)) { P.em = d.k; P.emT = 2.5; return; }
+  if (d.t === 'qc' && P && !advBlocked(P.pid) && ADV_QC[d.k]) { P.qc = ADV_QC[d.k]; P.qcT = 4.5; return; }
+  if (['tq', 'ta', 'to', 'tc', 'tx', 'gf', 'gfa'].includes(d.t)) return advTradeMsg(d, P);
   if (d.t === 'ch') { if (!P || advBlocked(P.pid) || ADV.S.dnd || ADV.B || ADV.msg || ADV.catch || HUB.req || HUB.out) return advHubSend({ t:'ans', to:d.from, ok:false, why:'busy' }); advDuelAsk(P); return; }
   if (d.t === 'ans' && HUB.out && HUB.out.sid === d.from) { clearTimeout(HUB.out.t); const Q = HUB.out; HUB.out = null;
     if (!d.ok) return toast(d.why === 'busy' ? `${Q.name} is busy right now` : `${Q.name} declined the duel`);
@@ -36327,7 +36330,7 @@ function advHubTick(dt) { const want = !!ADV_HUB_URL && advInCity() && !advSim()
   if (want && !HUB.ws && now > HUB.nextT) advHubOpen(); if (!want && HUB.ws) advHubClose();
   if (HUB.in && HUB.ws && HUB.ws.readyState === 1) { const k = ADV.x + ',' + ADV.y + ',' + ADV.dir; if (k !== HUB.lastK && now - HUB.sentT > 120) { HUB.lastK = k; HUB.sentT = now; advHubSend({ t:'mv', x:ADV.x, y:ADV.y, d:ADV.dir, m:ADV.moving ? 1 : 0, r:advRiding() ? 1 : 0 }); } }
   for (const P of HUB.peers.values()) { const dx = P.x - P.px, dy = P.y - P.py, L = Math.hypot(dx, dy); if (L > 4) { P.px = P.x; P.py = P.y; } else if (L > 0.001) { const st = Math.min(L, dt * (L > 1.5 ? 9 : 4.4)); P.px += dx / L * st; P.py += dy / L * st; }
-    P.walk = L > 0.02; if (P.walk) P.stepT += dt; if (P.emT > 0) P.emT -= dt;
+    P.walk = L > 0.02; if (P.walk) P.stepT += dt; if (P.emT > 0) P.emT -= dt; if (P.qcT > 0) P.qcT -= dt;
     { const fx = P.fx - P.fpx, fy = P.fy - P.fpy, fl = Math.hypot(fx, fy); if (fl > 4) { P.fpx = P.fx; P.fpy = P.fy; } else if (fl > 0.001) { const st = Math.min(fl, dt * (fl > 1.5 ? 9 : 4.4)); P.fpx += fx / fl * st; P.fpy += fy / fl * st; } P.fwalk = fl > 0.02; } }
   if (HUB.in && HUB.ws && HUB.ws.readyState === 1 && HUB.folK !== JSON.stringify(advHubFol())) advHubPf();   /* lead Pokémon changed: show the new partner */
   advHubHud(want); }
@@ -36337,16 +36340,21 @@ function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * d
     ctx.fillStyle = 'rgba(12,14,34,.82)'; ctx.strokeStyle = col; ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, top, w, h, r); else ctx.rect(x - w / 2, top, w, h); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x - 4 * dpr, y); ctx.lineTo(x + 4 * dpr, y); ctx.lineTo(x, y + 4 * dpr); ctx.closePath(); ctx.fillStyle = col; ctx.fill();
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#fff'; ctx.font = `800 ${fs}px system-ui`; ctx.fillText(txt, x, top + 4 * dpr); if (sub) { ctx.fillStyle = col; ctx.font = `600 ${sfs}px system-ui`; ctx.fillText(sub, x, top + 4 * dpr + fs + 2 * dpr); } ctx.textBaseline = 'alphabetic'; };
+  const bub = (x, y, txt) => { const f2 = Math.round(12 * dpr); ctx.font = `700 ${f2}px system-ui`; const w = ctx.measureText(txt).width + 16 * dpr, h = f2 + 10 * dpr, top = y - h; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1d1b38'; ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, top, w, h, 8 * dpr); else ctx.rect(x - w / 2, top, w, h); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - 5 * dpr, y - 1); ctx.lineTo(x + 5 * dpr, y - 1); ctx.lineTo(x, y + 5 * dpr); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#1d1b38'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, top + h / 2); ctx.textBaseline = 'alphabetic'; };
   const emo = (x, y, k) => { ctx.font = `${Math.round(26 * dpr)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(ADV_EMOTES[k] || '', x, y); };
-  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; tag(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); }
+  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; tag(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
+  if (HUB.myQcT > 0) { HUB.myQcT -= 0.016; const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); bub(q.x, q.y - 4 * dpr, HUB.myQc); }
   if (HUB.myEmT > 0) { const q = scr(ADV.px + 0.5, 1.75, ADV.py + 0.55); emo(q.x, q.y - 6 * dpr, HUB.myEm); } }
 /* small Tower City bar: who's here + emote button */
 function advHubHud(on) { let el = document.getElementById('advHubB'); if (!on) { if (el) el.hidden = true; return; }
   if (!el) { el = document.createElement('div'); el.id = 'advHubB'; el.style.cssText = 'position:absolute;left:10px;top:calc(env(safe-area-inset-top,0px) + 62px);z-index:7;display:flex;gap:6px;align-items:center;font:800 12px system-ui;color:#fff';
-    el.innerHTML = '<span class="hc" style="background:#1d1b38e6;border:2px solid #4ade80;border-radius:999px;padding:4px 10px"></span><button type="button" class="he" style="background:#1d1b38e6;border:2px solid #fff5;border-radius:999px;padding:3px 10px;color:#fff;font:800 15px system-ui">😊</button><div class="hp" hidden style="display:none;gap:4px;background:#1d1b38f0;border-radius:999px;padding:3px 6px"></div>';
+    el.innerHTML = '<span class="hc" style="background:#1d1b38e6;border:2px solid #4ade80;border-radius:999px;padding:4px 10px"></span><button type="button" class="he" style="background:#1d1b38e6;border:2px solid #fff5;border-radius:999px;padding:3px 10px;color:#fff;font:800 15px system-ui">😊</button><button type="button" class="hq" style="background:#1d1b38e6;border:2px solid #fff5;border-radius:999px;padding:3px 10px;color:#fff;font:800 15px system-ui">💬</button><div class="hql" hidden style="display:none;position:absolute;top:34px;left:0;flex-direction:column;gap:3px;background:#1d1b38f2;border:1px solid #fff3;border-radius:12px;padding:6px;max-height:55vh;overflow:auto"></div><div class="hp" hidden style="display:none;gap:4px;background:#1d1b38f0;border-radius:999px;padding:3px 6px"></div>';
     const pick = el.querySelector('.hp'); pick.innerHTML = Object.entries(ADV_EMOTES).map(([k, v]) => `<button type="button" data-e="${k}" style="background:none;border:0;font-size:20px;padding:2px 3px">${v}</button>`).join('');
     el.querySelector('.he').onclick = e => { e.stopPropagation(); pick.hidden = !pick.hidden; pick.style.display = pick.hidden ? 'none' : 'flex'; };
     pick.onclick = e => { const b = e.target.closest('[data-e]'); if (!b) return; e.stopPropagation(); advHubSend({ t:'em', k:b.dataset.e }); HUB.myEm = b.dataset.e; HUB.myEmT = 2.5; pick.hidden = true; pick.style.display = 'none'; };
+    const ql = el.querySelector('.hql'); ql.innerHTML = ADV_QC.map((t, i) => `<button type="button" data-q="${i}" style="background:#ffffff12;border:0;border-radius:8px;color:#fff;font:700 13px system-ui;padding:6px 10px;text-align:left;white-space:nowrap">${esc(t)}</button>`).join('');
+    el.querySelector('.hq').onclick = e => { e.stopPropagation(); ql.hidden = !ql.hidden; ql.style.display = ql.hidden ? 'none' : 'flex'; };
+    ql.onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; e.stopPropagation(); const k = +b.dataset.q; if (performance.now() - (HUB.qcSent || 0) < 1500) return; HUB.qcSent = performance.now(); advHubSend({ t:'qc', k }); HUB.myQc = ADV_QC[k]; HUB.myQcT = 4.5; ql.hidden = true; ql.style.display = 'none'; };
     el.addEventListener('pointerdown', e => e.stopPropagation()); $('#adv').appendChild(el); }
   el.hidden = false; const n = [...HUB.peers.values()].filter(P => !advBlocked(P.pid)).length, t = HUB.in ? `🌐 ${n} other trainer${n === 1 ? '' : 's'} here · Ch.${HUB.ch}` : '🌐 Connecting…';
   const c = el.querySelector('.hc'); if (c.textContent !== t) c.textContent = t; if (HUB.myEmT > 0) HUB.myEmT -= 0.016; }
@@ -36360,11 +36368,66 @@ function advFriendsApp() { let F = []; try { F = socState().friends; } catch (e)
       : '<p style="color:#aaa;font-size:13px">No friends yet. Tap a trainer in Tower City and add them, or use Manage friends.</p>'}
     <div class="acts"><button class="ab" data-f="x">Back</button><button class="ab go" data-f="m">Manage friends</button></div>`,
     B => B.onclick = e => { const t = e.target.closest('[data-f]'); if (!t) return; SFX.click(); const k = t.dataset.f; if (k === 'x') return advPhone(); if (k === 'm') { advPanelClose(); return advNetGo('friends'); } const P = HUB.peers.get(k); if (P) advPeerProfile(P); }); }
-function advPeerMenu(P) { try { SFX.click(); } catch (e) {} advAsk(`${P.name}${P.dnd ? ' 🔕' : ''}`, ['👤 Profile', '⚔️ Challenge', '🚫 Block', 'Close'], i => {
+function advPeerMenu(P) { try { SFX.click(); } catch (e) {} advAsk(`${P.name}${P.dnd ? ' 🔕' : ''}`, ['👤 Profile', '⚔️ Challenge', '🔄 Trade', '🎁 Gift item', '🚫 Block', 'Close'], i => {
+    if (i === 2) return advTradeAsk(P); if (i === 3) return advGiftPick(P); if (i > 3) i -= 2;
     if (i === 0) return advPeerProfile(P);
     if (i === 1) { if (P.dnd) return advSay([`${P.name} isn't taking challenges right now.`]); if (HUB.out) return toast('You already sent a challenge');
       HUB.out = { sid:P.sid, name:P.name, t:setTimeout(() => { if (HUB.out && HUB.out.sid === P.sid) { HUB.out = null; toast(`${P.name} didn't answer`); } }, 22000) }; advHubSend({ t:'ch', to:P.sid }); return toast(`⚔️ Challenge sent to ${P.name}…`); }
     if (i === 2) return advAsk(`Block ${P.name}? You won't see them or get their challenges.`, ['Block', 'Cancel'], j => { if (j) return; ADV.S.blocked = ADV.S.blocked || {}; ADV.S.blocked[P.pid] = P.name; advSave(); toast(`${P.name} blocked`); }); }); }
+/* ---------- trading & gifts between players in Tower City (relayed by the hub; every game checks what it receives) ---------- */
+const ADV_GIFT_DAY = 10;   /* gifts you can send per day */
+function advTradeOut(m) { const o = {}; for (const k of ['id', 'lv', 'iv', 'ev', 'nat', 'g', 'sh', 'al', 'tot', 'ab', 'set', 'pool', 'item']) if (m[k] != null) o[k] = m[k]; if (o.pool && o.pool.length > 60) o.pool = o.pool.slice(0, 60); return o; }
+function advTradeClean(o) { if (!o || typeof o !== 'object' || !ROSTER[o.id] || /mega|gmax|_/.test(o.id)) return null; const lv = Math.max(1, Math.min(100, o.lv | 0)), m = advMakeMon(o.id, lv);
+  for (const k of ADV_STATS) { m.iv[k] = Math.max(0, Math.min(31, (o.iv || {})[k] | 0)); m.ev[k] = Math.max(0, Math.min(252, (o.ev || {})[k] | 0)); }
+  let t = ADV_STATS.reduce((a, k) => a + m.ev[k], 0); for (const k of ADV_STATS) if (t > 510) { const c = Math.min(m.ev[k], t - 510); m.ev[k] -= c; t -= c; }
+  m.nat = Math.max(0, Math.min(24, o.nat | 0)); if (o.g === 'M' || o.g === 'F') m.g = o.g; m.sh = !!o.sh; m.al = !!o.al; m.tot = !!o.tot;
+  const L = advAbList(o.id); m.ab = L && L.includes(o.ab) ? o.ab : advRollAb(o.id);
+  if (Array.isArray(o.pool)) m.pool = o.pool.filter(k => typeof k === 'string' && MOVES[k]).slice(0, 60); if (Array.isArray(o.set)) m.set = o.set.filter(k => typeof k === 'string' && MOVES[k]).slice(0, 4);
+  if (o.item && typeof o.item === 'string' && (ADV_ITEMS[o.item] || advIsHeld(o.item))) m.item = o.item; m.hp = 1; m.xp = advXpAt(lv); try { advPoolSync(m, true); } catch (e) {} return m; }
+const advTradeKey = m => m ? JSON.stringify([m.id, m.lv | 0, ADV_STATS.map(k => ((m.iv || {})[k] | 0)), m.ab || '', !!m.sh, m.nat | 0]) : '';
+const advTradeH = (a, b) => { const h = x => { let v = 0; for (let i = 0; i < x.length; i++) v = (v * 31 + x.charCodeAt(i)) >>> 0; return v.toString(36); }; return h(advTradeKey(a)) + '|' + h(advTradeKey(b)); };
+function advTradeCard(m, who) { if (!m) return `<div class="arow" style="opacity:.6"><div class="grow"><small>${who} hasn't picked a Pokémon yet…</small></div></div>`;
+  const N = ADV_NAT[m.nat] || ADV_NAT[0], tot = ADV_STATS.reduce((a, k) => a + ((m.iv || {})[k] || 0), 0);
+  return `<div class="arow">${advPort(m.id, m.sh)}<div class="grow"><b>${esc(ROSTER[m.id].name)}</b>${advMark(m)}${advGenderTag(m.g)} <small>Lv ${m.lv}</small><br><small>IVs ${tot}/186 (${Math.round(tot / 1.86)}%) · ${N[0]}</small><br>${advAbTag(m.id, m.ab)}${m.item ? ` <small style="color:#9fd3ff">◆ ${esc(advItemName(m.item))}</small>` : ''}${advOverCap(m) ? ' <small style="color:#f87171">above your cap</small>' : ''}</div></div>`; }
+function advTradeAsk(P) { if (HUB.tr) return toast('You are already trading'); if (P.dnd) return advSay([`${P.name} isn't taking requests right now.`]);
+  HUB.tr = { sid:P.sid, name:P.name, wait:true, t:setTimeout(() => { if (HUB.tr && HUB.tr.wait) { HUB.tr = null; toast(`${P.name} didn't answer`); } }, 25000) }; advHubSend({ t:'tq', to:P.sid }); toast(`🔄 Trade request sent to ${P.name}…`); }
+function advTradeEnd(msg) { const T = HUB.tr; if (!T) return; clearTimeout(T.t); HUB.tr = null; if (ADV.panel && ADV.inTrade) advPanelClose(); ADV.inTrade = false; if (msg) toast(msg); }
+function advTradeUI() { const T = HUB.tr; if (!T) return; ADV.inTrade = true; const both = T.mine && T.theirs;
+  advPanel(`<h3>🔄 Trade with ${esc(T.name)}</h3><b>You offer</b>${advTradeCard(T.mine, 'You')}<div class="acts" style="justify-content:flex-start;margin:4px 0 10px"><button class="ab" data-tp="1">${T.mine ? 'Change' : 'Choose a Pokémon'}</button></div>
+    <b>${esc(T.name)} offers</b>${advTradeCard(T.theirs, esc(T.name))}
+    <p style="font-size:12px;color:#ccc;margin:8px 0 0">${!both ? 'Both of you pick a Pokémon, then both confirm.' : T.myOk && T.theirOk ? 'Trading…' : T.myOk ? `Waiting for ${esc(T.name)} to confirm…` : T.theirOk ? `${esc(T.name)} confirmed! Your turn.` : 'Check the offer, then confirm.'}</p>
+    <div class="acts"><button class="ab" data-tx="1">Cancel</button><button class="ab go" data-tc="1"${both && !T.myOk ? '' : ' disabled'}>✅ Confirm trade</button></div>`, B => B.onclick = e => { const t = e.target.closest('button'); if (!t || t.disabled) return; SFX.click();
+    if (t.dataset.tx) { advHubSend({ t:'tx', to:T.sid }); return advTradeEnd('Trade cancelled'); }
+    if (t.dataset.tp) return advTradePick();
+    if (t.dataset.tc) { T.myOk = true; advHubSend({ t:'tc', to:T.sid, h:advTradeH(T.mine, T.theirs) }); advTradeTry(); if (HUB.tr) advTradeUI(); } }); }
+function advTradePick() { const S = ADV.S, T = HUB.tr; if (!T) return;
+  const card = (p, attr) => `<button ${attr}>${advPort(p.id, p.sh)}${esc(ROSTER[p.id].name)}${advMark(p)}${advGenderTag(p.g)}<br><small>Lv ${p.lv || '?'}</small></button>`;
+  advPanel(`<h3>Choose a Pokémon to offer</h3><b>Party</b><div class="agrid" style="margin:6px 0 10px">${S.party.map((p, i) => card(p, `data-p="${i}"${S.party.length < 2 ? ' disabled' : ''}`)).join('')}</div><b>PC</b><div class="agrid" style="margin-top:6px;max-height:40vh;overflow:auto">${S.box.map((p, i) => card(p, `data-b="${i}"`)).join('') || '<small>The PC is empty.</small>'}</div><div class="acts"><button class="ab go" data-x="1">Back</button></div>`,
+    B => B.onclick = e => { const t = e.target.closest('button'); if (!t || t.disabled) return; SFX.click(); if (!HUB.tr) return advPanelClose(); if (t.dataset.x) return advTradeUI();
+      const m = t.dataset.p != null ? S.party[+t.dataset.p] : S.box[+t.dataset.b]; if (!m) return; advFix(m); T.mineRef = m; T.mine = advTradeOut(m); T.myOk = false; T.theirOk = false; advHubSend({ t:'to', to:T.sid, mon:T.mine }); advTradeUI(); }); }
+function advTradeTry() { const T = HUB.tr, S = ADV.S; if (!T || !T.myOk || !T.theirOk || T.done) return; T.done = true; const ref = T.mineRef, got = advTradeClean(T.theirs);
+  if (!got || !ref) return advTradeEnd('Something went wrong — trade cancelled');
+  let i = S.party.indexOf(ref); if (i >= 0) { if (S.party.length < 2) return advTradeEnd('You need at least one Pokémon with you'); S.party.splice(i, 1); } else { i = S.box.indexOf(ref); if (i < 0) return advTradeEnd('That Pokémon is gone — trade cancelled'); S.box.splice(i, 1); }
+  const nm = T.name; advAddMon(got); advSave(); clearTimeout(T.t); HUB.tr = null; ADV.inTrade = false; advPanelClose(); try { SFX.win(); } catch (e) {}
+  advSay([`Trade complete! You sent ${ROSTER[ref.id].name} and received ${got.sh ? '✨ ' : ''}${ROSTER[got.id].name} from ${nm}!`, 'Take good care of it!']); }
+function advGiftPick(P) { const S = ADV.S, d = advToday(); S.gift = S.gift && S.gift.d === d ? S.gift : { d, n:0 }; if (S.gift.n >= ADV_GIFT_DAY) return advSay([`You've sent ${ADV_GIFT_DAY} gifts today. Try again tomorrow!`]);
+  const ks = Object.keys(S.bag).filter(k => S.bag[k] > 0 && !/^(tm|hm)\d/.test(k) && advPocketOf(k) !== 'key' && k !== 'masterball');
+  advPanel(`<h3>🎁 Gift to ${esc(P.name)}</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">${ADV_GIFT_DAY - S.gift.n} gifts left today. TMs and key items can't be gifted.</p><div style="max-height:52vh;overflow:auto">${ks.map(k => `<div class="arow">${advIcon(k)}<div class="grow"><b>${esc(advItemName(k))}</b> <small>×${S.bag[k]}</small></div>${[1, 5, 10].filter(n => n <= S.bag[k]).map(n => `<button class="ab" data-k="${k}" data-n="${n}">Give ${n}</button>`).join('')}</div>`).join('') || '<small>Nothing to give.</small>'}</div><div class="acts"><button class="ab go" data-x="1">Close</button></div>`,
+    B => B.onclick = e => { const t = e.target.closest('button'); if (!t) return; SFX.click(); if (t.dataset.x) return advPanelClose(); const k = t.dataset.k, n = +t.dataset.n; if (!k || !(S.bag[k] >= n)) return;
+      if (HUB.gift) return toast('Sending…'); HUB.gift = { sid:P.sid, k, n, name:P.name, t:setTimeout(() => { HUB.gift = null; toast(`${P.name} didn't get it — nothing was taken`); }, 12000) }; advHubSend({ t:'gf', to:P.sid, k, n }); toast(`🎁 Sending ${n}× ${advItemName(k)}…`); advPanelClose(); }); }
+function advTradeMsg(d, P) { const S = ADV.S, from = d.from;
+  if (P && advBlocked(P.pid)) { if (d.t === 'tq' || d.t === 'gf') advHubSend({ t:d.t === 'tq' ? 'ta' : 'gfa', to:from, ok:false, why:'busy' }); return; }
+  if (d.t === 'gf') { const k = d.k, n = Math.max(1, Math.min(99, d.n | 0)), ok = !!(k && (ADV_ITEMS[k] || advIsHeld(k) || (typeof ITEMS !== 'undefined' && ITEMS[k])) && !/^(tm|hm)\d/.test(k) && k !== 'masterball');
+    advHubSend({ t:'gfa', to:from, ok, k, n }); if (!ok) return; S.bag[k] = (S.bag[k] || 0) + n; advSave(); try { SFX.win(); } catch (e) {} return toast(`🎁 ${d.name} sent you ${n}× ${advItemName(k)}!`); }
+  if (d.t === 'gfa') { const G = HUB.gift; if (!G || G.sid !== from) return; clearTimeout(G.t); HUB.gift = null; if (!d.ok) return toast(`${G.name} couldn't take that gift — nothing was taken`);
+    S.bag[G.k] = Math.max(0, (S.bag[G.k] || 0) - G.n); const dd = advToday(); S.gift = S.gift && S.gift.d === dd ? S.gift : { d:dd, n:0 }; S.gift.n++; advSave(); return toast(`🎁 ${G.name} received ${G.n}× ${advItemName(G.k)}!`); }
+  if (d.t === 'tq') { if (HUB.tr || S.dnd || ADV.B || ADV.msg || ADV.panel || ADV.catch) return advHubSend({ t:'ta', to:from, ok:false, why:'busy' });
+    return advAsk(`🔄 ${d.name} wants to trade Pokémon with you.`, ['Trade', 'No thanks'], i => { const ok = i === 0 && !HUB.tr; advHubSend({ t:'ta', to:from, ok }); if (ok) { HUB.tr = { sid:from, name:d.name }; advTradeUI(); } }); }
+  const T = HUB.tr; if (!T || T.sid !== from) return;
+  if (d.t === 'ta') { clearTimeout(T.t); T.wait = false; if (!d.ok) { HUB.tr = null; return toast(d.why === 'busy' ? `${T.name} is busy right now` : `${T.name} declined the trade`); } return advTradeUI(); }
+  if (d.t === 'tx') return advTradeEnd(`${T.name} cancelled the trade`);
+  if (d.t === 'to') { const m = advTradeClean(d.mon); if (!m) return; T.theirs = advTradeOut(m); T.myOk = false; T.theirOk = false; return advTradeUI(); }
+  if (d.t === 'tc') { if (d.h !== advTradeH(T.theirs, T.mine)) return; T.theirOk = true; advTradeTry(); if (HUB.tr) advTradeUI(); } }
 function advPeerTeam(P) { if (!advIsFriend(P.pid)) return `<p style="color:#aaa;font-size:13px;margin:0">🔒 Teams are shown to friends only.</p><div class="acts" style="justify-content:flex-start;margin-top:6px"><button class="ab" data-p="f">➕ Add ${esc(P.name)} as a friend</button></div>`;
   const T = P.team; if (!T) { if (!P.teamAsk) { P.teamAsk = 1; advHubSend({ t:'pq', to:P.sid }); setTimeout(() => { if (!P.team) { P.team = { no:2 }; if (HUB.view === P.sid) advPeerProfile(P); } }, 5000); } return '<p style="color:#aaa;font-size:13px">Loading team…</p>'; }
   if (T.no) return `<p style="color:#aaa;font-size:13px">${T.no === 2 ? "Couldn't load their team." : '🔒 They haven\'t added you back as a friend yet.'}</p>`;
