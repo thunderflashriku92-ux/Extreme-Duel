@@ -33682,7 +33682,7 @@ function advCardImg() { const S = ADV.S, R = advRec(), h = ADV_HEROES.find(x => 
 const ADV_SHINY_BASE = 4096, ADV_SHINY_CHARM = 1024, ADV_ALPHA_RATE = 60, ADV_ALPHA_FLOOR = 10, ADV_ALPHA_K = 1.6;
 const advShinyCharm = () => advVip() || (ADV.S.top || 0) >= 100;
 const advShinyRoll = () => Math.random() < (advTwist() === 'lucky' ? 5 : 1) / (advShinyCharm() ? ADV_SHINY_CHARM : ADV_SHINY_BASE);
-const advMark = p => `${p && p.sh ? ' <b style="color:#ffe066">✨</b>' : ''}${p && p.al ? ' <b style="color:#ff5a5a">👑α</b>' : ''}${p && p.tot ? ' <b style="color:#ffd166">🛡️Totem</b>' : ''}`;
+const advMark = p => `${p && p.tr ? ' <b title="Received in a trade" style="color:#9fd3ff">🔄</b>' : ''}${p && p.sh ? ' <b style="color:#ffe066">✨</b>' : ''}${p && p.al ? ' <b style="color:#ff5a5a">👑α</b>' : ''}${p && p.tot ? ' <b style="color:#ffd166">🛡️Totem</b>' : ''}`;
 function advKeepSync(m) { const S = ADV.S; m = m || ADV.m; if (!m) return; S.keepR = S.keepR || {}; const L = ADV.roam.filter(q => q.sh && !q.al && (!q.m || q.m === m.id)).map(q => ({ id:q.id, lv:q.lv, x:q.x, y:q.y, sh:!!q.sh, al:!!q.al, fix:!!q.fix, iv:q.iv, ab:q.ab })); if (L.length) S.keepR[m.id] = L; else delete S.keepR[m.id]; }
 function advKeepRestore(m) { const L = (ADV.S.keepR || {})[m.id]; if (!L) return; for (const k of L) { if (ADV.roam.some(q => q.x === k.x && q.y === k.y)) continue; try { ensureSprite(k.id); if (k.sh) ensureShiny(k.id); } catch (e) {} ADV.roam.push(Object.assign({ px:k.x, py:k.y, dir:'d', t:1, born:1 }, k)); } }
 function advAlphaDrop() { const L = [['rarecandy', 1], ['rarecandy', 2], ['ultraball', 3], ['maxpotion', 1], ['maxrevive', 1], ['fullrestore', 1]], [k, n] = L[Math.floor(Math.random() * L.length)]; ADV.S.bag[k] = (ADV.S.bag[k] || 0) + n; return `The Alpha dropped ${n > 1 ? n + '× ' : ''}${advItemName(k)}!`; }
@@ -36317,6 +36317,7 @@ function advHubMsg(d) {
   if (d.t === 'em' && P && !advBlocked(P.pid)) { P.em = d.k; P.emT = 2.5; return; }
   if (d.t === 'qc' && P && !advBlocked(P.pid) && ADV_QC[d.k]) { P.qc = ADV_QC[d.k]; P.qcT = 4.5; return; }
   if (['tq', 'ta', 'to', 'tc', 'tx', 'gf', 'gfa'].includes(d.t)) return advTradeMsg(d, P);
+  if (['so', 'sa', 'sd'].includes(d.t)) return advSellMsg(d, P);
   if (d.t === 'ch') { if (!P || advBlocked(P.pid) || ADV.S.dnd || ADV.B || ADV.msg || ADV.catch || HUB.req || HUB.out) return advHubSend({ t:'ans', to:d.from, ok:false, why:'busy' }); advDuelAsk(P); return; }
   if (d.t === 'ans' && HUB.out && HUB.out.sid === d.from) { clearTimeout(HUB.out.t); const Q = HUB.out; HUB.out = null;
     if (!d.ok) return toast(d.why === 'busy' ? `${Q.name} is busy right now` : `${Q.name} declined the duel`);
@@ -36368,27 +36369,28 @@ function advFriendsApp() { let F = []; try { F = socState().friends; } catch (e)
       : '<p style="color:#aaa;font-size:13px">No friends yet. Tap a trainer in Tower City and add them, or use Manage friends.</p>'}
     <div class="acts"><button class="ab" data-f="x">Back</button><button class="ab go" data-f="m">Manage friends</button></div>`,
     B => B.onclick = e => { const t = e.target.closest('[data-f]'); if (!t) return; SFX.click(); const k = t.dataset.f; if (k === 'x') return advPhone(); if (k === 'm') { advPanelClose(); return advNetGo('friends'); } const P = HUB.peers.get(k); if (P) advPeerProfile(P); }); }
-function advPeerMenu(P) { try { SFX.click(); } catch (e) {} advAsk(`${P.name}${P.dnd ? ' 🔕' : ''}`, ['👤 Profile', '⚔️ Challenge', '🔄 Trade', '🎁 Gift item', '🚫 Block', 'Close'], i => {
-    if (i === 2) return advTradeAsk(P); if (i === 3) return advGiftPick(P); if (i > 3) i -= 2;
+function advPeerMenu(P) { try { SFX.click(); } catch (e) {} advAsk(`${P.name}${P.dnd ? ' 🔕' : ''}`, ['👤 Profile', '⚔️ Challenge', '🔄 Trade', '🎁 Gift item', '💰 Sell item', '🚫 Block', 'Close'], i => {
+    if (i === 2) return advTradeAsk(P); if (i === 3) return advGiftPick(P); if (i === 4) return advSellPick(P); if (i > 4) i -= 3;
     if (i === 0) return advPeerProfile(P);
     if (i === 1) { if (P.dnd) return advSay([`${P.name} isn't taking challenges right now.`]); if (HUB.out) return toast('You already sent a challenge');
       HUB.out = { sid:P.sid, name:P.name, t:setTimeout(() => { if (HUB.out && HUB.out.sid === P.sid) { HUB.out = null; toast(`${P.name} didn't answer`); } }, 22000) }; advHubSend({ t:'ch', to:P.sid }); return toast(`⚔️ Challenge sent to ${P.name}…`); }
     if (i === 2) return advAsk(`Block ${P.name}? You won't see them or get their challenges.`, ['Block', 'Cancel'], j => { if (j) return; ADV.S.blocked = ADV.S.blocked || {}; ADV.S.blocked[P.pid] = P.name; advSave(); toast(`${P.name} blocked`); }); }); }
 /* ---------- trading & gifts between players in Tower City (relayed by the hub; every game checks what it receives) ---------- */
 const ADV_GIFT_DAY = 10;   /* gifts you can send per day */
-function advTradeOut(m) { const o = {}; for (const k of ['id', 'lv', 'iv', 'ev', 'nat', 'g', 'sh', 'al', 'tot', 'ab', 'set', 'pool', 'item']) if (m[k] != null) o[k] = m[k]; if (o.pool && o.pool.length > 60) o.pool = o.pool.slice(0, 60); return o; }
-function advTradeClean(o) { if (!o || typeof o !== 'object' || !ROSTER[o.id] || /mega|gmax|_/.test(o.id)) return null; const lv = Math.max(1, Math.min(100, o.lv | 0)), m = advMakeMon(o.id, lv);
+const advNoTrade = id => { const g = (ROSTER[id] || {}).group; return g === 'legendary' || g === 'mythical' || (typeof isLegend === 'function' && isLegend(id)); };   /* legends and mythicals can't be traded */
+function advTradeOut(m) { const o = {}; for (const k of ['id', 'lv', 'iv', 'ev', 'nat', 'g', 'sh', 'al', 'tot', 'ab', 'set', 'pool']) if (m[k] != null) o[k] = m[k]; if (o.pool && o.pool.length > 60) o.pool = o.pool.slice(0, 60); return o; }
+function advTradeClean(o) { if (!o || typeof o !== 'object' || !ROSTER[o.id] || /mega|gmax|_/.test(o.id) || advNoTrade(o.id)) return null; const lv = Math.max(1, Math.min(100, o.lv | 0)), m = advMakeMon(o.id, lv);
   for (const k of ADV_STATS) { m.iv[k] = Math.max(0, Math.min(31, (o.iv || {})[k] | 0)); m.ev[k] = Math.max(0, Math.min(252, (o.ev || {})[k] | 0)); }
   let t = ADV_STATS.reduce((a, k) => a + m.ev[k], 0); for (const k of ADV_STATS) if (t > 510) { const c = Math.min(m.ev[k], t - 510); m.ev[k] -= c; t -= c; }
   m.nat = Math.max(0, Math.min(24, o.nat | 0)); if (o.g === 'M' || o.g === 'F') m.g = o.g; m.sh = !!o.sh; m.al = !!o.al; m.tot = !!o.tot;
   const L = advAbList(o.id); m.ab = L && L.includes(o.ab) ? o.ab : advRollAb(o.id);
   if (Array.isArray(o.pool)) m.pool = o.pool.filter(k => typeof k === 'string' && MOVES[k]).slice(0, 60); if (Array.isArray(o.set)) m.set = o.set.filter(k => typeof k === 'string' && MOVES[k]).slice(0, 4);
-  if (o.item && typeof o.item === 'string' && (ADV_ITEMS[o.item] || advIsHeld(o.item))) m.item = o.item; m.hp = 1; m.xp = advXpAt(lv); try { advPoolSync(m, true); } catch (e) {} return m; }
+  m.tr = true; m.hp = 1; m.xp = advXpAt(lv);   /* held items never travel; traded Pokémon carry a 🔄 mark */ try { advPoolSync(m, true); } catch (e) {} return m; }
 const advTradeKey = m => m ? JSON.stringify([m.id, m.lv | 0, ADV_STATS.map(k => ((m.iv || {})[k] | 0)), m.ab || '', !!m.sh, m.nat | 0]) : '';
 const advTradeH = (a, b) => { const h = x => { let v = 0; for (let i = 0; i < x.length; i++) v = (v * 31 + x.charCodeAt(i)) >>> 0; return v.toString(36); }; return h(advTradeKey(a)) + '|' + h(advTradeKey(b)); };
 function advTradeCard(m, who) { if (!m) return `<div class="arow" style="opacity:.6"><div class="grow"><small>${who} hasn't picked a Pokémon yet…</small></div></div>`;
   const N = ADV_NAT[m.nat] || ADV_NAT[0], tot = ADV_STATS.reduce((a, k) => a + ((m.iv || {})[k] || 0), 0);
-  return `<div class="arow">${advPort(m.id, m.sh)}<div class="grow"><b>${esc(ROSTER[m.id].name)}</b>${advMark(m)}${advGenderTag(m.g)} <small>Lv ${m.lv}</small><br><small>IVs ${tot}/186 (${Math.round(tot / 1.86)}%) · ${N[0]}</small><br>${advAbTag(m.id, m.ab)}${m.item ? ` <small style="color:#9fd3ff">◆ ${esc(advItemName(m.item))}</small>` : ''}${advOverCap(m) ? ' <small style="color:#f87171">above your cap</small>' : ''}</div></div>`; }
+  return `<div class="arow">${advPort(m.id, m.sh)}<div class="grow"><b>${esc(ROSTER[m.id].name)}</b>${advMark(m)}${advGenderTag(m.g)} <small>Lv ${m.lv}</small><br><small>IVs ${tot}/186 (${Math.round(tot / 1.86)}%) · ${N[0]}</small><br>${advAbTag(m.id, m.ab)}${advOverCap(m) ? ' <small style="color:#f87171">above your cap</small>' : ''}</div></div>`; }
 function advTradeAsk(P) { if (HUB.tr) return toast('You are already trading'); if (P.dnd) return advSay([`${P.name} isn't taking requests right now.`]);
   HUB.tr = { sid:P.sid, name:P.name, wait:true, t:setTimeout(() => { if (HUB.tr && HUB.tr.wait) { HUB.tr = null; toast(`${P.name} didn't answer`); } }, 25000) }; advHubSend({ t:'tq', to:P.sid }); toast(`🔄 Trade request sent to ${P.name}…`); }
 function advTradeEnd(msg) { const T = HUB.tr; if (!T) return; clearTimeout(T.t); HUB.tr = null; if (ADV.panel && ADV.inTrade) advPanelClose(); ADV.inTrade = false; if (msg) toast(msg); }
@@ -36401,13 +36403,14 @@ function advTradeUI() { const T = HUB.tr; if (!T) return; ADV.inTrade = true; co
     if (t.dataset.tp) return advTradePick();
     if (t.dataset.tc) { T.myOk = true; advHubSend({ t:'tc', to:T.sid, h:advTradeH(T.mine, T.theirs) }); advTradeTry(); if (HUB.tr) advTradeUI(); } }); }
 function advTradePick() { const S = ADV.S, T = HUB.tr; if (!T) return;
-  const card = (p, attr) => `<button ${attr}>${advPort(p.id, p.sh)}${esc(ROSTER[p.id].name)}${advMark(p)}${advGenderTag(p.g)}<br><small>Lv ${p.lv || '?'}</small></button>`;
-  advPanel(`<h3>Choose a Pokémon to offer</h3><b>Party</b><div class="agrid" style="margin:6px 0 10px">${S.party.map((p, i) => card(p, `data-p="${i}"${S.party.length < 2 ? ' disabled' : ''}`)).join('')}</div><b>PC</b><div class="agrid" style="margin-top:6px;max-height:40vh;overflow:auto">${S.box.map((p, i) => card(p, `data-b="${i}"`)).join('') || '<small>The PC is empty.</small>'}</div><div class="acts"><button class="ab go" data-x="1">Back</button></div>`,
+  const card = (p, attr) => advNoTrade(p.id) ? `<button disabled style="opacity:.45">${advPort(p.id, p.sh)}${esc(ROSTER[p.id].name)}<br><small>🔒 Can't trade</small></button>` : `<button ${attr}>${advPort(p.id, p.sh)}${esc(ROSTER[p.id].name)}${advMark(p)}${advGenderTag(p.g)}<br><small>Lv ${p.lv || '?'}${p.item ? ' · ◆ item stays' : ''}</small></button>`;
+  advPanel(`<h3>Choose a Pokémon to offer</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">Legendary and mythical Pokémon can't be traded. Held items stay in your bag.</p><b>Party</b><div class="agrid" style="margin:6px 0 10px">${S.party.map((p, i) => card(p, `data-p="${i}"${S.party.length < 2 ? ' disabled' : ''}`)).join('')}</div><b>PC</b><div class="agrid" style="margin-top:6px;max-height:40vh;overflow:auto">${S.box.map((p, i) => card(p, `data-b="${i}"`)).join('') || '<small>The PC is empty.</small>'}</div><div class="acts"><button class="ab go" data-x="1">Back</button></div>`,
     B => B.onclick = e => { const t = e.target.closest('button'); if (!t || t.disabled) return; SFX.click(); if (!HUB.tr) return advPanelClose(); if (t.dataset.x) return advTradeUI();
       const m = t.dataset.p != null ? S.party[+t.dataset.p] : S.box[+t.dataset.b]; if (!m) return; advFix(m); T.mineRef = m; T.mine = advTradeOut(m); T.myOk = false; T.theirOk = false; advHubSend({ t:'to', to:T.sid, mon:T.mine }); advTradeUI(); }); }
 function advTradeTry() { const T = HUB.tr, S = ADV.S; if (!T || !T.myOk || !T.theirOk || T.done) return; T.done = true; const ref = T.mineRef, got = advTradeClean(T.theirs);
   if (!got || !ref) return advTradeEnd('Something went wrong — trade cancelled');
   let i = S.party.indexOf(ref); if (i >= 0) { if (S.party.length < 2) return advTradeEnd('You need at least one Pokémon with you'); S.party.splice(i, 1); } else { i = S.box.indexOf(ref); if (i < 0) return advTradeEnd('That Pokémon is gone — trade cancelled'); S.box.splice(i, 1); }
+  if (ref.item) { S.bag[ref.item] = (S.bag[ref.item] || 0) + 1; delete ref.item; }   /* its held item comes back to your bag */
   const nm = T.name; advAddMon(got); advSave(); clearTimeout(T.t); HUB.tr = null; ADV.inTrade = false; advPanelClose(); try { SFX.win(); } catch (e) {}
   advSay([`Trade complete! You sent ${ROSTER[ref.id].name} and received ${got.sh ? '✨ ' : ''}${ROSTER[got.id].name} from ${nm}!`, 'Take good care of it!']); }
 function advGiftPick(P) { const S = ADV.S, d = advToday(); S.gift = S.gift && S.gift.d === d ? S.gift : { d, n:0 }; if (S.gift.n >= ADV_GIFT_DAY) return advSay([`You've sent ${ADV_GIFT_DAY} gifts today. Try again tomorrow!`]);
@@ -36428,6 +36431,39 @@ function advTradeMsg(d, P) { const S = ADV.S, from = d.from;
   if (d.t === 'tx') return advTradeEnd(`${T.name} cancelled the trade`);
   if (d.t === 'to') { const m = advTradeClean(d.mon); if (!m) return; T.theirs = advTradeOut(m); T.myOk = false; T.theirOk = false; return advTradeUI(); }
   if (d.t === 'tc') { if (d.h !== advTradeH(T.theirs, T.mine)) return; T.theirOk = true; advTradeTry(); if (HUB.tr) advTradeUI(); } }
+/* ---------- selling items to another player: the buyer pays first (held safely), the seller hands the items over, then the money is released.
+   Prices stay between 25% and 200% of the Mart price, so money can't be shovelled between accounts. ---------- */
+const ADV_SELL_DAY = 10, ADV_SELL_PCT = [25, 50, 75, 100, 150, 200];
+const advSellOk = k => !!k && !/^(tm|hm)\d/.test(k) && k !== 'masterball' && advPocketOf(k) !== 'key' && advPrice(k) > 0;
+const advSellMax = (k, n) => Math.round(advPrice(k) * n * 2), advSellMin = (k, n) => Math.max(1, Math.round(advPrice(k) * n * 0.25));
+function advSellPick(P, k, n) { const S = ADV.S, d = advToday(); S.sell = S.sell && S.sell.d === d ? S.sell : { d, n:0 }; if (S.sell.n >= ADV_SELL_DAY) return advSay([`You've made ${ADV_SELL_DAY} sales today. Try again tomorrow!`]);
+  if (!k) { const ks = Object.keys(S.bag).filter(x => S.bag[x] > 0 && advSellOk(x));
+    return advPanel(`<h3>💰 Sell to ${esc(P.name)}</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">${ADV_SELL_DAY - S.sell.n} sales left today. Pick an item and amount, then set your price.</p><div style="max-height:52vh;overflow:auto">${ks.map(x => `<div class="arow">${advIcon(x)}<div class="grow"><b>${esc(advItemName(x))}</b> <small>×${S.bag[x]} · Mart ₽${advPrice(x).toLocaleString()}</small></div>${[1, 5, 10].filter(m => m <= S.bag[x]).map(m => `<button class="ab" data-k="${x}" data-n="${m}">${m}</button>`).join('')}</div>`).join('') || '<small>Nothing to sell.</small>'}</div><div class="acts"><button class="ab go" data-x="1">Close</button></div>`,
+      B => B.onclick = e => { const t = e.target.closest('button'); if (!t) return; SFX.click(); if (t.dataset.x) return advPanelClose(); if (t.dataset.k) advSellPick(P, t.dataset.k, +t.dataset.n); }); }
+  const base = advPrice(k) * n;
+  advPanel(`<h3>💰 ${n}× ${esc(advItemName(k))} → ${esc(P.name)}</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">Mart price for ${n}: ₽${base.toLocaleString()}. Choose your asking price:</p>
+    <div class="agrid">${ADV_SELL_PCT.map(p => `<button data-p="${Math.round(base * p / 100)}">₽${Math.round(base * p / 100).toLocaleString()}<br><small>${p}%</small></button>`).join('')}</div>
+    <div class="acts"><button class="ab" data-b="1">Back</button></div>`, B => B.onclick = e => { const t = e.target.closest('button'); if (!t) return; SFX.click(); if (t.dataset.b) return advSellPick(P);
+    const p = +t.dataset.p; if (HUB.sell) return toast('You already have an offer waiting'); if (!(S.bag[k] >= n)) return toast("You don't have that many");
+    HUB.sell = { sid:P.sid, name:P.name, k, n, p, t:setTimeout(() => { if (HUB.sell && HUB.sell.sid === P.sid) { HUB.sell = null; toast(`${P.name} didn't answer your offer`); } }, 30000) };
+    advHubSend({ t:'so', to:P.sid, k, n, p }); advPanelClose(); toast(`💰 Offer sent: ${n}× ${advItemName(k)} for ₽${p.toLocaleString()}`); }); }
+function advSellMsg(d, P) { const S = ADV.S, from = d.from;
+  if (d.t === 'so') { const k = d.k, n = Math.max(1, Math.min(99, d.n | 0)), p = d.p | 0;
+    if (!advSellOk(k) || p < advSellMin(k, n) || p > advSellMax(k, n) || (P && advBlocked(P.pid))) return advHubSend({ t:'sa', to:from, ok:false, why:'bad' });
+    if (HUB.buy || ADV.B || ADV.msg || ADV.panel || ADV.catch || S.dnd) return advHubSend({ t:'sa', to:from, ok:false, why:'busy' });
+    return advAsk(`💰 ${d.name} offers ${n}× ${advItemName(k)} for ₽${p.toLocaleString()} (Mart: ₽${(advPrice(k) * n).toLocaleString()}). You have ₽${S.money.toLocaleString()}.`, ['Buy', 'No thanks'], i => {
+      if (i !== 0) return advHubSend({ t:'sa', to:from, ok:false, why:'no' });
+      if (S.money < p) { toast('Not enough money'); return advHubSend({ t:'sa', to:from, ok:false, why:'money' }); }
+      S.money -= p; advSave(); HUB.buy = { sid:from, name:d.name, k, n, p, t:setTimeout(() => { const Bq = HUB.buy; if (Bq && Bq.sid === from) { HUB.buy = null; S.money += Bq.p; advSave(); toast(`The sale with ${Bq.name} didn't go through — ₽${Bq.p.toLocaleString()} refunded`); } }, 15000) };
+      advHubSend({ t:'sa', to:from, ok:true, k, n, p }); toast('Paying…'); }); }
+  if (d.t === 'sa') { const O = HUB.sell; if (!O || O.sid !== from) return; clearTimeout(O.t); HUB.sell = null;
+    if (!d.ok) return toast(d.why === 'money' ? `${O.name} doesn't have enough money` : d.why === 'busy' ? `${O.name} is busy right now` : `${O.name} declined your offer`);
+    const have = (S.bag[O.k] || 0) >= O.n; advHubSend({ t:'sd', to:from, ok:have, k:O.k, n:O.n, p:O.p }); if (!have) return toast("You no longer have those items — sale cancelled");
+    S.bag[O.k] -= O.n; S.money += O.p; const dd = advToday(); S.sell = S.sell && S.sell.d === dd ? S.sell : { d:dd, n:0 }; S.sell.n++; advSave(); try { SFX.win(); } catch (e) {}
+    return toast(`💰 Sold ${O.n}× ${advItemName(O.k)} to ${O.name} for ₽${O.p.toLocaleString()}!`); }
+  if (d.t === 'sd') { const Bq = HUB.buy; if (!Bq || Bq.sid !== from) return; clearTimeout(Bq.t); HUB.buy = null;
+    if (!d.ok) { S.money += Bq.p; advSave(); return toast(`${Bq.name} couldn't deliver — ₽${Bq.p.toLocaleString()} refunded`); }
+    S.bag[Bq.k] = (S.bag[Bq.k] || 0) + Bq.n; advSave(); try { SFX.win(); } catch (e) {} return toast(`💰 Bought ${Bq.n}× ${advItemName(Bq.k)} from ${Bq.name}!`); } }
 function advPeerTeam(P) { if (!advIsFriend(P.pid)) return `<p style="color:#aaa;font-size:13px;margin:0">🔒 Teams are shown to friends only.</p><div class="acts" style="justify-content:flex-start;margin-top:6px"><button class="ab" data-p="f">➕ Add ${esc(P.name)} as a friend</button></div>`;
   const T = P.team; if (!T) { if (!P.teamAsk) { P.teamAsk = 1; advHubSend({ t:'pq', to:P.sid }); setTimeout(() => { if (!P.team) { P.team = { no:2 }; if (HUB.view === P.sid) advPeerProfile(P); } }, 5000); } return '<p style="color:#aaa;font-size:13px">Loading team…</p>'; }
   if (T.no) return `<p style="color:#aaa;font-size:13px">${T.no === 2 ? "Couldn't load their team." : '🔒 They haven\'t added you back as a friend yet.'}</p>`;
