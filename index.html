@@ -33396,7 +33396,7 @@ function openAdventure() {
   const go0 = go; if (!ADV_BETA) go = () => advIdbLoad(() => advFetchMaps(go0));
   if (ADV.img.s0) go(); else { let n = 15; for (const k of ['s0', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 'ow', 'hero', 'bw2']) { const im = new Image(); im.onload = im.onerror = () => { ADV.img[k] = im; if (--n === 0) go(); }; im.src = k === 'hero' ? ADV_HERO_IMG : ADV_IMG[k]; } }
 }
-function advEnterMap() { const S = ADV.S; try { advBenchBack(); } catch (e) {} for (const q of [...S.party, ...S.box]) advFix(q); ADV.m = advMapById(S.map); ADV.x = ADV.px = S.x; ADV.y = ADV.py = S.y; ADV.dir = S.dir || 'd'; ADV.fol = { x:ADV.x, y:ADV.y, px:ADV.x, py:ADV.y, dir:ADV.dir }; advBuildObjs(); ADV.roam = []; ADV.catch = null; advShow(); advFade(0.5); advFloorIn(true); }
+function advEnterMap() { const S = ADV.S; if (S.booth && !HUB.boothOn) try { advBoothReturn(); } catch (e) {} try { advBenchBack(); } catch (e) {} for (const q of [...S.party, ...S.box]) advFix(q); ADV.m = advMapById(S.map); ADV.x = ADV.px = S.x; ADV.y = ADV.py = S.y; ADV.dir = S.dir || 'd'; ADV.fol = { x:ADV.x, y:ADV.y, px:ADV.x, py:ADV.y, dir:ADV.dir }; advBuildObjs(); ADV.roam = []; ADV.catch = null; advShow(); advFade(0.5); advFloorIn(true); }
 function advShow() {
   for (const sid of ['start', 'newGame', 'title', 'menu', 'settings', 'profile', 'credits', 'story', 'over', 'shop', 'party', 'online', 'board', 'friends', 'bpass']) { const e = $('#' + sid); if (e) e.hidden = true; }
   $('#hud').hidden = true; document.body.classList.remove('in-battle', 'cine'); game.cine = null; game.intro = null; { const t = $('#trainers'); if (t) t.classList.add('gone'); const v = $('#vsx'); if (v) v.hidden = true; } onTitle = true; game.mode = 'over';
@@ -33448,6 +33448,14 @@ function advBuildDom() {
 @media (max-width:640px){#advParty{top:64px;bottom:auto;left:10px;transform:none;flex-direction:column;gap:4px;padding:4px}#advParty .ps{width:42px;height:50px}#advParty .ps img{width:34px;height:34px}#advTop .atc b{max-width:90px}}
 #advMsg{position:absolute;left:50%;bottom:200px;transform:translateX(-50%);width:min(620px,94vw);background:#f8f8f8;color:#222;border:5px solid #4a6ab0;border-radius:12px;padding:14px 18px;font:600 17px/1.45 system-ui;white-space:pre-wrap;display:none;box-shadow:0 6px 20px #0008}
 #advFloor{position:absolute;left:50%;top:22%;transform:translate(-50%,-50%);text-align:center;color:#fff;pointer-events:none;opacity:0;transition:opacity .5s;text-shadow:0 3px 10px #000c}#advFloor.on{opacity:1}#advFloor b{display:block;font:900 clamp(30px,7vw,52px)/1 system-ui;letter-spacing:3px}#advFloor small{font:700 15px system-ui;letter-spacing:2px;opacity:.9}
+#advMsg.pm{width:min(340px,92vw);padding:12px;background:linear-gradient(160deg,#1f2440,#141729);color:#fff;border:2px solid #4a6ab0;border-radius:16px;box-shadow:0 10px 30px #0009;white-space:normal}
+#advMsg.pm .pmh{display:flex;align-items:center;gap:10px;margin-bottom:10px}#advMsg.pm .pmh img{width:42px;height:42px;object-fit:contain;image-rendering:pixelated;background:#ffffff12;border-radius:50%;padding:3px}
+#advMsg.pm .pmh b{font:800 16px/1.2 system-ui}#advMsg.pm .pmh small{display:block;font:600 11.5px/1.3 system-ui;color:#9fb3ff;margin-top:2px}#advMsg.pm .pmh .grow{flex:1;min-width:0}
+#advMsg.pm .pmf{margin-left:6px;font:800 9px/1 system-ui;padding:3px 6px;border-radius:6px;background:#4ade80;color:#0b2a16;vertical-align:2px}
+#advMsg.pm .pmx{width:30px;height:30px;border-radius:50%;border:0;background:#ffffff14;color:#ccd;font:700 14px system-ui;cursor:pointer;padding:0}
+#advMsg.pm .pmg{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}#advMsg.pm .pmg button{display:flex;flex-direction:column;align-items:center;gap:4px;margin:0;padding:8px 2px 7px;border-radius:12px;border:1.5px solid color-mix(in srgb,var(--c) 55%,transparent);background:color-mix(in srgb,var(--c) 16%,#ffffff08);color:#fff;font:800 11px/1 system-ui;cursor:pointer;transition:transform .08s}
+#advMsg.pm .pmg button i{font-style:normal;font-size:20px;line-height:1}#advMsg.pm .pmg button:active{transform:scale(.93)}
+#advMsg.pm .pmb{display:block;margin:9px auto 0;padding:2px 8px;background:none;border:0;color:#ff8a8a;font:700 11.5px system-ui;opacity:.8;cursor:pointer}
 #advMsg.on{display:block}#advMsg .tx{min-height:2.9em}#advMsg .nm{position:absolute;top:-15px;left:14px;background:#4a6ab0;color:#fff;font:800 12px/1 system-ui;padding:5px 11px;border-radius:8px;letter-spacing:.5px}
 #advMsg .ar{position:absolute;right:10px;bottom:5px;color:#e33;font-size:13px;opacity:0}#advMsg .ar.on{opacity:1;animation:advBl .8s steps(2) infinite}@keyframes advBl{50%{opacity:0}}
 #advMsg.portrait{padding-right:128px}#advMsg.portrait .ar{right:136px}#advMsg .pt{position:absolute;right:2px;bottom:0;height:150px;max-width:130px;object-fit:contain;object-position:bottom;image-rendering:pixelated;pointer-events:none;filter:drop-shadow(0 3px 4px #0006)}
@@ -33878,6 +33886,7 @@ function advAddMon(mon) { const S = ADV.S, id = mon.id; mon.hp = 1; advDex(id, 2
 /* ---------- movement ---------- */
 function advTryStep(d) {
   if (ADV.cine) return;
+  if (HUB.boothOn) { ADV.hold = null; if (performance.now() - (HUB.bthT || 0) > 2500) { HUB.bthT = performance.now(); toast('🏪 Close your booth to move (tap 🏪)'); } return; }
   if (!ADV.onMap || ADV.moving || ADV.msg || ADV.spot || ADV.panel || ADV.catch || ADV.fx) return;
   ADV.dir = d; const [dx, dy] = ADV_DIRS[d], m = ADV.m, nx = ADV.x + dx, ny = ADV.y + dy;
   const r = ADV.roam.find(q => q.x === nx && q.y === ny); if (r) return advWildTouch(r);
@@ -36296,7 +36305,7 @@ function advHubProf() { const S = ADV.S; if (S.pubOff) return null; const all = 
   return { top:S.top || 0, dex:c.caught, shiny:all.filter(m => m.sh).length, alpha:all.filter(m => m.al).length, pts, play:Math.floor(advRec().play || 0) }; }   /* your team is shared with friends only, on request */
 function advHubSend(o) { try { if (HUB.ws && HUB.ws.readyState === 1) HUB.ws.send(JSON.stringify(o)); } catch (e) {} }
 const advHubFol = () => { const L = ADV.S.party[0]; return L ? { fol:L.id, fsh:!!L.sh } : { fol:'', fsh:false }; };
-function advHubHi() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, dnd:!!S.dnd, prof:advHubProf() }); }
+function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), bo:advBoothPub(), t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, dnd:!!S.dnd, prof:advHubProf() }); }
 function advHubPf() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
 function advHubOpen() { let ws; try { ws = new WebSocket(ADV_HUB_URL.replace(/\/$/, '') + '/plaza/' + HUB.ch); } catch (e) { HUB.nextT = performance.now() + 30000; return; } HUB.ws = ws;
   ws.onopen = () => { HUB.back = 3000; };
@@ -36318,6 +36327,7 @@ function advHubMsg(d) {
   if (d.t === 'qc' && P && !advBlocked(P.pid) && ADV_QC[d.k]) { P.qc = ADV_QC[d.k]; P.qcT = 4.5; return; }
   if (['tq', 'ta', 'to', 'tc', 'tx', 'gf', 'gfa'].includes(d.t)) return advTradeMsg(d, P);
   if (['so', 'sa', 'sd'].includes(d.t)) return advSellMsg(d, P);
+  if (['bo', 'bq', 'bd'].includes(d.t)) return advBoothMsg(d, P);
   if (d.t === 'ch') { if (!P || advBlocked(P.pid) || ADV.S.dnd || ADV.B || ADV.msg || ADV.catch || HUB.req || HUB.out) return advHubSend({ t:'ans', to:d.from, ok:false, why:'busy' }); advDuelAsk(P); return; }
   if (d.t === 'ans' && HUB.out && HUB.out.sid === d.from) { clearTimeout(HUB.out.t); const Q = HUB.out; HUB.out = null;
     if (!d.ok) return toast(d.why === 'busy' ? `${Q.name} is busy right now` : `${Q.name} declined the duel`);
@@ -36334,6 +36344,7 @@ function advHubTick(dt) { const want = !!ADV_HUB_URL && advInCity() && !advSim()
     P.walk = L > 0.02; if (P.walk) P.stepT += dt; if (P.emT > 0) P.emT -= dt; if (P.qcT > 0) P.qcT -= dt;
     { const fx = P.fx - P.fpx, fy = P.fy - P.fpy, fl = Math.hypot(fx, fy); if (fl > 4) { P.fpx = P.fx; P.fpy = P.fy; } else if (fl > 0.001) { const st = Math.min(fl, dt * (fl > 1.5 ? 9 : 4.4)); P.fpx += fx / fl * st; P.fpy += fy / fl * st; } P.fwalk = fl > 0.02; } }
   if (HUB.in && HUB.ws && HUB.ws.readyState === 1 && HUB.folK !== JSON.stringify(advHubFol())) advHubPf();   /* lead Pokémon changed: show the new partner */
+  if (HUB.boothOn && !advInCity()) advBoothClose('left town');
   advHubHud(want); }
 /* names and emotes over heads; remembers where each one is on screen so you can tap them */
 function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * dpr);
@@ -36343,38 +36354,50 @@ function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * d
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#fff'; ctx.font = `800 ${fs}px system-ui`; ctx.fillText(txt, x, top + 4 * dpr); if (sub) { ctx.fillStyle = col; ctx.font = `600 ${sfs}px system-ui`; ctx.fillText(sub, x, top + 4 * dpr + fs + 2 * dpr); } ctx.textBaseline = 'alphabetic'; };
   const bub = (x, y, txt) => { const f2 = Math.round(12 * dpr); ctx.font = `700 ${f2}px system-ui`; const w = ctx.measureText(txt).width + 16 * dpr, h = f2 + 10 * dpr, top = y - h; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#1d1b38'; ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, top, w, h, 8 * dpr); else ctx.rect(x - w / 2, top, w, h); ctx.fill(); ctx.stroke(); ctx.beginPath(); ctx.moveTo(x - 5 * dpr, y - 1); ctx.lineTo(x + 5 * dpr, y - 1); ctx.lineTo(x, y + 5 * dpr); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#1d1b38'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, top + h / 2); ctx.textBaseline = 'alphabetic'; };
   const emo = (x, y, k) => { ctx.font = `${Math.round(26 * dpr)}px system-ui`; ctx.textAlign = 'center'; ctx.fillText(ADV_EMOTES[k] || '', x, y); };
-  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; tag(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
+  const sign = (x, y, txt, sub) => { const f2 = Math.round(12 * dpr), s2 = Math.round(10 * dpr); ctx.font = `800 ${f2}px system-ui`; let w = ctx.measureText(txt).width; ctx.font = `700 ${s2}px system-ui`; w = Math.max(w, ctx.measureText(sub).width) + 18 * dpr; const h = f2 + s2 + 12 * dpr, top = y - h;
+    ctx.fillStyle = '#6b4220'; ctx.fillRect(x - 6 * dpr, y - 2 * dpr, 2 * dpr, 8 * dpr); ctx.fillRect(x + 4 * dpr, y - 2 * dpr, 2 * dpr, 8 * dpr);
+    ctx.fillStyle = '#e9b04f'; ctx.strokeStyle = '#6b4220'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, top, w, h, 5 * dpr); else ctx.rect(x - w / 2, top, w, h); ctx.fill(); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#3a2208'; ctx.font = `800 ${f2}px system-ui`; ctx.fillText(txt, x, top + 4 * dpr); ctx.fillStyle = '#7a4a12'; ctx.font = `700 ${s2}px system-ui`; ctx.fillText(sub, x, top + 5 * dpr + f2); ctx.textBaseline = 'alphabetic'; };
+  const bsub = it => { const n = it.filter(r => r[1] > 0).length; return n ? `${n} item${n > 1 ? 's' : ''} for sale · tap to shop` : 'Sold out'; };
+  if (HUB.boothOn && ADV.S.booth) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55), b = advBoothPub(); sign(q.x, q.y - 6 * dpr, '🏪 ' + b.n, bsub(b.it)); }
+  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; tag(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.bo && P.bo.it) sign(q.x, q.y - 38 * dpr, '🏪 ' + (P.bo.n || 'Booth'), bsub(P.bo.it)); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
   if (HUB.myQcT > 0) { HUB.myQcT -= 0.016; const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); bub(q.x, q.y - 4 * dpr, HUB.myQc); }
   if (HUB.myEmT > 0) { const q = scr(ADV.px + 0.5, 1.75, ADV.py + 0.55); emo(q.x, q.y - 6 * dpr, HUB.myEm); } }
 /* small Tower City bar: who's here + emote button */
 function advHubHud(on) { let el = document.getElementById('advHubB'); if (!on) { if (el) el.hidden = true; return; }
   if (!el) { el = document.createElement('div'); el.id = 'advHubB'; el.style.cssText = 'position:absolute;left:10px;top:calc(env(safe-area-inset-top,0px) + 62px);z-index:7;display:flex;gap:6px;align-items:center;font:800 12px system-ui;color:#fff';
-    el.innerHTML = '<span class="hc" style="background:#1d1b38e6;border:2px solid #4ade80;border-radius:999px;padding:4px 10px"></span><button type="button" class="he" style="background:#1d1b38e6;border:2px solid #fff5;border-radius:999px;padding:3px 10px;color:#fff;font:800 15px system-ui">😊</button><button type="button" class="hq" style="background:#1d1b38e6;border:2px solid #fff5;border-radius:999px;padding:3px 10px;color:#fff;font:800 15px system-ui">💬</button><div class="hql" hidden style="display:none;position:absolute;top:34px;left:0;flex-direction:column;gap:3px;background:#1d1b38f2;border:1px solid #fff3;border-radius:12px;padding:6px;max-height:55vh;overflow:auto"></div><div class="hp" hidden style="display:none;gap:4px;background:#1d1b38f0;border-radius:999px;padding:3px 6px"></div>';
+    el.innerHTML = '<span class="hc" style="background:#1d1b38e6;border:2px solid #4ade80;border-radius:999px;padding:4px 10px"></span><button type="button" class="he" style="background:#1d1b38e6;border:2px solid #fff5;border-radius:999px;padding:3px 10px;color:#fff;font:800 15px system-ui">😊</button><button type="button" class="hq" style="background:#1d1b38e6;border:2px solid #fff5;border-radius:999px;padding:3px 10px;color:#fff;font:800 15px system-ui">💬</button><button type="button" class="hb" style="background:#1d1b38e6;border:2px solid #fff5;border-radius:999px;padding:3px 10px;color:#fff;font:800 15px system-ui">🏪</button><div class="hql" hidden style="display:none;position:absolute;top:34px;left:0;flex-direction:column;gap:3px;background:#1d1b38f2;border:1px solid #fff3;border-radius:12px;padding:6px;max-height:55vh;overflow:auto"></div><div class="hp" hidden style="display:none;gap:4px;background:#1d1b38f0;border-radius:999px;padding:3px 6px"></div>';
     const pick = el.querySelector('.hp'); pick.innerHTML = Object.entries(ADV_EMOTES).map(([k, v]) => `<button type="button" data-e="${k}" style="background:none;border:0;font-size:20px;padding:2px 3px">${v}</button>`).join('');
     el.querySelector('.he').onclick = e => { e.stopPropagation(); pick.hidden = !pick.hidden; pick.style.display = pick.hidden ? 'none' : 'flex'; };
     pick.onclick = e => { const b = e.target.closest('[data-e]'); if (!b) return; e.stopPropagation(); advHubSend({ t:'em', k:b.dataset.e }); HUB.myEm = b.dataset.e; HUB.myEmT = 2.5; pick.hidden = true; pick.style.display = 'none'; };
     const ql = el.querySelector('.hql'); ql.innerHTML = ADV_QC.map((t, i) => `<button type="button" data-q="${i}" style="background:#ffffff12;border:0;border-radius:8px;color:#fff;font:700 13px system-ui;padding:6px 10px;text-align:left;white-space:nowrap">${esc(t)}</button>`).join('');
+    el.querySelector('.hb').onclick = e => { e.stopPropagation(); try { SFX.click(); } catch (q) {} advBoothBtn(); };
     el.querySelector('.hq').onclick = e => { e.stopPropagation(); ql.hidden = !ql.hidden; ql.style.display = ql.hidden ? 'none' : 'flex'; };
     ql.onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; e.stopPropagation(); const k = +b.dataset.q; if (performance.now() - (HUB.qcSent || 0) < 1500) return; HUB.qcSent = performance.now(); advHubSend({ t:'qc', k }); HUB.myQc = ADV_QC[k]; HUB.myQcT = 4.5; ql.hidden = true; ql.style.display = 'none'; };
     el.addEventListener('pointerdown', e => e.stopPropagation()); $('#adv').appendChild(el); }
   el.hidden = false; const n = [...HUB.peers.values()].filter(P => !advBlocked(P.pid)).length, t = HUB.in ? `🌐 ${n} other trainer${n === 1 ? '' : 's'} here · Ch.${HUB.ch}` : '🌐 Connecting…';
-  const c = el.querySelector('.hc'); if (c.textContent !== t) c.textContent = t; if (HUB.myEmT > 0) HUB.myEmT -= 0.016; }
+  const c = el.querySelector('.hc'); if (c.textContent !== t) c.textContent = t; const hb = el.querySelector('.hb'); hb.style.borderColor = HUB.boothOn ? '#ffc94a' : '#fff5'; hb.style.background = HUB.boothOn ? '#5a3d0ae6' : '#1d1b38e6'; if (HUB.myEmT > 0) HUB.myEmT -= 0.016; }
 /* tap a trainer */
 function advHubTap(e) { if (!HUB.in || !HUB.peers.size || ADV.msg || ADV.panel || ADV.B) return false; const d = HUB.dpr || 1, x = e.clientX * d, y = e.clientY * d, r = 44 * d; let best = null, bd = r;
   for (const P of HUB.peers.values()) { if (advBlocked(P.pid) || P.sx == null) continue; const L = Math.hypot(P.sx - x, P.sy - y); if (L < bd) { bd = L; best = P; } }
-  if (!best) return false; e.stopPropagation(); e.preventDefault(); advPeerMenu(best); return true; }
+  if (!best) return false; e.stopPropagation(); e.preventDefault(); best.bo ? advBoothShop(best) : advPeerMenu(best); return true; }
 function advFriendsApp() { let F = []; try { F = socState().friends; } catch (e) {} const here = new Map([...HUB.peers.values()].map(P => [P.pid, P]));
   advPanel(`<h3>👥 Friends</h3><p style="font-size:12px;color:#aaa;margin:0 0 8px">Your friend code: <b style="color:#fff;letter-spacing:.08em">${esc(prof.pid || '')}</b> · Friends can see each other's teams.</p>
     ${F.length ? F.map(f => { const P = here.get(f.pid); return `<div style="display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;margin:4px 0;background:#ffffff0d"><img src="${avURL(f.av || 'red')}" alt="" style="width:30px;height:30px;image-rendering:pixelated;object-fit:contain"><span style="flex:1;font-weight:800">${esc(f.name || f.pid)}<br><small style="font-weight:600;color:${P ? '#4ade80' : '#888'}">${P ? '● In Tower City now' : 'Not in Tower City'}</small></span>${P ? `<button class="ab" data-f="${esc(P.sid)}">View</button>` : ''}</div>`; }).join('')
       : '<p style="color:#aaa;font-size:13px">No friends yet. Tap a trainer in Tower City and add them, or use Manage friends.</p>'}
     <div class="acts"><button class="ab" data-f="x">Back</button><button class="ab go" data-f="m">Manage friends</button></div>`,
     B => B.onclick = e => { const t = e.target.closest('[data-f]'); if (!t) return; SFX.click(); const k = t.dataset.f; if (k === 'x') return advPhone(); if (k === 'm') { advPanelClose(); return advNetGo('friends'); } const P = HUB.peers.get(k); if (P) advPeerProfile(P); }); }
-function advPeerMenu(P) { try { SFX.click(); } catch (e) {} advAsk(`${P.name}${P.dnd ? ' 🔕' : ''}`, ['👤 Profile', '⚔️ Challenge', '🔄 Trade', '🎁 Gift item', '💰 Sell item', '🚫 Block', 'Close'], i => {
-    if (i === 2) return advTradeAsk(P); if (i === 3) return advGiftPick(P); if (i === 4) return advSellPick(P); if (i > 4) i -= 3;
-    if (i === 0) return advPeerProfile(P);
-    if (i === 1) { if (P.dnd) return advSay([`${P.name} isn't taking challenges right now.`]); if (HUB.out) return toast('You already sent a challenge');
+function advPeerMenu(P) { try { SFX.click(); } catch (e) {} const M = $('#advMsg'); clearInterval(ADV.msgTm); ADV.msg = { ch:true }; M.className = 'box pm'; M.style.left = M.style.top = '';
+  const fr = advIsFriend(P.pid), sub = P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer', fol = P.fol && ROSTER[P.fol] ? ` · with ${P.fsh ? '✨' : ''}${esc(ROSTER[P.fol].name)}` : '';
+  const A = [['p', '👤', 'Profile', '#6d8cff'], ['c', '⚔️', 'Battle', '#ff6b6b'], ['t', '🔄', 'Trade', '#3ecfb2'], ['g', '🎁', 'Gift', '#ff9ad5'], ['s', '💰', 'Sell', '#ffc94a']];
+  M.innerHTML = `<div class="pmh"><img src="${avURL(P.av || 'red')}" alt=""><div class="grow"><b>${esc(P.name)}${P.dnd ? ' 🔕' : ''}</b>${fr ? '<span class="pmf">FRIEND</span>' : ''}<small>${sub}${fol}</small></div><button class="pmx" data-a="x" aria-label="Close">✕</button></div>
+    <div class="pmg">${A.map(([k, i, t, c]) => `<button data-a="${k}" style="--c:${c}"><i>${i}</i>${t}</button>`).join('')}</div><button class="pmb" data-a="b">🚫 Block</button>`;
+  M.classList.add('on');
+  M.querySelectorAll('[data-a]').forEach(btn => btn.onclick = () => { SFX.click(); advMsgClose(); const k = btn.dataset.a;
+    if (k === 'p') return advPeerProfile(P); if (k === 't') return advTradeAsk(P); if (k === 'g') return advGiftPick(P); if (k === 's') return advSellPick(P);
+    if (k === 'c') { if (P.dnd) return advSay([`${P.name} isn't taking challenges right now.`]); if (HUB.out) return toast('You already sent a challenge');
       HUB.out = { sid:P.sid, name:P.name, t:setTimeout(() => { if (HUB.out && HUB.out.sid === P.sid) { HUB.out = null; toast(`${P.name} didn't answer`); } }, 22000) }; advHubSend({ t:'ch', to:P.sid }); return toast(`⚔️ Challenge sent to ${P.name}…`); }
-    if (i === 2) return advAsk(`Block ${P.name}? You won't see them or get their challenges.`, ['Block', 'Cancel'], j => { if (j) return; ADV.S.blocked = ADV.S.blocked || {}; ADV.S.blocked[P.pid] = P.name; advSave(); toast(`${P.name} blocked`); }); }); }
+    if (k === 'b') return advAsk(`Block ${P.name}? You won't see them or get their challenges.`, ['Block', 'Cancel'], j => { if (j) return; ADV.S.blocked = ADV.S.blocked || {}; ADV.S.blocked[P.pid] = P.name; advSave(); toast(`${P.name} blocked`); }); }); }
 /* ---------- trading & gifts between players in Tower City (relayed by the hub; every game checks what it receives) ---------- */
 const ADV_GIFT_DAY = 10;   /* gifts you can send per day */
 const advNoTrade = id => { const g = (ROSTER[id] || {}).group; return g === 'legendary' || g === 'mythical' || (typeof isLegend === 'function' && isLegend(id)); };   /* legends and mythicals can't be traded */
@@ -36464,6 +36487,60 @@ function advSellMsg(d, P) { const S = ADV.S, from = d.from;
   if (d.t === 'sd') { const Bq = HUB.buy; if (!Bq || Bq.sid !== from) return; clearTimeout(Bq.t); HUB.buy = null;
     if (!d.ok) { S.money += Bq.p; advSave(); return toast(`${Bq.name} couldn't deliver — ₽${Bq.p.toLocaleString()} refunded`); }
     S.bag[Bq.k] = (S.bag[Bq.k] || 0) + Bq.n; advSave(); try { SFX.win(); } catch (e) {} return toast(`💰 Bought ${Bq.n}× ${advItemName(Bq.k)} from ${Bq.name}!`); } }
+/* ---------- player booths in Tower City: stand still, list items with prices, other players buy instantly.
+   Listed items leave your bag while the booth is open (so they can't be sold twice) and come back when it closes.
+   Buyer pays first (held), the booth hands over the items and takes the money; if anything fails the buyer is refunded. ---------- */
+const ADV_BOOTH_MAX = 6, ADV_BOOTH_PCT = [25, 50, 75, 100, 125, 150, 200];
+const advBoothPub = () => { const B = ADV.S.booth; return B && HUB.boothOn ? { n:B.n, it:B.it.map(r => [r.k, r.n, r.p]) } : null; };
+function advBoothReturn() { const S = ADV.S, B = S.booth; if (!B) return; for (const r of B.it) if (r.n > 0) S.bag[r.k] = (S.bag[r.k] || 0) + r.n; S.booth = null; HUB.boothOn = false; advSave(); }
+function advBoothClose(why) { if (!HUB.boothOn) return; const S = ADV.S, B = S.booth, earned = B ? B.got || 0 : 0; advBoothReturn(); advHubSend({ t:'bo', bo:null });
+  toast(`🏪 Booth closed${why ? ' (' + why + ')' : ''}${earned ? ` — earned ₽${earned.toLocaleString()}` : ''}`); }
+function advBoothBtn() { if (HUB.boothOn) return advBoothManage(); if (!advInCity()) return toast('Booths can only be opened in Tower City'); ADV.boothDraft = ADV.boothDraft || { n:`${ADV.S.name || 'Trainer'}'s Shop`, it:[] }; advBoothSetup(); }
+function advBoothSetup() { const S = ADV.S, D = ADV.boothDraft; D.it = D.it.filter(r => (S.bag[r.k] || 0) >= r.n);
+  advPanel(`<h3>🏪 Open a booth</h3><p style="font-size:12px;color:#ccc;margin:0 0 8px">List up to ${ADV_BOOTH_MAX} items. You can't move while your booth is open. Other players tap you to buy — the money comes straight to you.</p>
+    <label style="font-size:12px;color:#aaa">Booth name</label><input id="bthN" maxlength="20" value="${esc(D.n)}" style="width:100%;box-sizing:border-box;margin:3px 0 10px;padding:8px 10px;border-radius:10px;border:1px solid #fff3;background:#ffffff10;color:#fff;font:700 14px system-ui">
+    ${D.it.map((r, i) => `<div class="arow">${advIcon(r.k)}<div class="grow"><b>${esc(advItemName(r.k))}</b> ×${r.n}<br><small>₽${r.p.toLocaleString()} each</small></div><button class="ab" data-rm="${i}">✕</button></div>`).join('') || '<p style="color:#999;font-size:13px;margin:6px 0">No items listed yet.</p>'}
+    <div class="acts">${D.it.length < ADV_BOOTH_MAX ? '<button class="ab" data-a="add">＋ Add item</button>' : ''}<button class="ab" data-a="x">Cancel</button><button class="ab go" data-a="open" ${D.it.length ? '' : 'disabled style="opacity:.45"'}>🏪 Open booth</button></div>`,
+    B => B.onclick = e => { const t = e.target.closest('button'); if (!t) return; SFX.click(); const nm = B.querySelector('#bthN'); if (nm) D.n = nm.value.replace(/[<>]/g, '').trim().slice(0, 20) || D.n;
+      if (t.dataset.rm) { D.it.splice(+t.dataset.rm, 1); return advBoothSetup(); } const a = t.dataset.a; if (a === 'x') return advPanelClose(); if (a === 'add') return advBoothAdd();
+      if (a === 'open') { if (!advInCity()) return toast('Booths can only be opened in Tower City'); if (!HUB.in) return toast('Not connected'); if (D.it.some(r => (S.bag[r.k] || 0) < r.n)) return advBoothSetup();
+        for (const r of D.it) S.bag[r.k] -= r.n; S.booth = { n:D.n, it:D.it.map(r => ({ ...r })), got:0 }; HUB.boothOn = true; ADV.hold = null; ADV.boothDraft = null; advSave();
+        advHubSend({ t:'bo', bo:advBoothPub() }); advPanelClose(); toast('🏪 Your booth is open!'); } }); }
+function advBoothAdd(k, n) { const S = ADV.S, D = ADV.boothDraft, used = new Set(D.it.map(r => r.k));
+  if (!k) { const ks = Object.keys(S.bag).filter(x => S.bag[x] > 0 && advSellOk(x) && !used.has(x));
+    return advPanel(`<h3>＋ Add item</h3><div style="max-height:56vh;overflow:auto">${ks.map(x => `<div class="arow">${advIcon(x)}<div class="grow"><b>${esc(advItemName(x))}</b> <small>×${S.bag[x]}</small></div>${[...new Set([1, 5, 10, S.bag[x]])].filter(m => m <= S.bag[x] && m <= 999).map(m => `<button class="ab" data-k="${x}" data-n="${m}">${m === S.bag[x] && m > 1 ? 'All ' + m : m}</button>`).join('')}</div>`).join('') || '<small>Nothing you can sell.</small>'}</div><div class="acts"><button class="ab" data-b="1">Back</button></div>`,
+      B => B.onclick = e => { const t = e.target.closest('button'); if (!t) return; SFX.click(); if (t.dataset.b) return advBoothSetup(); advBoothAdd(t.dataset.k, +t.dataset.n); }); }
+  const base = advPrice(k);
+  advPanel(`<h3>${advIcon(k)} ${esc(advItemName(k))} ×${n}</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">Price for each one (Mart: ₽${base.toLocaleString()})</p>
+    <div class="agrid">${ADV_BOOTH_PCT.map(p => { const v = Math.max(1, Math.round(base * p / 100)); return `<button data-p="${v}">₽${v.toLocaleString()}<br><small>${p}%</small></button>`; }).join('')}</div><div class="acts"><button class="ab" data-b="1">Back</button></div>`,
+    B => B.onclick = e => { const t = e.target.closest('button'); if (!t) return; SFX.click(); if (t.dataset.b) return advBoothAdd(); D.it.push({ k, n, p:+t.dataset.p }); advBoothSetup(); }); }
+function advBoothManage() { const B = ADV.S.booth; if (!B) return;
+  advPanel(`<h3>🏪 ${esc(B.n)}</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">Earned so far: <b style="color:#ffd76a">₽${(B.got || 0).toLocaleString()}</b></p>
+    ${B.it.map(r => `<div class="arow" style="${r.n ? '' : 'opacity:.45'}">${advIcon(r.k)}<div class="grow"><b>${esc(advItemName(r.k))}</b><br><small>₽${r.p.toLocaleString()} each</small></div><b>${r.n ? '×' + r.n : 'Sold out'}</b></div>`).join('')}
+    <div class="acts"><button class="ab" data-a="x">Keep open</button><button class="ab go" data-a="c" style="background:#c0392b">Close booth</button></div>`,
+    P => P.onclick = e => { const t = e.target.closest('button'); if (!t) return; SFX.click(); advPanelClose(); if (t.dataset.a === 'c') advBoothClose(); }); }
+/* buyer side */
+function advBoothShop(P) { const S = ADV.S, B = P.bo; if (!B) return advPeerMenu(P); HUB.shopSid = P.sid;
+  const ok = r => advSellOk(r[0]) && r[2] >= advSellMin(r[0], 1) && r[2] <= advSellMax(r[0], 1);
+  advPanel(`<h3>🏪 ${esc(B.n)}</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">${esc(P.name)}'s booth · You have <b style="color:#ffd76a">₽${S.money.toLocaleString()}</b></p>
+    <div style="max-height:52vh;overflow:auto">${B.it.filter(ok).map(r => `<div class="arow" style="${r[1] ? '' : 'opacity:.45'}">${advIcon(r[0])}<div class="grow"><b>${esc(advItemName(r[0]))}</b> <small>${r[1] ? '×' + r[1] + ' left' : 'Sold out'}</small><br><small>₽${r[2].toLocaleString()} each · Mart ₽${advPrice(r[0]).toLocaleString()}</small></div>
+      ${r[1] ? [1, 5].filter(m => m <= r[1]).map(m => `<button class="ab go" data-k="${esc(r[0])}" data-n="${m}" ${S.money < r[2] * m ? 'disabled style="opacity:.45"' : ''}>${m > 1 ? m + '× ' : ''}₽${(r[2] * m).toLocaleString()}</button>`).join('') : ''}</div>`).join('') || '<small>Nothing for sale.</small>'}</div>
+    <div class="acts"><button class="ab" data-a="m">👤 Player menu</button><button class="ab" data-a="x">Close</button></div>`,
+    E => E.onclick = e => { const t = e.target.closest('button'); if (!t || t.disabled) return; SFX.click(); if (t.dataset.a === 'x') { HUB.shopSid = null; return advPanelClose(); } if (t.dataset.a === 'm') { HUB.shopSid = null; advPanelClose(); return advPeerMenu(P); }
+      const k = t.dataset.k, n = +t.dataset.n, r = (P.bo && P.bo.it || []).find(q => q[0] === k); if (!r || r[1] < n) return toast('Sold out');
+      if (HUB.bbuy) return toast('Wait for your last purchase to finish'); const p = r[2] * n; if (S.money < p) return toast('Not enough money');
+      S.money -= p; advSave(); HUB.bbuy = { sid:P.sid, name:P.name, k, n, p, t:setTimeout(() => { const Q = HUB.bbuy; if (Q && Q.sid === P.sid) { HUB.bbuy = null; S.money += Q.p; advSave(); toast(`Purchase failed — ₽${Q.p.toLocaleString()} refunded`); if (HUB.shopSid === P.sid) advBoothShop(P); } }, 12000) };
+      advHubSend({ t:'bq', to:P.sid, k, n, p }); t.disabled = true; t.textContent = '…'; }); }
+function advBoothMsg(d, P) { const S = ADV.S, from = d.from;
+  if (d.t === 'bo') { if (P) { P.bo = d.bo || null; if (HUB.shopSid === P.sid && ADV.panel) { if (P.bo) advBoothShop(P); else { HUB.shopSid = null; advPanelClose(); toast(`${P.name} closed their booth`); } } } return; }
+  if (d.t === 'bq') { const B = S.booth, n = Math.max(1, d.n | 0), r = HUB.boothOn && B ? B.it.find(q => q.k === d.k) : null, ok = !!r && r.n >= n && r.p * n === (d.p | 0) && !(P && advBlocked(P.pid));
+    advHubSend({ t:'bd', to:from, ok, k:d.k, n, p:d.p | 0, why:ok ? '' : 'gone' }); if (!ok) { if (HUB.boothOn) advHubSend({ t:'bo', bo:advBoothPub() }); return; }
+    r.n -= n; S.money += r.p * n; B.got = (B.got || 0) + r.p * n; advSave(); advHubSend({ t:'bo', bo:advBoothPub() }); try { SFX.coin ? SFX.coin() : SFX.win(); } catch (e) {}
+    toast(`💰 ${d.name} bought ${n}× ${advItemName(r.k)} — +₽${(r.p * n).toLocaleString()}`); if (B.it.every(q => !q.n)) toast('🏪 Everything sold! Tap 🏪 to close your booth.'); return; }
+  if (d.t === 'bd') { const Q = HUB.bbuy; if (!Q || Q.sid !== from) return; clearTimeout(Q.t); HUB.bbuy = null;
+    if (!d.ok) { S.money += Q.p; advSave(); toast(`Sold out — ₽${Q.p.toLocaleString()} refunded`); }
+    else { S.bag[Q.k] = (S.bag[Q.k] || 0) + Q.n; advSave(); try { SFX.win(); } catch (e) {} toast(`🛍️ Bought ${Q.n}× ${advItemName(Q.k)} for ₽${Q.p.toLocaleString()}`); }
+    if (HUB.shopSid === from && P && ADV.panel) advBoothShop(P); } }
 function advPeerTeam(P) { if (!advIsFriend(P.pid)) return `<p style="color:#aaa;font-size:13px;margin:0">🔒 Teams are shown to friends only.</p><div class="acts" style="justify-content:flex-start;margin-top:6px"><button class="ab" data-p="f">➕ Add ${esc(P.name)} as a friend</button></div>`;
   const T = P.team; if (!T) { if (!P.teamAsk) { P.teamAsk = 1; advHubSend({ t:'pq', to:P.sid }); setTimeout(() => { if (!P.team) { P.team = { no:2 }; if (HUB.view === P.sid) advPeerProfile(P); } }, 5000); } return '<p style="color:#aaa;font-size:13px">Loading team…</p>'; }
   if (T.no) return `<p style="color:#aaa;font-size:13px">${T.no === 2 ? "Couldn't load their team." : '🔒 They haven\'t added you back as a friend yet.'}</p>`;
