@@ -3110,7 +3110,7 @@ if(document.readyState!=='loading')done();else document.addEventListener('DOMCon
     d.textContent = 'Error: ' + msg + '  (tap to close)'; d.onclick = function () { d.remove(); }; (document.body || document.documentElement).appendChild(d);
   }
   window.addEventListener('error', function (e) { if (e && e.message && !/WebGL/i.test(e.message)) bar(e.message + (e.lineno ? ' @' + e.lineno : '')); });
-  window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; if (r && r.message && !/play\(\)|interrupted|NotAllowed/i.test(r.message)) bar(r.message); });
+  window.addEventListener('unhandledrejection', function (e) { var r = e && e.reason; if (r && r.message && !/play\(\)|interrupted|NotAllowed|decode audio/i.test(r.message)) bar(r.message); });
   window.__showErr = bar;
 })();
 </script>
@@ -18436,7 +18436,7 @@ const SFX = (() => {
   }
   /* recorded move sounds: decoded once, then played instantly */
   const sbuf = {}, sload = {};
-  function sampleLoad(url) { if (sbuf[url] || sload[url] || !ctx) return sload[url]; sload[url] = fetch(url).then(r => r.arrayBuffer()).then(a => new Promise((ok2, no) => ctx.decodeAudioData(a, ok2, no))).then(b => { sbuf[url] = b; return b; }).catch(() => null); return sload[url]; }
+  function sampleLoad(url) { if (sbuf[url] || sload[url] || !ctx) return sload[url]; sload[url] = fetch(url).then(r => r.arrayBuffer()).then(a => new Promise((ok2, no) => { const pr = ctx.decodeAudioData(a, ok2, no); if (pr && pr.catch) pr.catch(() => {}); })).then(b => { sbuf[url] = b; return b; }).catch(() => null); return sload[url]; }
   function samplePlay(url, vol = 0.55) { if (!ok() || !url) return false; const go = b => { if (!b) return; const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = b; g.gain.value = vol; s.connect(g); g.connect(master); s.start(); };
     if (sbuf[url]) go(sbuf[url]); else { const p = sampleLoad(url); if (p) p.then(go); } return true; }
   function movePart(m, part) { const S = typeof MOVE_SND !== 'undefined' && MOVE_SND[m.key]; if (!S) return false;
@@ -19370,16 +19370,17 @@ function buildWaterArena(key, A, G) {
   const outer = G.children[1]; if (outer && outer.geometry && outer.geometry.parameters && outer.geometry.parameters.width > 300) { outer.geometry.dispose();
     if (RECT) { const sh = new THREE.Shape([new THREE.Vector2(-260, -260), new THREE.Vector2(260, -260), new THREE.Vector2(260, 260), new THREE.Vector2(-260, 260)]); sh.holes.push(new THREE.Path([new THREE.Vector2(-RX, -RZ), new THREE.Vector2(-RX, RZ), new THREE.Vector2(RX, RZ), new THREE.Vector2(RX, -RZ)])); outer.geometry = new THREE.ShapeGeometry(sh); }
     else outer.geometry = new THREE.RingGeometry(30.8, 260, 64, 1); outer.userData.outer = true; }
-  if (RECT) { const wm = new THREE.MeshLambertMaterial({ color:'#c9b48a' }), rm = new THREE.MeshLambertMaterial({ color:'#efe2c0' });   /* sandy sea-wall, pale stone rim */
-    for (const [w, d, x, z] of [[RX * 2 + 1, 0.5, 0, RZ + 0.25], [RX * 2 + 1, 0.5, 0, -RZ - 0.25], [0.5, RZ * 2, RX + 0.25, 0], [0.5, RZ * 2, -RX - 0.25, 0]]) {
-      const wl = new THREE.Mesh(new THREE.BoxGeometry(w, 4.2, d), wm); wl.position.set(x, FL + 2.1, z); wl.userData.keep = true; G.add(wl);
-      const rl = new THREE.Mesh(new THREE.BoxGeometry(w + 0.3, 0.35, d + 0.3), rm); rl.position.set(x, FL + 4.25, z); rl.userData.keep = true; G.add(rl); } }
+  if (RECT) {   /* Tower sea: no wall — open sea all round, the field is just a white line drawn on the water */
+    if (outer) { outer.position.y = WATER.top - 0.05; try { outer.material.dispose(); } catch (e) {} outer.material = new THREE.MeshLambertMaterial({ color:'#1f6fae' }); }
+    const lm = new THREE.MeshBasicMaterial({ color:'#ffffff', transparent:true, opacity:0.9 });
+    for (const [w, d, x, z] of [[RX * 2 + 0.4, 0.4, 0, RZ], [RX * 2 + 0.4, 0.4, 0, -RZ], [0.4, RZ * 2 + 0.4, RX, 0], [0.4, RZ * 2 + 0.4, -RX, 0]]) {
+      const ln = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), lm); ln.position.set(x, WATER.top + 0.05, z); ln.userData.keep = true; G.add(ln); } }
   else { const wall = new THREE.Mesh(new THREE.CylinderGeometry(31, 31, 4.2, 60, 1, true), new THREE.MeshLambertMaterial({ color:'#4a5f78', side:THREE.DoubleSide })); wall.position.y = FL + 2.1; wall.userData.keep = true; G.add(wall);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(31, 0.35, 6, 60), new THREE.MeshLambertMaterial({ color:'#8aa0b8' })); rim.rotation.x = Math.PI / 2; rim.position.y = FL + 4.2; rim.userData.keep = true; G.add(rim); }
   /* layout: two platforms, 7 islands (jittered every time), stones between far ones */
   const mk = (cx, cz, rx, rz, kind, rough, n) => { const poly = waterBlob(cx, cz, rx, rz, n || 22, rng, rough == null ? 0.16 : rough); let sx = 0, sz = 0; for (const p of poly) { sx += p[0]; sz += p[1]; } sx /= poly.length; sz /= poly.length; let rad = 0, mr = 0; for (const p of poly) { const d = Math.hypot(p[0] - sx, p[1] - sz); rad = Math.max(rad, d); mr += d; } return { kind, poly, cx:sx, cz:sz, rad, mr:mr / poly.length }; };
   const L = WATER.land, zs = WATER.spawnZ + 1.5, J = () => (rng() - 0.5) * 2.2;
-  const LAY = RECT && typeof advSeaLayout === 'function' ? advSeaLayout((ARENA_SCALE || 1) / ADV_WATER_MUL, RX, RZ) : null;   /* Tower sea floors: the islands and boulders around where the battle started */
+  const LAY = RECT && typeof advSeaLayout === 'function' ? advSeaLayout((ARENA_SCALE || 1) / ADV_WATER_MUL, RX * ADV_WATER_MUL, RZ * ADV_WATER_MUL) : null;   /* Tower sea floors: the islands and boulders around where the battle started */
   if (LAY) {} else if (RECT) L.push(mk(0, -zs, 6.5, 3.4, 'platform', 0.3, 30), mk(0, zs, 6.5, 3.4, 'platform', 0.3, 30)); else L.push(mk(0, -zs, 8, 5.8, 'platform', 0.3, 30), mk(0, zs, 8, 5.8, 'platform', 0.3, 30));   /* rugged, irregular ground */
   if (LAY) for (const [x, z, rx, rz] of LAY.isl) L.push(mk(x, z, rx, rz, 'island', 0.22, 26));
   else for (const [x, z, rx, rz] of RECT ? [[0, 0, 4.4, 3.6], [-16, -3.5, 3.4, 3.0], [16, 3.5, 3.4, 3.0]] : [[0, 0, 5.3, 4.6], [-11, -6.5, 4.0, 3.6], [10.5, -8, 3.8, 3.4], [-9.5, 8, 3.9, 3.5], [11, 6, 4.3, 3.8], [-17, 0.5, 2.7, 2.4], [16.8, -1, 2.6, 2.3]]) L.push(mk(x + J(), z + J(), rx * (0.9 + rng() * 0.2), rz * (0.9 + rng() * 0.2), 'island', 0.34, 26));
@@ -37421,13 +37422,13 @@ function advSeaLayout(k, RX, RZ) { const B = ADV.B, m = ADV.m; if (!B || !B.c ||
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const gi = m.g[y * m.w + x]; if (gi >= 1200032 && gi <= 1200035) { const [cx, cz] = toA(x + 0.5, y + 0.5); if (inside(cx, cz, 1)) st.push([cx, cz, 0.6 * K / k]); } }
   return { isl, st }; }
 /* both trainers ride a Lapras at their end of the water field */
-function advSeaRiders() { const B = ADV.B; if (!B || !A3.me || A3.seaR) return; const K = A3_K, RZ = (ADV_RECT ? ADV_RECT.hz : 12) + 1.2, list = [];
-  const ride = (sp, z, face) => { if (!sp) return; const g = sp.g; sp._wasP = g.parent; scene.add(g); g.scale.setScalar(K); const M = a3Mon('lapras'); scene.add(M.g); M.g.scale.setScalar(K * ADV_MOUNT_K); M.face = face;
-    const x = -(ADV_RECT ? ADV_RECT.hx : 18) * 0.18 * (face === 'u' ? 1 : -1); M.g.position.set(x, -0.35 * K, z); const hM = advMonH('lapras') * ADV_MOUNT_K * K; g.position.set(x, hM * 0.45 - 0.35 * K, z + (face === 'u' ? -0.3 : 0.3));
+function advSeaRiders() { const B = ADV.B; if (!B || !A3.me || A3.seaR) return; const K = A3_K, RZ = (ADV_RECT ? ADV_RECT.hz : 12) - 1.6, WL = typeof WATER !== 'undefined' ? WATER.level : 0, list = [];
+  const ride = (sp, z, face) => { if (!sp) return; const g = sp.g; sp._wasP = g.parent; scene.add(g); g.scale.setScalar(K); const M = a3Mon('lapras'); scene.add(M.g); M.g.scale.setScalar(K * ADV_MOUNT_K); M.g.rotation.y = Math.PI;   /* the overworld is drawn turned round in battle: face the sprite the same way */ M.face = face;
+    const x = -(ADV_RECT ? ADV_RECT.hx : 18) * 0.18 * (face === 'u' ? 1 : -1); M.g.position.set(x, WL - 0.1 * K, z); const hM = advMonH('lapras') * ADV_MOUNT_K * K; g.position.set(x, WL + hM * 0.5 - 0.1 * K, z + (face === 'u' ? -0.3 : 0.3));
     for (const c of g.children) if (c !== sp.mesh) c.visible = false; g.visible = true; try { ensureSprite('lapras'); } catch (e) {} try { a3Dir8(sp, face); } catch (e) {} list.push({ sp, M }); };
   ride(A3.me, -RZ, 'u'); const o = B.ctx && B.ctx.o; if (o && B.kind === 'trainer') ride(A3.npc.get(o), RZ, 'd');
   A3.seaR = list; }
-function advSeaRidersTick() { if (!A3.seaR) return; const t = performance.now() / 1000; for (const R of A3.seaR) { try { a3MonUpdate(R.M, R.M.face, false, t); } catch (e) {} R.M.g.position.y = -0.35 * A3_K + Math.sin(t * 2) * 0.05; } }
+function advSeaRidersTick() { if (!A3.seaR) return; const t = performance.now() / 1000; for (const R of A3.seaR) { try { a3MonUpdate(R.M, R.M.face, false, t, 1); } catch (e) {} R.M.g.position.y = (typeof WATER !== 'undefined' ? WATER.level : 0) - 0.1 * A3_K + Math.sin(t * 2) * 0.05; } }
 function advSeaRidersOff() { if (!A3.seaR) return; for (const R of A3.seaR) { try { scene.remove(R.M.g); a3Dispose(R.M.g); } catch (e) {} const g = R.sp.g; g.scale.setScalar(1); for (const c of g.children) c.visible = true; if (A3.world) A3.world.add(g); } A3.seaR = null; }
 function frame(now) {
   if (ADV.onMap) { last = now; try { advFrame(now); } catch (e) { console.error(e); } requestAnimationFrame(frame); return; }
