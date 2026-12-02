@@ -1,7 +1,8 @@
 /* Extreme Battle — shared leaderboard server (Cloudflare Pages Function)
    Put this file in your GitHub repo at:  functions/api/[[path]].js
    Needs the D1 binding "DB" (Pages project > Settings > Bindings).
-   Endpoints (all under /api): hello, start, result, me, top, ping, lobby/up, lobby/down, lobby/list
+   Endpoints (all under /api): hello, start, result, me, top, ping, lobby/up, lobby/down, lobby/list,
+   and for Tower of Gods: save/put, save/get (cloud save, Google-linked accounts only), tower/score, tower/top
    Accounts: an anonymous id + key per device; signing in with Google links the account, so the same rank follows you to any device.
    Ranked points only change when BOTH players report the same result for the same match. */
 
@@ -121,6 +122,35 @@ export async function onRequest(ctx) {
     if (path === '/lobby/list') {
       const rows = (await DB.prepare('SELECT ad FROM lb_lobbies WHERE board = ? AND at >= ? ORDER BY at DESC LIMIT 60').bind(board, t - 600).all()).results || [];
       return json({ rooms:rows.map(r => { try { return JSON.parse(r.ad); } catch (e) { return null; } }).filter(Boolean) });
+    }
+    /* ---- Tower of Gods: cloud save (needs a Google-linked account) ---- */
+    if (path === '/save/put') {
+      const me = await getAuth(DB, b); if (!me) return json({ error:'unknown player' }, 401); if (!me.gsub) return json({ error:'sign in with Google to back up your save' }, 403);
+      const data = String(b.data || ''); if (!data || data.length > 1800000) return json({ error:'save too big' }, 413);
+      await DB.prepare('INSERT INTO tower_saves (id, data, floor, updated) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET data = excluded.data, floor = excluded.floor, updated = excluded.updated').bind(me.id, data, clamp(b.floor | 0, 0, 999), t).run();
+      return json({ ok:true, at:t });
+    }
+    if (path === '/save/get') {
+      const me = await getAuth(DB, b); if (!me) return json({ error:'unknown player' }, 401);
+      const r = await DB.prepare('SELECT data, floor, updated FROM tower_saves WHERE id = ?').bind(me.id).first();
+      return json(r ? { ok:true, data:r.data, floor:r.floor, at:r.updated } : { ok:true, data:null });
+    }
+    /* ---- Tower of Gods: shared scores (highest floor, Pokédex caught, shinies, Alphas) — each only ever goes up ---- */
+    if (path === '/tower/score') {
+      const me = await getAuth(DB, b); if (!me) return json({ error:'unknown player' }, 401);
+      const fl = clamp(b.floor | 0, 0, 100), dex = clamp(b.dex | 0, 0, 1500), sh = clamp(b.shiny | 0, 0, Math.min(500, dex)), al = clamp(b.alpha | 0, 0, Math.min(500, dex));   /* basic sanity limits: you can't own more shinies/Alphas than Pokémon you've caught */
+      await DB.prepare(`INSERT INTO tower_scores (id, board, name, av, hero, floor, dex, shiny, alpha, updated) VALUES (?,?,?,?,?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET name = excluded.name, av = excluded.av, hero = excluded.hero, floor = MAX(floor, excluded.floor), dex = MAX(dex, excluded.dex), shiny = MAX(shiny, excluded.shiny), alpha = MAX(alpha, excluded.alpha),
+        updated = CASE WHEN excluded.floor > floor OR excluded.dex > dex OR excluded.shiny > shiny OR excluded.alpha > alpha THEN excluded.updated ELSE updated END`)
+        .bind(me.id, board, clean(b.name, 20) || me.name, clean(b.av, 40), clean(b.hero, 20), fl, dex, sh, al, t).run();
+      return json({ ok:true });
+    }
+    if (path === '/tower/top') {
+      const by = { floor:'floor', dex:'dex', shiny:'shiny', alpha:'alpha' }[url.searchParams.get('by')] || 'floor';
+      const r = await DB.prepare(`SELECT id, name, av, hero, floor, dex, shiny, alpha FROM tower_scores WHERE board = ? ORDER BY ${by} DESC, updated ASC LIMIT 50`).bind(board).all();
+      const me = url.searchParams.get('me'); let mine = null;
+      if (me) { const m = await DB.prepare('SELECT * FROM tower_scores WHERE id = ?').bind(me).first(); if (m) { const n = await DB.prepare(`SELECT COUNT(*) AS n FROM tower_scores WHERE board = ? AND (${by} > ? OR (${by} = ? AND updated < ?))`).bind(board, m[by], m[by], m.updated).first(); mine = { rank:(n ? n.n : 0) + 1, floor:m.floor, dex:m.dex, shiny:m.shiny, alpha:m.alpha }; } }
+      return json({ by, rows:(r.results || []).map(x => Object.assign(x, { me:x.id === me })), mine });
     }
     return json({ error:'not found' }, 404);
   } catch (e) { return json({ error:String(e && e.message || e) }, 500); }
