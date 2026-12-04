@@ -42497,24 +42497,30 @@ function playComic(done) {
 <!--/COMIC-->
 <script id="towerchat">
 /* =====================================================================================================
-   TOWER CITY CHAT  --  \ud83c\udf0d World + \ud83d\udd12 Private
+   TOWER CITY CHAT  --  🌍 World + 🔒 Private   (v2: show off your Pokémon and items)
    Uses the game's existing hub connection (HUB.ws), so it only works while you are in Tower City.
    Messages sent:   { t:'cw', pid, name, text }              -> World  (everyone in your plaza)
                     { t:'cp', to:<their sid>, pid, name, text } -> Private (one trainer)
-   The hub (Cloudflare Worker) must relay these two message types - see the notes that came with this file.
+   The hub (Cloudflare Worker) relays these two message types - checked against TowerOfGods-hub/src/index.js: its clean() only strips control chars and < >, max 120, so share codes pass untouched:
+   a shared Pokémon / item travels inside "text" as a short code (always <= 118 chars), for example
+        @@pk|charizard|50|3|blaze|sM|vvvvvv|00fc00fc00fc|lifeorb      (species|lv|nature|ability|flags|IVs|EVs|held item)
+        @@it|bottlecap|3                                              (item|amount)
+   The receiving game rebuilds the stats from those numbers, so nothing else has to be sent.
    Game hooks used:  window.tcChatSync()  (called every frame)   window.tcChatOpenPm(pid, name, av)  ("Chat" button on a trainer)
+   Layout: the chat button sits to the RIGHT of the bottom Pokémon party bar (on phones, above the A/B pad), never on the joystick.
    ===================================================================================================== */
 (function () {
   'use strict';
   if (window.__tcChat) return; window.__tcChat = true;
 
-  const MAXLEN = 120, GAP = 1500, KEEP = 60, STORE = 'tc_chat_v1';
-  const st = { open:false, tab:'w', world:[], th:{}, cur:null, unW:0, last:0, vis:false };
+  const MAXLEN = 120, GAP = 1500, KEEP = 60, STORE = 'tc_chat_v1', SHMAX = 118;
+  const st = { open:false, tab:'w', world:[], th:{}, cur:null, unW:0, last:0, vis:false, pick:null };
 
   /* ---------- helpers that touch the game (all guarded) ---------- */
   const G = {
     hub: () => { try { return HUB; } catch (e) { return null; } },
     adv: () => { try { return ADV; } catch (e) { return null; } },
+    S: () => { try { return ADV.S || null; } catch (e) { return null; } },
     me: () => { let pid = '', name = 'Trainer'; try { pid = advHubPid(); } catch (e) {}
       try { name = (ADV.S && ADV.S.name) || (prof && prof.name) || 'Trainer'; } catch (e) {} return { pid, name: String(name).slice(0, 20) }; },
     online: () => { const h = G.hub(); return !!(h && h.in && h.ws && h.ws.readyState === 1); },
@@ -42534,15 +42540,23 @@ function playComic(done) {
   const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
   const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
   const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+  const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+  const tint = (c, a) => /^#[0-9a-f]{6}$/i.test(c) ? c + a : c;
 
   /* ---------- UI ---------- */
   const css = document.createElement('style');
   css.textContent = `
-  #tcChatWrap{position:fixed;left:10px;bottom:84px;z-index:99990;display:none;font:600 13px system-ui,sans-serif;color:#fff;-webkit-tap-highlight-color:transparent}
+  #tcChatWrap{position:fixed;left:calc(50% + 190px);bottom:26px;z-index:99990;display:none;font:600 13px system-ui,sans-serif;color:#fff;-webkit-tap-highlight-color:transparent}
   #tcChatWrap *{box-sizing:border-box}
-  #tcBtn{width:46px;height:46px;border-radius:50%;border:2px solid #fff4;background:#12162b;color:#fff;font-size:22px;cursor:pointer;position:relative;box-shadow:0 4px 14px #0008}
-  #tcBtn .bd{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;border-radius:9px;background:#ff4d6d;font:800 11px/18px system-ui;text-align:center;padding:0 4px;display:none}
-  #tcPanel{display:none;width:min(340px,calc(100vw - 20px));height:min(300px,45vh);background:rgba(11,14,24,.96);border:2px solid #fff3;border-radius:14px;margin-bottom:8px;flex-direction:column;overflow:hidden;box-shadow:0 8px 28px #000a}
+  #tcChatWrap.nr{text-align:right}
+  #tcBtn{width:46px;height:46px;border-radius:14px;border:2px solid #fff4;background:#000a;color:#fff;font-size:22px;cursor:pointer;position:relative;box-shadow:0 4px 14px #0008;padding:0}
+  #tcChatWrap.open #tcBtn{border-color:#6d8cff;background:#1b2350e6}
+  #tcBtn .bd{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;border-radius:9px;background:#ff4d6d;font:800 11px/18px system-ui;text-align:center;padding:0 4px;display:none}
+  #tcPanel{display:none;width:min(340px,calc(100vw - 20px));height:min(340px,48vh,calc(100vh - var(--tcb,80px) - 70px));min-height:190px;background:rgba(11,14,24,.96);border:2px solid #fff3;border-radius:14px;margin-bottom:14px;flex-direction:column;overflow:hidden;box-shadow:0 8px 28px #000a;text-align:left;transform:translateX(var(--ps,0px))}
+  #tcChatWrap.nr #tcPanel{margin-left:auto}
+  #tcChatWrap.pk #tcPanel{height:min(440px,68vh,calc(100vh - var(--tcb,80px) - 70px))}
   #tcChatWrap.open #tcPanel{display:flex}
   #tcTabs{display:flex;border-bottom:1px solid #fff2;flex:none}
   #tcTabs button{flex:1;padding:9px 6px;background:none;border:0;color:#aab;font:800 13px system-ui;cursor:pointer;position:relative}
@@ -42555,41 +42569,187 @@ function playComic(done) {
   #tcBody{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:5px;-webkit-overflow-scrolling:touch}
   .tcm{max-width:88%;padding:5px 9px;border-radius:10px;background:#ffffff14;word-break:break-word;line-height:1.3}
   .tcm.me{align-self:flex-end;background:#6d8cff55}
+  .tcm.hs{width:236px;max-width:92%}
   .tcm .n{font-weight:800;font-size:11px;display:block;margin-bottom:1px}
   .tcm .t{opacity:.45;font-size:10px;margin-left:6px;font-weight:600}
+  .tcm .tt{display:block;text-align:right;opacity:.45;font-size:10px;margin-top:2px;font-weight:600}
   .tcsys{align-self:center;font-size:11px;color:#9aa;text-align:center;padding:2px 6px}
   .tcrow{display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:10px;background:#ffffff0f;cursor:pointer;border:0;color:#fff;text-align:left;font:600 13px system-ui;width:100%}
   .tcrow:active{background:#ffffff22}
-  .tcrow .g{flex:1;min-width:0}.tcrow .g b{display:block}.tcrow .g small{display:block;color:#9aa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:500}
+  .tcrow .g{flex:1;min-width:0}.tcrow .g b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tcrow .g small{display:block;color:#9aa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:500}
   .tcrow .dot{width:10px;height:10px;border-radius:50%;background:#ff4d6d}
   .tch{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:#8896;margin:6px 2px 0;font-weight:800}
   #tcIn{display:flex;gap:6px;padding:7px;border-top:1px solid #fff2;flex:none}
   #tcIn input{flex:1;min-width:0;padding:9px 10px;border-radius:10px;border:2px solid #fff2;background:#0b0e18;color:#fff;font:500 16px system-ui;outline:0}
   #tcIn input:focus{border-color:#6d8cff}
   #tcIn button{padding:0 14px;border:0;border-radius:10px;background:#6d8cff;color:#fff;font:800 13px system-ui;cursor:pointer}
-  #tcNote{font-size:10px;color:#889;padding:0 9px 5px;display:none}`;
+  #tcIn #tcShow{padding:0;width:40px;flex:none;background:#ffffff1c;font-size:19px;border:2px solid #fff2}
+  #tcIn #tcShow:active{background:#ffffff33}
+  #tcNote{font-size:10px;color:#889;padding:0 9px 5px;display:none}
+
+  /* shared Pokémon / item chip inside a message */
+  .tcsh{display:flex;align-items:center;gap:8px;width:100%;margin-top:3px;padding:4px 8px 4px 4px;border-radius:9px;border:0;border-left:4px solid var(--c,#6d8cff);background:#0000004d;color:#fff;text-align:left;cursor:pointer;font:600 12px system-ui}
+  .tcsh:hover,.tcsh:active{background:#00000080}
+  .tcsh .ic{width:40px;height:40px;flex:none;border-radius:8px;background:#ffffff14;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .tcsh .ic img{width:38px;height:38px;object-fit:contain;image-rendering:pixelated}
+  .tcsh .ic .big{transform:scale(1.5)}
+  .tcsh .g{min-width:0;flex:1}
+  .tcsh .g b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tcsh .g small{display:block;color:#b4bccd;font-weight:500;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tcsh .go{opacity:.5;font-size:18px;flex:none}
+
+  /* "show" picker (replaces the message list while open) */
+  #tcPick{display:none;flex:1;min-height:0;flex-direction:column}
+  #tcPick .ph{display:flex;gap:6px;padding:7px 8px 5px;flex:none}
+  #tcPick .ph button{flex:1;padding:7px 4px;border-radius:9px;border:2px solid #fff2;background:none;color:#bbc;font:800 12px system-ui;cursor:pointer}
+  #tcPick .ph button.on{border-color:#6d8cff;background:#6d8cff30;color:#fff}
+  #tcPick .ph .cx{flex:none;width:36px}
+  #tcPick .ps{padding:0 8px 6px;flex:none}
+  #tcPick .ps input{width:100%;padding:7px 10px;border-radius:9px;border:2px solid #fff2;background:#0b0e18;color:#fff;font:500 14px system-ui;outline:0}
+  #tcPick .ps input:focus{border-color:#6d8cff}
+  #tcPick .hint{font-size:10.5px;color:#9aa;padding:0 10px 4px;flex:none}
+  #tcPickList{flex:1;overflow-y:auto;padding:2px 8px 8px;display:flex;flex-direction:column;gap:4px;-webkit-overflow-scrolling:touch}
+  #tcPickList .tcrow{padding:5px 8px;border-left:4px solid var(--c,#fff3)}
+  #tcPickList .tcrow .ic{width:38px;height:38px;flex:none;border-radius:8px;background:#ffffff12;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  #tcPickList .tcrow .ic img{width:36px;height:36px;object-fit:contain;image-rendering:pixelated}
+  #tcPickList .tcrow .ic .big{transform:scale(1.4)}
+  #tcPickList .more{justify-content:center;color:#9bb;font-weight:800}
+
+  /* the popup card (lives outside the chat box) */
+  #tcPopBg{position:fixed;inset:0;display:none;background:#0007;z-index:99990}
+  #tcPop{position:fixed;display:none;width:min(322px,calc(100vw - 20px));max-height:calc(100vh - 24px);overflow-y:auto;background:#0b0e18f7;border:2px solid var(--c,#6d8cff);border-radius:18px;box-shadow:0 14px 44px #000c;z-index:99991;color:#fff;font:600 13px system-ui,sans-serif;text-align:left;-webkit-overflow-scrolling:touch}
+  #tcPop .px{position:absolute;right:8px;top:8px;width:30px;height:30px;border-radius:50%;border:0;background:#0007;color:#fff;font:800 14px system-ui;cursor:pointer;z-index:2}
+  #tcPop .hd{display:flex;gap:12px;align-items:center;padding:14px 44px 10px 12px;background:linear-gradient(135deg,var(--c2,#ffffff18),transparent 75%)}
+  #tcPop .spr{position:relative;width:100px;height:100px;flex:none;border-radius:16px;background:radial-gradient(circle at 50% 70%,var(--c2,#ffffff22),#0000008c);box-shadow:inset 0 0 0 2px #ffffff1c;overflow:hidden}
+  #tcPop .spr img,#tcPop .spr canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;image-rendering:pixelated}
+  #tcPop .spr .star{position:absolute;right:5px;top:3px;font-size:16px;z-index:1;filter:drop-shadow(0 1px 2px #000)}
+  #tcPop .id{min-width:0;flex:1}
+  #tcPop .id .nm{font:800 18px/1.15 system-ui;word-break:break-word}
+  #tcPop .id .lv{display:inline-block;margin-top:4px;padding:1px 9px;border-radius:9px;background:#ffffff1f;font:800 12px system-ui}
+  #tcPop .ty{display:inline-block;margin:5px 4px 0 0;padding:1px 8px;border-radius:8px;font:800 11px system-ui;color:#fff;text-shadow:0 1px 2px #0008}
+  #tcPop .bd{padding:2px 12px 12px}
+  #tcPop .rw{display:flex;gap:10px;padding:6px 0;border-top:1px solid #ffffff14;align-items:flex-start}
+  #tcPop .rw>i{flex:none;width:58px;font-style:normal;color:#9aa4b8;font-weight:700;font-size:12px;padding-top:1px}
+  #tcPop .rw>div{flex:1;min-width:0}
+  #tcPop .rw small{color:#aab;font-weight:500;font-size:11.5px;line-height:1.35}
+  #tcPop .rw .d{margin-top:3px;color:#b9c1d3;font-weight:500;font-size:11.5px;line-height:1.35}
+  #tcPop .up{color:#f87171}#tcPop .dn{color:#60a5fa}
+  #tcPop table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:2px}
+  #tcPop th{font:700 10.5px system-ui;color:#8f99ad;text-align:right;padding:4px 0 3px}
+  #tcPop th:first-child{text-align:left}
+  #tcPop td{padding:3px 0;text-align:right;vertical-align:middle}
+  #tcPop td:first-child{text-align:left;width:74px;white-space:nowrap}
+  #tcPop td.v{width:96px}
+  #tcPop .vb{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+  #tcPop .vb b{width:30px;text-align:right}
+  #tcPop .bar{flex:1;height:6px;border-radius:3px;background:#ffffff1a;overflow:hidden;min-width:34px}
+  #tcPop .bar i{display:block;height:100%;border-radius:3px}
+  #tcPop td.q{color:#aab;width:40px}
+  #tcPop td.pf{color:#ffd76a;font-weight:800}
+  #tcPop tfoot td{border-top:1px solid #ffffff14;color:#8f99ad;font-size:11px;padding-top:5px}
+  #tcPop .by{padding:6px 12px 10px;text-align:center;color:#7d879b;font-size:11px;font-weight:500}
+  #tcPop .ib{display:flex;gap:12px;align-items:center;padding:16px 44px 8px 14px;background:linear-gradient(135deg,#ffc94a30,transparent 75%)}
+  #tcPop .ib .ico{width:68px;height:68px;flex:none;border-radius:16px;background:#ffffff12;box-shadow:inset 0 0 0 2px #ffffff1c;display:flex;align-items:center;justify-content:center}
+  #tcPop .ib .ico>span{transform:scale(2.4)}
+  #tcPop .ib .nm{font:800 17px/1.2 system-ui;word-break:break-word}
+  #tcPop .ib .ct{display:inline-block;margin-top:5px;padding:1px 9px;border-radius:9px;background:#ffffff1f;font:800 12px system-ui}
+  #tcPop .idesc{padding:6px 14px 4px;color:#d3d9e6;font-weight:500;font-size:13px;line-height:1.45}`;
   document.head.appendChild(css);
 
   const wrap = document.createElement('div'); wrap.id = 'tcChatWrap';
   wrap.innerHTML = `<div id="tcPanel">
-      <div id="tcTabs"><button data-k="w" class="on">\ud83c\udf0d World<span class="bd" id="tcBdW"></span></button><button data-k="p">\ud83d\udd12 Private<span class="bd" id="tcBdP"></span></button><button class="x" data-k="x" aria-label="Close">\u2715</button></div>
-      <div id="tcHead"><button data-k="back">\u2190</button><b id="tcWho"></b><button data-k="blk">\ud83d\udeab Block</button></div>
+      <div id="tcTabs"><button data-k="w" class="on">🌍 World<span class="bd" id="tcBdW"></span></button><button data-k="p">🔒 Private<span class="bd" id="tcBdP"></span></button><button class="x" data-k="x" aria-label="Close">✕</button></div>
+      <div id="tcHead"><button data-k="back">←</button><b id="tcWho"></b><button data-k="blk">🚫 Block</button></div>
       <div id="tcBody"></div>
+      <div id="tcPick"><div class="ph"><button data-k="pkt">🎴 Pokémon</button><button data-k="itt">🎒 Items</button><button class="cx" data-k="pkx" aria-label="Cancel">✕</button></div><div class="ps"><input id="tcQ" maxlength="30" autocomplete="off" placeholder="Search…"></div><div class="hint" id="tcPickHint"></div><div id="tcPickList"></div></div>
       <div id="tcNote"></div>
-      <div id="tcIn"><input id="tcTxt" maxlength="${MAXLEN}" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Say something\u2026"><button id="tcSend">Send</button></div>
+      <div id="tcIn"><button id="tcShow" data-k="show" title="Show a Pokémon or an item" aria-label="Show a Pokémon or an item">🎴</button><input id="tcTxt" maxlength="${MAXLEN}" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Say something…"><button id="tcSend">Send</button></div>
     </div>
-    <button id="tcBtn" aria-label="Chat">\ud83d\udcac<span class="bd" id="tcBd"></span></button>`;
+    <button id="tcBtn" aria-label="Chat">💬<span class="bd" id="tcBd"></span></button>
+    <div id="tcPopBg"></div><div id="tcPop" role="dialog" aria-label="Shared"></div>`;
   document.body.appendChild(wrap);
   const $c = s => wrap.querySelector(s);
-  const body = $c('#tcBody'), txt = $c('#tcTxt');
+  const body = $c('#tcBody'), txt = $c('#tcTxt'), panel = $c('#tcPanel'), pop = $c('#tcPop'), popBg = $c('#tcPopBg'), pickEl = $c('#tcPick'), pickList = $c('#tcPickList'), qIn = $c('#tcQ');
 
   /* keep game controls from reacting while you type */
-  ['keydown', 'keyup', 'keypress'].forEach(ev => txt.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter') { e.preventDefault(); submit(); } }));
+  [txt, qIn].forEach(inp => ['keydown', 'keyup', 'keypress'].forEach(ev => inp.addEventListener(ev, e => { e.stopPropagation(); if (ev === 'keydown' && e.key === 'Enter' && inp === txt) { e.preventDefault(); submit(); } })));
   ['pointerdown', 'mousedown', 'touchstart', 'click'].forEach(ev => wrap.addEventListener(ev, e => e.stopPropagation()));
 
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const bubble = m => { const d = el('div', 'tcm' + (m.me ? ' me' : ''));
-    if (!m.me && m.name) { const n = el('span', 'n', m.name); n.style.color = `hsl(${hue(m.pid || m.name)},85%,72%)`; d.appendChild(n); }
+
+  /* ---------- sprites / icons ---------- */
+  const typeCol = id => { try { return TYPE_COLOR[ROSTER[id].types[0]] || '#6d8cff'; } catch (e) { return '#6d8cff'; } };
+  function portEl(id, shiny) {   /* portrait with a fallback chain: shiny → normal PMD → official artwork */
+    const im = new Image(); im.alt = ''; im.loading = 'lazy'; im.decoding = 'async'; const chain = [];
+    try { if (shiny) chain.push(shinyPortraitURL(id)); chain.push(pmdPortraitURL(id, 'Normal')); chain.push(portraitURL(id)); } catch (e) {}
+    let i = 0; im.onerror = () => { i++; if (i < chain.length) im.src = chain[i]; else im.style.visibility = 'hidden'; };
+    if (chain.length) im.src = chain[0]; return im; }
+  function iconEl(k) { const s = el('span', 'big'); let h = ''; try { h = advIcon(k) || ''; } catch (e) {} if (h) s.innerHTML = h; else s.textContent = '🎒'; return s; }
+  const itemName = k => { try { return advItemName(k); } catch (e) { return k; } };
+  const pocketName = k => { try { const p = ADV_POCKETS.find(x => x[0] === advPocketOf(k)); return p ? p[1] : ''; } catch (e) { return ''; } };
+  function itemDesc(k) {
+    try { if (own(ADV_IDESC, k) && ADV_IDESC[k]) return ADV_IDESC[k];
+      const r = advRareDesc(k); if (r) return r.replace(/ Active: .*$/, '');
+      if (advIsHeld(k)) return advHeldDesc(k);
+      const mvk = advTmMove(k), mv = mvk && MOVES[mvk];
+      if (mv) return `Teaches ${mv.name} (${cap(mv.type)} · ${mv.cat === 'status' ? 'Status' : (mv.cat === 'physical' ? 'Physical' : 'Special') + ' · ' + mv.power + ' power'}) to a Pokémon that can learn it. Reusable.`;
+      if (advPocketOf(k) === 'balls') return 'Throw it after you win a wild battle.';
+    } catch (e) {}
+    return 'An item to hold or use later.'; }
+
+  /* ---------- sharing: pack on send, unpack (and validate!) on receive ---------- */
+  const B32 = '0123456789abcdefghijklmnopqrstuv';
+  const itemOk = k => { try { return /^[a-z0-9:_-]{1,40}$/.test(k) && (own(ADV_ITEMS, k) || (typeof ITEMS !== 'undefined' && own(ITEMS, k))); } catch (e) { return false; } };
+  function packMon(m) {
+    try { m = advFix(m); } catch (e) {}
+    const clampN = (v, a, b) => Math.max(a, Math.min(b, v | 0));
+    const iv = ADV_STATS.map(k => B32[clampN(m.iv && m.iv[k], 0, 31)]).join('');
+    const ev = ADV_STATS.map(k => { const v = clampN(m.ev && m.ev[k], 0, 255); return (v < 16 ? '0' : '') + v.toString(16); }).join('');
+    const fl = (m.sh ? 's' : '') + (m.al ? 'a' : '') + (/^[FMN]$/.test(m.g) ? m.g : 'N');
+    let s = ['@@pk', m.id, clampN(m.lv, 1, 100), clampN(m.nat, 0, 24), (typeof advAbOf === 'function' && advAbOf(m)) || '', fl, iv, ev].join('|');
+    if (m.item && itemOk(m.item) && s.length + m.item.length + 1 <= SHMAX) s += '|' + m.item;   /* held item last: if anything ever gets cut off it is only this */
+    return s.length <= SHMAX ? s : null; }
+  const packItem = (k, n) => '@@it|' + k + '|' + Math.max(1, Math.min(9999, n | 0));
+  function parseShare(raw) {
+    if (typeof raw !== 'string' || raw.length > 200 || raw.charCodeAt(0) !== 64 || raw.charCodeAt(1) !== 64) return null;
+    const a = raw.split('|');
+    try {
+      if (a[0] === '@@pk' && a.length >= 8) {
+        const id = a[1]; if (!/^[a-z0-9-]{1,30}$/.test(id) || !own(ROSTER, id)) return null;
+        const lv = Math.floor(+a[2]), nat = Math.floor(+a[3]); if (!(lv >= 1 && lv <= 100) || !(nat >= 0 && nat <= 24)) return null;
+        const ab = /^[a-z0-9-]{0,24}$/.test(a[4]) ? a[4] : '', fl = /^[sa]{0,2}[FMN]?$/.test(a[5]) ? a[5] : '';
+        if (a[6].length !== 6 || !/^[0-9a-f]{12}$/.test(a[7])) return null;
+        const iv = [...a[6]].map(c => B32.indexOf(c)); if (iv.some(v => v < 0)) return null;
+        const ev = []; for (let i = 0; i < 6; i++) ev.push(Math.min(252, parseInt(a[7].substr(i * 2, 2), 16)));
+        const it = a[8] && itemOk(a[8]) ? a[8] : '', s = fl.includes('s');
+        return { k:'pk', id, lv, nat, ab, s, a:fl.includes('a'), g:/[FMN]$/.test(fl) ? fl.slice(-1) : 'N', iv, ev, it, label:`🎴 ${ROSTER[id].name}${s ? ' ✨' : ''} Lv ${lv}` }; }
+      if (a[0] === '@@it' && a.length >= 2 && itemOk(a[1])) {
+        const n = Math.max(1, Math.min(9999, Math.floor(+a[2]) || 1));
+        return { k:'it', key:a[1], n, label:`🎒 ${itemName(a[1])}${n > 1 ? ' ×' + n : ''}` }; }
+    } catch (e) {}
+    return null; }
+
+  /* ---------- message rendering ---------- */
+  const hueCol = s => `hsl(${hue(s)},85%,72%)`;
+  function chip(m, s) {
+    const b = el('button', 'tcsh'); b.type = 'button'; b.title = 'Tap to view';
+    const ic = el('span', 'ic'), g = el('span', 'g');
+    if (s.k === 'pk') {
+      b.style.setProperty('--c', typeCol(s.id)); ic.appendChild(portEl(s.id, s.s));
+      g.appendChild(el('b', '', ROSTER[s.id].name + (s.s ? ' ✨' : '') + (s.a ? ' 👑' : '') + ' · Lv ' + s.lv));
+      let ab = ''; try { ab = s.ab ? advAbName(s.ab) : ''; } catch (e) {}
+      g.appendChild(el('small', '', (ADV_NAT[s.nat] || ADV_NAT[0])[0] + (ab ? ' · ' + ab : '')));
+    } else {
+      b.style.setProperty('--c', '#ffc94a'); ic.appendChild(iconEl(s.key));
+      g.appendChild(el('b', '', itemName(s.key))); g.appendChild(el('small', '', (s.n > 1 ? '×' + s.n : 'Item') + (pocketName(s.key) ? ' · ' + pocketName(s.key) : '')));
+    }
+    b.appendChild(ic); b.appendChild(g); b.appendChild(el('span', 'go', '›'));
+    b.onclick = e => { e.stopPropagation(); G.click(); openPop(s, m.me ? 'you' : (m.name || 'a trainer')); };
+    return b; }
+  const bubble = m => {
+    const s = m.raw ? parseShare(m.raw) : null, d = el('div', 'tcm' + (m.me ? ' me' : '') + (s ? ' hs' : ''));
+    if (!m.me && m.name) { const n = el('span', 'n', m.name); n.style.color = hueCol(m.pid || m.name); d.appendChild(n); }
+    if (s) { d.appendChild(chip(m, s)); d.appendChild(el('span', 'tt', hhmm(m.t))); return d; }
     d.appendChild(document.createTextNode(m.x)); d.appendChild(el('span', 't', hhmm(m.t))); return d; };
 
   function unreadP() { let n = 0; for (const k in st.th) n += st.th[k].un || 0; return n; }
@@ -42600,22 +42760,26 @@ function playComic(done) {
 
   function render() {
     body.textContent = '';
-    const inThread = st.tab === 'p' && st.cur;
-    $c('#tcHead').style.display = inThread ? 'flex' : 'none';
-    $c('#tcIn').style.display = (st.tab === 'w' || inThread) ? 'flex' : 'none';
+    const inThread = st.tab === 'p' && st.cur, picking = !!st.pick && (st.tab === 'w' || inThread);
+    if (!picking) st.pick = null;
+    $c('#tcHead').style.display = inThread && !picking ? 'flex' : 'none';
+    $c('#tcIn').style.display = (st.tab === 'w' || inThread) && !picking ? 'flex' : 'none';
+    body.style.display = picking ? 'none' : 'flex'; pickEl.style.display = picking ? 'flex' : 'none';
+    wrap.classList.toggle('pk', picking);
     wrap.querySelectorAll('#tcTabs [data-k="w"],#tcTabs [data-k="p"]').forEach(b => b.classList.toggle('on', b.dataset.k === st.tab));
     const note = $c('#tcNote'); let nt = '';
-    if (!G.online()) nt = '\u26a0 Not connected to the plaza';
+    if (!G.online()) nt = '⚠ Not connected to the plaza';
     note.textContent = nt; note.style.display = nt ? 'block' : 'none';
+    if (picking) return renderPick();
 
     if (st.tab === 'w') {
-      txt.placeholder = 'Say something to the plaza\u2026';
-      if (!st.world.length) body.appendChild(el('div', 'tcsys', '\ud83c\udf0d World chat \u2014 everyone in your Tower City plaza can read this.'));
+      txt.placeholder = 'Say something to the plaza…';
+      if (!st.world.length) body.appendChild(el('div', 'tcsys', '🌍 World chat — everyone in your Tower City plaza can read this. Tap 🎴 to show off a Pokémon or item.'));
       st.world.forEach(m => body.appendChild(m.sys ? el('div', 'tcsys', m.x) : bubble(m)));
       body.scrollTop = body.scrollHeight; st.unW = 0; badges(); return;
     }
     if (inThread) {
-      const T = st.th[st.cur]; $c('#tcWho').textContent = '\ud83d\udd12 ' + (T ? T.name : 'Trainer'); txt.placeholder = 'Private message\u2026';
+      const T = st.th[st.cur]; $c('#tcWho').textContent = '🔒 ' + (T ? T.name : 'Trainer'); txt.placeholder = 'Private message…';
       if (T) { T.un = 0; save(); T.msgs.forEach(m => body.appendChild(m.sys ? el('div', 'tcsys', m.x) : bubble(m))); }
       if (!T || !T.msgs.length) body.appendChild(el('div', 'tcsys', 'Only you and ' + (T ? T.name : 'them') + ' can read this.'));
       body.scrollTop = body.scrollHeight; badges(); return;
@@ -42634,33 +42798,85 @@ function playComic(done) {
     badges();
   }
 
+  /* ---------- the "show" picker: your party + PC box, or your bag ---------- */
+  function renderPick() {
+    const P = st.pick, S = G.S(), q = (P.q || '').toLowerCase(), list = pickList; list.textContent = '';
+    wrap.querySelectorAll('#tcPick .ph [data-k="pkt"],#tcPick .ph [data-k="itt"]').forEach(b => b.classList.toggle('on', b.dataset.k === (P.k === 'pk' ? 'pkt' : 'itt')));
+    const dest = st.tab === 'w' ? 'the World chat' : 'your private chat with ' + ((st.th[st.cur] || {}).name || 'them');
+    $c('#tcPickHint').textContent = 'Tap one to show it in ' + dest + '. Everyone can tap it to see the details.';
+    if (!S) { list.appendChild(el('div', 'tcsys', 'Your save is not loaded yet.')); return; }
+    if (P.k === 'pk') {
+      const mk = (m, where, i) => { if (!m || !own(ROSTER, m.id)) return null; try { advFix(m); } catch (e) {}
+        const R = ROSTER[m.id], nm = R.name; if (q && !(nm.toLowerCase().includes(q) || (ADV_NAT[m.nat] || [''])[0].toLowerCase().includes(q))) return null;
+        const r = el('button', 'tcrow'); r.dataset.pick = where + ':' + i; r.style.setProperty('--c', typeCol(m.id));
+        const ic = el('span', 'ic'); ic.appendChild(portEl(m.id, !!m.sh)); r.appendChild(ic);
+        const g = el('div', 'g'); g.appendChild(el('b', '', nm + (m.sh ? ' ✨' : '') + (m.al ? ' 👑' : '') + ' · Lv ' + (m.lv || '?')));
+        let ab = ''; try { ab = advAbName(advAbOf(m)); } catch (e) {} g.appendChild(el('small', '', ((ADV_NAT[m.nat] || ADV_NAT[0])[0]) + (ab && ab !== '—' ? ' · ' + ab : '')));
+        r.appendChild(g); return r; };
+      const party = (S.party || []), box = (S.box || []); let n = 0;
+      list.appendChild(el('div', 'tch', 'Party')); party.forEach((m, i) => { const r = mk(m, 'p', i); if (r) { list.appendChild(r); n++; } });
+      if (!n) list.appendChild(el('div', 'tcsys', q ? 'No match in your party.' : 'Your party is empty.'));
+      if (box.length) { list.appendChild(el('div', 'tch', 'PC Box · ' + box.length)); let shown = 0, lim = P.n || 80, more = false;
+        for (let i = 0; i < box.length; i++) { const r = mk(box[i], 'b', i); if (!r) continue; if (shown >= lim) { more = true; break; } list.appendChild(r); shown++; }
+        if (!shown && q) list.appendChild(el('div', 'tcsys', 'No match in the PC.'));
+        if (more) { const r = el('button', 'tcrow more', 'Show more…'); r.dataset.more = '1'; list.appendChild(r); } }
+    } else {
+      const bag = S.bag || {}; let ks = Object.keys(bag).filter(k => bag[k] > 0 && itemOk(k));
+      ks.sort((a, b) => itemName(a).localeCompare(itemName(b))); if (q) ks = ks.filter(k => itemName(k).toLowerCase().includes(q));
+      if (!ks.length) list.appendChild(el('div', 'tcsys', q ? 'No item matches.' : 'Your bag is empty.'));
+      ks.slice(0, P.n || 120).forEach(k => { const r = el('button', 'tcrow'); r.dataset.pick = 'i:' + k; r.style.setProperty('--c', '#ffc94a');
+        const ic = el('span', 'ic'); ic.appendChild(iconEl(k)); r.appendChild(ic);
+        const g = el('div', 'g'); g.appendChild(el('b', '', itemName(k))); g.appendChild(el('small', '', '×' + bag[k] + (pocketName(k) ? ' · ' + pocketName(k) : ''))); r.appendChild(g); list.appendChild(r); });
+      if (ks.length > (P.n || 120)) { const r = el('button', 'tcrow more', 'Show more…'); r.dataset.more = '1'; list.appendChild(r); }
+    }
+  }
+  pickList.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !st.pick) return;
+    if (b.dataset.more) { G.click(); st.pick.n = (st.pick.n || 80) + 80; const y = pickList.scrollTop; renderPick(); pickList.scrollTop = y; return; }
+    const w = b.dataset.pick; if (!w) return; G.click(); const S = G.S(); if (!S) return; let raw = null;
+    if (w[0] === 'i') { const k = w.slice(2); if (S.bag && S.bag[k] > 0) raw = packItem(k, S.bag[k]); }
+    else { const i = +w.slice(2), m = (w[0] === 'p' ? S.party : S.box || [])[i]; if (m && own(ROSTER, m.id)) raw = packMon(m); }
+    const sh = raw && parseShare(raw); if (!sh) return G.toast('Could not share that');
+    sendShare(raw, sh); });
+  qIn.addEventListener('input', () => { if (st.pick) { st.pick.q = qIn.value.trim().slice(0, 30); st.pick.n = 0; renderPick(); } });
+
   /* ---------- data ---------- */
   function thread(pid, name) { const T = st.th[pid] || (st.th[pid] = { name: clean(name, 20) || 'Trainer', msgs: [], un: 0, at: Date.now() }); if (name) T.name = clean(name, 20) || T.name; return T; }
   function addWorld(m) { st.world.push(m); if (st.world.length > 80) st.world.shift(); if (!(st.open && st.tab === 'w')) { if (!m.me && !m.sys) st.unW++; } }
   function addPm(pid, name, m) { const T = thread(pid, name); T.msgs.push(m); if (T.msgs.length > KEEP) T.msgs.shift(); T.at = Date.now();
     if (!m.me && !m.sys && !(st.open && st.tab === 'p' && st.cur === pid)) T.un = (T.un || 0) + 1; save(); }
 
-  function submit() {
-    const x = clean(txt.value, MAXLEN); if (!x) return;
-    const now = Date.now(); if (now - st.last < GAP) return G.toast('Slow down a little \ud83d\ude42');
-    const me = G.me();
-    if (!G.online()) { txt.value = ''; const sys = { sys: 1, x: '\u26a0 Not connected \u2014 message not sent', t: now }; st.tab === 'w' ? addWorld(sys) : addPm(st.cur, '', sys); return render(); }
-    if (st.tab === 'w') { G.send({ t: 'cw', pid: me.pid, name: me.name, text: x }); addWorld({ me: 1, x, t: now, name: me.name, pid: me.pid }); }
+  /* send text (or a share code). Returns true = sent, 'off' = could not send but a note was added, false = nothing happened */
+  function sendOut(text, local) {
+    const now = Date.now(); if (now - st.last < GAP) { G.toast('Slow down a little 🙂'); return false; }
+    const me = G.me(), msg = Object.assign({ me: 1, x: text, t: now, name: me.name, pid: me.pid }, local || {});
+    if (!G.online()) { const sys = { sys: 1, x: '⚠ Not connected — message not sent', t: now }; st.tab === 'w' ? addWorld(sys) : addPm(st.cur, '', sys); return 'off'; }
+    if (st.tab === 'w') { G.send({ t: 'cw', pid: me.pid, name: me.name, text }); addWorld(msg); }
     else if (st.cur) {
       const P = G.peerByPid(st.cur);
-      if (!P) { txt.value = ''; addPm(st.cur, '', { sys: 1, x: '\u26a0 They are not in this plaza right now', t: now }); return render(); }
-      G.send({ t: 'cp', to: P.sid, pid: me.pid, name: me.name, text: x }); addPm(st.cur, P.name, { me: 1, x, t: now });
-    } else return;
-    st.last = now; txt.value = ''; render(); txt.focus();
+      if (!P) { addPm(st.cur, '', { sys: 1, x: '⚠ They are not in this plaza right now', t: now }); return 'off'; }
+      G.send({ t: 'cp', to: P.sid, pid: me.pid, name: me.name, text }); addPm(st.cur, P.name, { me: 1, x: msg.x, t: now, raw: msg.raw });
+    } else return false;
+    st.last = now; return true;
+  }
+  function submit() {
+    const x = clean(txt.value, MAXLEN); if (!x) return;
+    const r = sendOut(x); if (r === false) return;
+    txt.value = ''; render(); if (r === true) txt.focus();
+  }
+  function sendShare(raw, sh) {
+    const r = sendOut(raw, { x: sh.label, raw });
+    if (r === false) return;   /* throttled: keep the picker open */
+    st.pick = null; render();
   }
 
   function onMsg(d) {
-    const me = G.me(), pid = clean(d.pid, 16), name = clean(d.name, 20) || 'Trainer', x = clean(d.text, MAXLEN);
+    const me = G.me(), pid = clean(d.pid, 16), name = clean(d.name, 20) || 'Trainer', rawT = d.text == null ? '' : String(d.text);
+    const sh = parseShare(rawT.slice(0, 200)), x = sh ? sh.label : clean(d.text, MAXLEN);
     if (!x || !pid || pid === me.pid || G.blocked(pid)) return;
-    const t = Date.now();
-    if (d.t === 'cw') { addWorld({ x, t, name, pid }); }
-    else { addPm(pid, name, { x, t }); if (!G.dnd() && !(st.open && st.tab === 'p' && st.cur === pid)) G.toast('\ud83d\udcac ' + name + ': ' + x); }
-    if (st.open) render(); else badges();
+    const t = Date.now(), extra = sh ? { raw: rawT.slice(0, 200) } : {};
+    if (d.t === 'cw') { addWorld(Object.assign({ x, t, name, pid }, extra)); }
+    else { addPm(pid, name, Object.assign({ x, t }, extra)); if (!G.dnd() && !(st.open && st.tab === 'p' && st.cur === pid)) G.toast('💬 ' + name + ': ' + x); }
+    if (st.open && !st.pick) render(); else badges();
   }
 
   /* intercept the hub's incoming messages: chat is ours, everything else goes on to the game */
@@ -42668,9 +42884,87 @@ function playComic(done) {
     if (typeof orig === 'function' && !orig.__tc) { const w = function (d) { if (d && (d.t === 'cw' || d.t === 'cp')) { try { onMsg(d); } catch (e) { console.warn('chat', e); } return; } return orig.apply(this, arguments); }; w.__tc = 1; window.advHubMsg = w; }
   } catch (e) { console.warn('chat hook', e); }
 
+  /* ---------- the popup card ---------- */
+  let anim = 0; const popOpen = () => pop.style.display !== 'none';
+  function stopAnim() { if (anim) cancelAnimationFrame(anim); anim = 0; }
+  function startAnim(cv, id, shiny) {   /* animated idle sprite on top of the portrait, once the sprite sheet has loaded */
+    stopAnim(); try { ensureSprite(id); if (shiny) ensureShiny(id); } catch (e) {}
+    const t0 = performance.now(), ctx = cv.getContext('2d'); let shown = false;
+    const loop = () => { if (!cv.isConnected || !popOpen()) { anim = 0; return; }
+      try { const key = shiny ? shinyKey(id) : id, set = real[key], a = set && set.anims && (set.anims.Idle || set.anims.Walk);
+        if (a && a.img && (a.img.complete !== false)) {
+          const n = (a.dur && a.dur.length) || 1, tot = (a.dur || [10]).reduce((x, y) => x + y, 0); let k = ((performance.now() - t0) / 1000 * 60) % tot, f = 0;
+          while (f < n - 1 && k >= a.dur[f]) { k -= a.dur[f]; f++; }
+          ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, cv.width, cv.height); const sc = Math.min(cv.width / a.fw, cv.height / a.fh);
+          ctx.drawImage(a.img, f * a.fw, 0, a.fw, a.fh, (cv.width - a.fw * sc) / 2, cv.height - a.fh * sc, a.fw * sc, a.fh * sc);
+          if (!shown) { shown = true; const im = cv.previousElementSibling; if (im && im.tagName === 'IMG') im.style.visibility = 'hidden'; } }
+      } catch (e) {}
+      anim = requestAnimationFrame(loop); };
+    anim = requestAnimationFrame(loop); }
+
+  function monPop(s, who) {
+    const R = ROSTER[s.id], col = typeCol(s.id), iv = {}, ev = {}; ADV_STATS.forEach((k, i) => { iv[k] = s.iv[i]; ev[k] = s.ev[i]; });
+    const S = advStats({ id: s.id, lv: s.lv, nat: s.nat, iv, ev }), N = ADV_NAT[s.nat] || ADV_NAT[0];
+    const types = (R.types || []).map(t => `<span class="ty" style="background:${(typeof TYPE_COLOR !== 'undefined' && TYPE_COLOR[t]) || '#667'}">${E(cap(t))}</span>`).join('');
+    const gen = s.g === 'F' ? ' <b style="color:#f472b6">♀</b>' : s.g === 'M' ? ' <b style="color:#60a5fa">♂</b>' : '';
+    const tags = (s.s ? '<span class="ty" style="background:#b8860b">✨ Shiny</span>' : '') + (s.a ? '<span class="ty" style="background:#b3261e">👑 Alpha</span>' : '');
+    let abHTML = '—', others = '';
+    if (s.ab) { try { abHTML = `<b>${E(advAbName(s.ab))}</b>${advAbIsHid(s.id, s.ab) ? ' <span style="color:#c4a1ff">★ Hidden</span>' : ''}<div class="d">${E(advAbDesc(s.ab))}</div>`; } catch (e) { abHTML = E(s.ab); }
+      try { const L = (advAbList(s.id) || []).filter(k => k && k !== s.ab); if (L.length) others = `<div class="d" style="margin-top:4px;opacity:.85">Can also have: ${L.map(k => E(advAbName(k)) + (advAbIsHid(s.id, k) ? ' ★' : '')).join(', ')}</div>`; } catch (e) {} }
+    const rows = ADV_STATS.map((k, i) => { const v = S[k], pct = Math.max(3, Math.min(100, v / 4.2)), hc = Math.round(Math.min(1, v / 340) * 125);
+      return `<tr><td>${E(ADV_STAT_NAME[k])}${N[1] === k ? ' <b class="up">▲</b>' : N[2] === k ? ' <b class="dn">▼</b>' : ''}</td><td class="v"><div class="vb"><span class="bar"><i style="width:${pct}%;background:hsl(${hc},78%,52%)"></i></span><b>${v}</b></div></td><td class="q${s.iv[i] === 31 ? ' pf' : ''}">${s.iv[i]}</td><td class="q">${s.ev[i]}</td></tr>`; }).join('');
+    const ivT = s.iv.reduce((a, b) => a + b, 0), evT = s.ev.reduce((a, b) => a + b, 0), perfect = s.iv.filter(v => v === 31).length;
+    const held = s.it ? `<div class="rw"><i>Held item</i><div style="display:flex;gap:8px;align-items:flex-start"><span id="tcHeldIc" style="flex:none;width:28px;text-align:center"></span><div><b>${E(itemName(s.it))}</b><div class="d">${E(itemDesc(s.it))}</div></div></div></div>` : '';
+    return `<button class="px" data-pop="x" aria-label="Close">✕</button>
+      <div class="hd"><div class="spr"><img alt=""><canvas width="200" height="200"></canvas>${s.s ? '<span class="star">✨</span>' : ''}</div>
+        <div class="id"><div class="nm">${E(R.name)}${gen}</div><span class="lv">Lv ${s.lv}</span><div>${types}${tags}</div></div></div>
+      <div class="bd">
+        <div class="rw"><i>Nature</i><div><b>${E(N[0])}</b> ${N[1] ? `<small>(<span class="up">+${E(ADV_STAT_NAME[N[1]])}</span>, <span class="dn">−${E(ADV_STAT_NAME[N[2]])}</span>)</small>` : '<small>(no stat change)</small>'}</div></div>
+        <div class="rw"><i>Ability</i><div>${abHTML}${others}</div></div>${held}
+        <table><thead><tr><th>Stat</th><th>Value</th><th style="width:40px">IV</th><th style="width:40px">EV</th></tr></thead><tbody>${rows}</tbody>
+          <tfoot><tr><td colspan="2">${perfect ? perfect + ' perfect IV' + (perfect > 1 ? 's' : '') : 'No perfect IVs'}</td><td class="q">${ivT}</td><td class="q">${evT}</td></tr></tfoot></table>
+      </div><div class="by">Shown by ${E(who)} · a snapshot from when it was shared</div>`; }
+  function itemPop(s, who) {
+    return `<button class="px" data-pop="x" aria-label="Close">✕</button>
+      <div class="ib"><div class="ico"><span id="tcItemIc"></span></div><div style="min-width:0"><div class="nm">${E(itemName(s.key))}</div><span class="ct">${s.n > 1 ? '×' + s.n : '1 item'}</span>${pocketName(s.key) ? `<div style="margin-top:5px;color:#9aa4b8;font-size:12px;font-weight:600">${E(pocketName(s.key))}</div>` : ''}</div></div>
+      <div class="idesc">${E(itemDesc(s.key))}</div><div class="by">Shown by ${E(who)}</div>`; }
+
+  function placePop() {
+    const pr = panel.getBoundingClientRect(), W = Math.min(322, innerWidth - 20);
+    if (st.open && pr.width > 0 && innerWidth > 640 && pr.left - W - 10 >= 8) {   /* beside the chat box, on its left */
+      pop.style.left = Math.round(pr.left - W - 10) + 'px'; pop.style.top = 'auto'; pop.style.bottom = '96px'; pop.style.transform = 'none'; pop.style.maxHeight = 'calc(100vh - 110px)'; popBg.style.display = 'none';
+    } else {   /* no room: centred over the game */
+      pop.style.left = '50%'; pop.style.top = '50%'; pop.style.bottom = 'auto'; pop.style.transform = 'translate(-50%,-50%)'; pop.style.maxHeight = 'calc(100vh - 24px)'; popBg.style.display = 'block'; } }
+  function openPop(s, who) {
+    let html, col;
+    try { if (s.k === 'pk') { html = monPop(s, who); col = typeCol(s.id); } else { html = itemPop(s, who); col = '#ffc94a'; } } catch (e) { console.warn('chat popup', e); return G.toast('Could not open that'); }
+    pop.style.setProperty('--c', col); pop.style.setProperty('--c2', tint(col, '55')); pop.innerHTML = html;
+    if (s.k === 'pk') { const im = pop.querySelector('.spr img'); let i = 0; const ch = [];
+      try { if (s.s) ch.push(shinyPortraitURL(s.id)); ch.push(pmdPortraitURL(s.id, 'Normal')); ch.push(portraitURL(s.id)); } catch (e) {}
+      im.onerror = () => { i++; if (i < ch.length) im.src = ch[i]; else im.style.visibility = 'hidden'; }; if (ch.length) im.src = ch[0];
+      if (s.it) { const h = pop.querySelector('#tcHeldIc'); if (h) { const ic = iconEl(s.it); ic.className = ''; h.appendChild(ic); } } }
+    else { const h = pop.querySelector('#tcItemIc'); if (h) { const ic = iconEl(s.key); ic.className = ''; h.appendChild(ic); } }
+    pop.style.display = 'block'; pop.scrollTop = 0; placePop();
+    if (s.k === 'pk') startAnim(pop.querySelector('.spr canvas'), s.id, s.s); else stopAnim(); }
+  function closePop() { pop.style.display = 'none'; popBg.style.display = 'none'; stopAnim(); }
+  pop.addEventListener('click', e => { if (e.target.closest('[data-pop="x"]')) { G.click(); closePop(); } });
+  popBg.addEventListener('click', closePop);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && popOpen()) { closePop(); e.stopPropagation(); } }, true);
+
+  /* ---------- placement: right of the bottom party bar (phones: above the A/B pad) — never on the joystick ---------- */
+  function place() {
+    const vw = innerWidth, vh = innerHeight, narrow = vw <= 640, P = document.getElementById('advParty'); let bottom, left = null;
+    if (!narrow && P) { const r = P.getBoundingClientRect(); if (r.width > 20 && r.height > 20 && r.bottom > vh * 0.5) { left = Math.round(r.right + 10); bottom = Math.max(8, Math.round(vh - r.bottom + (r.height - 46) / 2)); } }
+    if (narrow) { wrap.style.left = 'auto'; wrap.style.right = '12px'; bottom = 186; }
+    else if (left == null) { wrap.style.left = 'calc(50% + 190px)'; wrap.style.right = 'auto'; left = vw / 2 + 190; bottom = 26; }
+    else { wrap.style.left = left + 'px'; wrap.style.right = 'auto'; }
+    wrap.style.bottom = bottom + 'px'; wrap.style.setProperty('--tcb', bottom + 'px'); wrap.classList.toggle('nr', narrow);
+    const W = Math.min(340, vw - 20); panel.style.setProperty('--ps', (narrow ? 0 : Math.round(Math.max(10 - left, Math.min(0, vw - 10 - left - W)))) + 'px'); }
+  window.addEventListener('resize', () => { place(); if (popOpen()) placePop(); });
+
   /* ---------- open / close ---------- */
-  function setOpen(v) { st.open = v; wrap.classList.toggle('open', v); if (v) { render(); setTimeout(() => { try { txt.focus(); } catch (e) {} }, 60); } else { txt.blur(); badges(); } }
-  function openPm(pid, name) { if (!pid) return; thread(pid, name); st.tab = 'p'; st.cur = pid; save(); setOpen(true); render(); }
+  function setOpen(v) { st.open = v; wrap.classList.toggle('open', v); if (v) { place(); render(); setTimeout(() => { try { if (!st.pick) txt.focus(); } catch (e) {} }, 60); } else { st.pick = null; txt.blur(); closePop(); badges(); } }
+  function openPm(pid, name) { if (!pid) return; thread(pid, name); st.tab = 'p'; st.cur = pid; st.pick = null; save(); setOpen(true); render(); }
   window.tcChatOpenPm = (pid, name) => { if (!wrap.style.display || wrap.style.display === 'none') wrap.style.display = 'block'; openPm(pid, name); };
 
   wrap.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
@@ -42678,19 +42972,23 @@ function playComic(done) {
     if (b.id === 'tcSend') { G.click(); return submit(); }
     const k = b.dataset.k; if (!k) return; G.click();
     if (k === 'x') return setOpen(false);
-    if (k === 'w' || k === 'p') { st.tab = k; if (k === 'p') st.cur = null; return render(); }
+    if (k === 'w' || k === 'p') { st.tab = k; st.pick = null; if (k === 'p') st.cur = null; return render(); }
     if (k === 'back') { st.cur = null; return render(); }
+    if (k === 'show') { st.pick = { k: 'pk', q: '', n: 0 }; qIn.value = ''; return render(); }
+    if (k === 'pkx') { st.pick = null; return render(); }
+    if (k === 'pkt' || k === 'itt') { st.pick = { k: k === 'pkt' ? 'pk' : 'it', q: '', n: 0 }; qIn.value = ''; return render(); }
     if (k === 'blk' && st.cur) { const T = st.th[st.cur]; if (!T || !confirm('Block ' + T.name + '? You will stop seeing their chat and emotes.')) return;
       try { const S = ADV.S; S.blocked = S.blocked || {}; S.blocked[st.cur] = T.name; advSave(); } catch (er) {} delete st.th[st.cur]; st.cur = null; save(); G.toast('Blocked'); render(); } });
 
   /* ---------- called by the game every frame ---------- */
-  let lastN = -1;
+  let lastN = -1, lastPlace = 0;
   window.tcChatSync = function () {
     const on = G.online() && G.inCity();
-    if (on !== st.vis) { st.vis = on; wrap.style.display = on ? 'block' : 'none'; if (!on) setOpen(false); }
-    if (on && st.open && st.tab === 'p' && !st.cur) { const n = G.peers().length; if (n !== lastN) { lastN = n; render(); } }
+    if (on !== st.vis) { st.vis = on; wrap.style.display = on ? 'block' : 'none'; if (on) place(); if (!on) setOpen(false); }
+    if (on) { const now = performance.now(); if (now - lastPlace > 400) { lastPlace = now; place(); } }
+    if (on && st.open && st.tab === 'p' && !st.cur && !st.pick) { const n = G.peers().length; if (n !== lastN) { lastN = n; render(); } }
   };
-  badges();
+  place(); badges();
 })();
 
 </script>
