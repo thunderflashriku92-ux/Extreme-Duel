@@ -3887,11 +3887,11 @@ const MAX_FX = {
   ice:(p, r) => { aBoulders(p, { n:12, color:'#bfe9ff' }); later(0.35, () => { aSpikes(p, { n:10, color:'#bfe9ff', add:true }); typeBurst('ice', AVp(p, 1), 70, 12, 1.4); }); },              /* Max Hailstorm: ice shards fall */
   fairy:(p, r) => { aRain(p, 'fairy', 6, '#ffb3e6', 70, r); later(0.3, () => { aDome(p, '#ff8ad8', r * 1.4, 0.9); aRainbow(AVp(p, 1), 50); }); },                                               /* Max Starfall: stars fall */
   normal:(p, r) => { aColumn(p, '#ffffff', 14, 1.2, 0.5); later(0.2, () => { aDome(p, '#ffffff', r * 1.4, 0.8); bigBoom(AVp(p, 1), 'normal', 3.6); }); },                                      /* Max Strike: a huge energy blast lands */
-  fighting:(p, r) => { aColumn(p, '#ff8a3c', 14, 2.2, 0.35); later(0.15, () => { aDome(p, '#ff8a3c', r * 1.3, 0.7); aCracks(p, { r:r * 1.4, glow:'#ff8a3c', n:12 }); dust(p, 16); }); },       /* Max Knuckle: a giant fist slams down */
-  dark:(p, r) => { aColumn(p, '#3a1a5a', 14, 1.8, 0.6); later(0.25, () => { aDome(p, '#2a0f40', r * 1.6, 1.1); typeBurst('dark', AVp(p, 1), 70, 12, 1.4); }); },                                  /* Max Darkness: a dark sphere drops */
-  poison:(p, r) => { aRain(p, 'poison', 3, '#b04cd8', 60, r); later(0.35, () => { aDome(p, '#9a3cc8', r * 1.3, 1.0); typeBurst('poison', AVp(p, 0.5), 60, 8, 1.6); }); },                    /* Max Ooze: poison pours down */
-  ghost:(p, r) => { aColumn(p, '#5a3cb0', 13, 1.6, 0.7); later(0.25, () => { aDome(p, '#3a2a80', r * 1.4, 1.1); aRings(p, '#8a6aff', 5, r * 1.3); }); },                                          /* Max Phantasm: a shadow drops from above */
-  bug:(p, r) => { aRain(p, 'bug', 7, '#a8d84a', 70, r); later(0.3, () => typeBurst('bug', AVp(p, 1), 70, 12, 1.3)); },                                                                         /* Max Flutterby: a swarm of energy */
+  fighting:(p, r) => knuckleBurst(p, r),            /* Max Knuckle: a giant fist slams down */
+  dark:(p, r) => darkBurst(p, r),            /* Max Darkness: a black void orb collapses and detonates */
+  poison:(p, r) => oozeBurst(p, r),            /* Max Ooze: a giant glob of sludge splatters down */
+  ghost:(p, r) => ghostBurst(p, r),            /* Max Phantasm: a giant spectral face swallows the target */
+  bug:(p, r) => flutterBurst(p, r),                                                                         /* Max Flutterby: a swarm of energy */
   psychic:(p, r) => { aColumn(p, '#ff6ac0', 13, 1.6, 0.6); later(0.2, () => { aDome(p, '#ff4fb0', r * 1.4, 1.0); aRings(p, '#ff9ad6', 5, r * 1.4, true); }); },                                  /* Max Mindstorm: a psychic orb crashes down */
   fire:(p, r) => { aCracks(p, { r:r * 1.2, glow:'#ff7a1a', n:10 }); later(0.15, () => { aColumn(p, '#ff6a00', 12, 2.4, 1.1); aColumn(p, '#ffd36a', 10, 1.2, 0.9); typeBurst('fire', AVp(p, 1), 90, 15, 1.5); }); },   /* Max Flare: a pillar of fire erupts */
   water:(p, r) => { aCracks(p, { r:r, glow:'#4fa8ff', n:8 }); later(0.15, () => { aColumn(p, '#4fa8ff', 13, 2.4, 1.1); aRings(p, '#7fd0ff', 5, r * 1.3); typeBurst('water', AVp(p, 1), 90, 15, 1.5); }); },          /* Max Geyser: a geyser blasts up */
@@ -3899,8 +3899,314 @@ const MAX_FX = {
   ground:(p, r) => { aCracks(p, { r:r * 1.5, glow:'#d8a040', n:12 }); later(0.15, () => { aSpikes(p, { n:12, color:'#a8803a' }); dust(p, 18); }); },                                                             /* Max Quake: the ground erupts */
   steel:(p, r) => { aCracks(p, { r:r, glow:'#c8d8e8', n:8 }); later(0.15, () => { aSpikes(p, { n:12, color:'#b8c4d0', add:true }); typeBurst('steel', AVp(p, 1), 60, 12, 1.2); }); },                               /* Max Steelspike: steel spikes erupt */
   flying:(p, r) => { aTornado(p, { r:r * 0.7, h:10, dur:1.3, type:'flying' }); typeBurst('flying', AVp(p, 1), 60, 12, 1.4); },                                                                                    /* Max Airstream: a whirlwind */
-  dragon:(p, r) => { aTornado(p, { r:r * 0.8, h:11, dur:1.4, type:'dragon' }); aColumn(p, '#7a5aff', 10, 1.6, 0.8); },                                                                                            /* Max Wyrmwind: a dragon whirlwind */
+  dragon:(p, r) => wyrmBurst(p, r),            /* Max Wyrmwind: a giant dragon of energy crashes down */
 };
+/* ================= MAX FLUTTERBY (like the anime) =================
+   Wind-up: a huge glowing swarm of lime moths gathers high above the target and spirals down in a tightening funnel.
+   Impact:  the swarm bursts out in every direction while a second flock climbs back up in a whirling vortex, with a lime dome, rings, spores and a flash. */
+const FLUT = { list:[] }, _fq = new THREE.Quaternion(), _fq2 = new THREE.Quaternion(), _fe = new THREE.Euler(), _fm = new THREE.Matrix4(), _fp = new THREE.Vector3(), _fs = new THREE.Vector3(), _fc = new THREE.Color();
+function flutterStart(x, z, delay, R, burstOnly) {
+  const D = Math.max(0.35, delay || 0.7), N = IS_PHONE ? 120 : 200, grp = new THREE.Group(), geo = new THREE.BufferGeometry(), cols = ['#c8ff3c', '#e9ff7a', '#ffffff', '#8fe03a', '#ffe85a'];
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, -1, 0.85, 0, -0.95, -0.1, 0, 0, 0, 0, -0.8, -0.05, 0, -0.55, -0.75, 0, 0, 0, 0, 1, 0.85, 0, 0.95, -0.1, 0, 0, 0, 0, 0.8, -0.05, 0, 0.55, -0.75, 0], 3));   /* two pairs of wings (a moth) */
+  const mat = new THREE.MeshBasicMaterial({ color:'#ffffff', transparent:true, opacity:0.95, depthWrite:false, side:THREE.DoubleSide, blending:fxBlend() }), mesh = new THREE.InstancedMesh(geo, mat, N);
+  mesh.frustumCulled = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); grp.add(mesh);
+  const mkS = (c, op) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:c, transparent:true, opacity:op, depthWrite:false, blending:fxBlend() })); grp.add(s); return s; };
+  const top = mkS('#b6ff3a', 0.5), base = mkS('#e6ff8a', 0), P = [];
+  const funnel = (p, T) => { const u = clamp((T / D) * 1.2 - p.h * 0.22, 0, 1), e = u * u * (3 - 2 * u), ang = p.a + (6 + p.w) * T, rad = R * p.rho * (0.5 + 1.0 * (1 - e));
+    p.px = x + Math.cos(ang) * rad; p.pz = z + Math.sin(ang) * rad; p.py = 0.7 + 15 * (1 - e) + Math.sin(T * 9 + p.ph) * 0.25; };
+  for (let i = 0; i < N; i++) { const p = { a:rand(0, TAU), rho:rand(0.3, 1), h:rand(0, 1), w:rand(-1.5, 1.5), s:rand(0.6, 1.05), ph:rand(0, TAU), burst:Math.random() < 0.62, rise:rand(5, 9), kr:rand(0.7, 1.5), c:new THREE.Color(cols[i % cols.length]), vx:0, vy:0, vz:0, px:x, py:1, pz:z };
+    P.push(p); mesh.setColorAt(i, p.c); if (burstOnly) funnel(p, D); }
+  scene.add(grp);
+  const S = { x, z, hit:!!burstOnly, T:burstOnly ? D : 0, bT:burstOnly ? 0 : -1, armed:false, boom() { S.hit = true; if (S.bT < 0) S.bT = 0; } }, tot = D + 1.7;
+  const fxe = { life:tot, max:tot, obj:grp, mats:[mat, top.material, base.material], geo, upd:(t, dt) => {
+    S.T += dt; const T = S.T; if (!S.hit && T >= D + 0.25) S.boom();   /* safety: burst even if the impact call never came */
+    if (S.bT >= 0) {
+      if (!S.armed) { S.armed = true; for (const p of P) { const dx = p.px - x, dz = p.pz - z, d = Math.hypot(dx, dz) || 1;
+        if (p.burst) { const sp = rand(7, 14); p.vx = dx / d * sp + rand(-2, 2); p.vz = dz / d * sp + rand(-2, 2); p.vy = rand(1, 8); } else { p.ang = Math.atan2(dz, dx); p.rad = d; p.y0 = p.py; } } }
+      S.bT += dt; }
+    const bT = Math.max(0, S.bT), boomed = S.bT >= 0;
+    for (let i = 0; i < N; i++) { const p = P[i]; let al = clamp(T / 0.15, 0, 1);
+      if (!boomed) funnel(p, T);
+      else if (p.burst) { p.px += p.vx * dt; p.py += p.vy * dt; p.pz += p.vz * dt; const dr = Math.max(0, 1 - dt * 1.8); p.vx *= dr; p.vz *= dr; p.vy = p.vy * Math.max(0, 1 - dt * 1.2) - dt * 3; if (p.py < 0.3) { p.py = 0.3; p.vy = Math.abs(p.vy) * 0.4; } al *= clamp(1 - (bT - 0.25) / 1.0, 0, 1); }
+      else { p.ang += (7 + p.w) * dt; p.rad += dt * R * 0.5 * p.kr; p.px = x + Math.cos(p.ang) * p.rad; p.pz = z + Math.sin(p.ang) * p.rad; p.py = p.y0 + bT * p.rise; al *= clamp(1 - (bT - 0.5) / 1.1, 0, 1); }
+      const flap = 0.18 + 0.82 * Math.abs(Math.sin(T * (16 + p.w * 2) + p.ph)), sz = p.s * (0.75 + R * 0.12) * (0.45 + 0.55 * al);
+      _fe.set(0, 0, p.ph + Math.sin(T * 2 + p.ph) * 0.6); _fq2.setFromEuler(_fe); _fq.copy(camera.quaternion).multiply(_fq2);   /* wings always face the camera, tilted a little */
+      _fp.set(p.px, p.py, p.pz); _fs.set(sz * flap, sz, sz); _fm.compose(_fp, _fq, _fs); mesh.setMatrixAt(i, _fm); _fc.copy(p.c).multiplyScalar(al); mesh.setColorAt(i, _fc); }
+    mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    const g = clamp(T / D, 0, 1), pulse = 1 + 0.08 * Math.sin(T * 30);   /* the glowing cloud the swarm pours out of, and the flash on the ground when it lands */
+    top.position.set(x, 2 + 13 * Math.pow(1 - g, 1.5), z); top.scale.setScalar((8 - 3 * g) * pulse); top.material.opacity = 0.5 * clamp(T / 0.15, 0, 1) * (boomed ? clamp(1 - bT / 0.4, 0, 1) : 1);
+    base.position.set(x, 0.6, z); base.scale.setScalar(R * (3 + bT * 8)); base.material.opacity = boomed ? 0.75 * clamp(1 - bT / 0.6, 0, 1) : 0;
+    for (let k = 0; k < (IS_PHONE ? 2 : 4); k++) { const p = P[(Math.random() * N) | 0]; glowP.emit({ x:p.px, y:p.py, z:p.pz, vx:rand(-1, 1), vy:rand(0, 2), vz:rand(-1, 1), drag:2, life:0.35, s0:0.35, s1:0.02, c0:'#e9ff7a', c1:'#4fae2a' }); }
+    if (t >= 1) { mesh.dispose(); const j = FLUT.list.indexOf(S); if (j >= 0) FLUT.list.splice(j, 1); } } };
+  S.fx = fxe; game.fx.push(fxe); FLUT.list.push(S); return S;
+}
+function flutterBurst(p, r) {   /* the swarm lands: called at the moment of impact */
+  FLUT.list = FLUT.list.filter(s => game.fx.includes(s.fx)); let s = null, best = 12;
+  for (const f of FLUT.list) { const d = Math.hypot(f.x - p.x, f.z - p.z); if (!f.hit && d < best) { best = d; s = f; } }
+  if (s) s.boom(); else flutterStart(p.x, p.z, 0.7, r, true);
+  aDome(p, '#c8ff3c', r * 1.5, 0.9); later(0.08, () => aDome(p, '#ffffff', r * 0.9, 0.5)); aRings(p, '#b6ff3a', 4, r * 1.3);
+  flash(AVp(p, 2), '#c8ff3c', 6, 0.35); typeBurst('bug', AVp(p, 1), 90, 14, 1.4); dust(p, 12);
+}
+/* ================= MAX KNUCKLE (like the anime) =================
+   Wind-up: a giant glowing fighting-type fist (knuckles down, fingers facing the camera) materialises high above the target, then drops like a hammer.
+   Impact:  it slams into the ground and stays pressed in, shaking, for a moment: hit-stop, shock rings, dome, cracks, dust and embers; then it breaks apart into sparks. */
+const KNK = { list:[] };
+function knuckleFist() {
+  const g = new THREE.Group(), sph = new THREE.SphereGeometry(1, 14, 10), box = new THREE.BoxGeometry(1, 1, 1), mats = [];
+  const mk = (col, op) => { const m = new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:op, depthWrite:false, blending:fxBlend() }); mats.push(m); return m; };
+  const core = mk('#ffd89a', 0.95), aura = mk('#ff5a14', 0.5);
+  const part = (geo, x, y, z, sx, sy, sz, rz) => { for (const [m, k] of [[core, 1], [aura, 1.22]]) { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx * k, sy * k, sz * k); o.rotation.z = rz || 0; g.add(o); } };
+  part(box, 0, 0.55, -0.1, 2.05, 1.1, 1.5);   /* back of the hand */
+  part(box, 0, 1.35, -0.1, 1.5, 0.7, 1.2);    /* wrist */
+  for (let i = 0; i < 4; i++) { const x = -0.78 + i * 0.52;   /* four fingers curled into the palm */
+    part(sph, x, -0.35, 0.05, 0.3, 0.42, 0.42);   /* knuckle: the punching face, pointing down */
+    part(sph, x, 0.0, 0.62, 0.29, 0.55, 0.3);     /* middle segment on the front */
+    part(sph, x, -0.5, 0.45, 0.27, 0.27, 0.3); }  /* fingertip folded under */
+  part(sph, 0, -0.45, 0.78, 0.95, 0.27, 0.3, 0.12);   /* thumb across the front */
+  return { g, sph, box, mats, core, aura };
+}
+function knuckleStart(x, z, delay, R, burstOnly) {
+  const D = Math.max(0.35, delay || 0.7), S = Math.max(2, R * 0.95), F = knuckleFist(), grp = F.g, yEnd = S * 0.78, yTop = 17;
+  const mkS = (c, op) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:c, transparent:true, opacity:op, depthWrite:false, blending:fxBlend() })); scene.add(s); F.mats.push(s.material); return s; };
+  const halo = mkS('#ff8a3c', 0.6), flashG = mkS('#ffe2a8', 0);
+  grp.rotation.y = Math.atan2(camera.position.x - x, camera.position.z - z);   /* fingers face the camera */
+  grp.position.set(x, burstOnly ? yEnd : yTop, z); grp.scale.setScalar(burstOnly ? S : 0.01); scene.add(grp);
+  const K = { x, z, hit:!!burstOnly, T:burstOnly ? D : 0, bT:burstOnly ? 0 : -1, boom() { K.hit = true; if (K.bT < 0) K.bT = 0; } }, tot = D + 1.0, B = IS_PHONE ? 3 : 6;
+  const fxe = { life:tot, max:tot, obj:grp, mats:F.mats, upd:(t, dt) => {
+    K.T += dt; const T = K.T; if (!K.hit && T >= D + 0.25) K.boom(); if (K.bT >= 0) K.bT += dt;
+    const boomed = K.bT >= 0, bT = Math.max(0, K.bT), k1 = D * 0.45; let y, sc, st = 1, al = 1, sx = 0, sz = 0;
+    if (!boomed) {
+      if (T < k1) { const u = clamp(T / k1, 0, 1), e = 1 - Math.pow(1 - u, 3); y = yTop - 1.5 * u; sc = 0.15 + 0.85 * e; al = 0.3 + 0.7 * e; }   /* forms: grows, glows, hangs in the air */
+      else { const u = clamp((T - k1) / (D - k1), 0, 1); y = yTop - 1.5 - (yTop - 1.5 - yEnd) * Math.pow(u, 2.2); sc = 1; st = 1 + 0.35 * u; }   /* drops faster and faster, stretching */
+      grp.rotation.x = -0.12 * (1 - clamp((T - k1) / (D - k1), 0, 1));
+      for (let n = 0; n < B; n++) glowP.emit({ x:x + rand(-S, S) * 0.8, y:y + rand(0, S * 1.3), z:z + rand(-S, S) * 0.6, vx:rand(-1, 1), vy:rand(2, 7), vz:rand(-1, 1), drag:1, life:0.3, s0:0.7, s1:0.05, c0:'#fff0c0', c1:'#ff5a14' });
+    } else {
+      y = yEnd; sc = 1 + 0.12 * clamp(bT / 0.5, 0, 1); st = 1 - 0.1 * clamp(1 - bT / 0.12, 0, 1); grp.rotation.x = 0;   /* squashes into the ground, then holds */
+      const sh = 0.14 * S * clamp(1 - bT / 0.45, 0, 1); sx = rand(-sh, sh); sz = rand(-sh, sh);   /* shaking */
+      al = bT < 0.4 ? 1 : clamp(1 - (bT - 0.4) / 0.5, 0, 1);   /* then breaks apart into sparks */
+      for (let n = 0; n < B; n++) glowP.emit({ x:x + rand(-S, S) * 0.7, y:rand(0.3, S * 1.4), z:z + rand(-S, S) * 0.7, vx:rand(-4, 4), vy:rand(2, 9), vz:rand(-4, 4), drag:1.5, life:0.5, s0:0.5, s1:0.03, c0:'#ffe2a8', c1:'#ff4a10' });
+    }
+    grp.position.set(x + sx, y, z + sz); grp.scale.set(S * sc, S * sc * st, S * sc);
+    F.core.opacity = 0.95 * al; F.aura.opacity = 0.5 * al;
+    halo.position.set(x, y + S * 0.4, z); halo.scale.setScalar(S * (3.6 + (boomed ? bT * 3 : 0)) * (0.9 + 0.1 * Math.sin(T * 35))); halo.material.opacity = 0.6 * al;
+    flashG.position.set(x, 0.6, z); flashG.scale.setScalar(R * (3 + bT * 10)); flashG.material.opacity = boomed ? 0.8 * clamp(1 - bT / 0.4, 0, 1) : 0;
+    if (t >= 1) { scene.remove(halo, flashG); F.sph.dispose(); F.box.dispose(); const j = KNK.list.indexOf(K); if (j >= 0) KNK.list.splice(j, 1); } } };
+  K.fx = fxe; game.fx.push(fxe); KNK.list.push(K); return K;
+}
+function knuckleBurst(p, r) {   /* the fist lands: called at the moment of impact */
+  KNK.list = KNK.list.filter(s => game.fx.includes(s.fx)); let s = null, best = 12;
+  for (const f of KNK.list) { const d = Math.hypot(f.x - p.x, f.z - p.z); if (!f.hit && d < best) { best = d; s = f; } }
+  if (s) s.boom(); else knuckleStart(p.x, p.z, 0.7, r, true);
+  const g0 = AVp(p, 0.1);
+  try { game.slowmo = 0.12; game.slowK = 0.2; } catch (e) {}   /* hit-stop */
+  kick(1.1, 11, 0.9); flash(AVp(p, 2), '#ff9a3c', 9, 0.4);
+  shockRing(g0, '#ff9a3c', r * 4.2, 0.5, 1); later(0.06, () => shockRing(g0, '#ffffff', r * 2.6, 0.35, 1));
+  aDome(p, '#ff7a1a', r * 1.5, 0.7); aCracks(p, { r:r * 1.7, glow:'#ff8a3c', n:14 }); dust(p, 22); typeBurst('fighting', AVp(p, 1), 100, 16, 1.5);
+}
+/* ================= MAX WYRMWIND (Shenron) =================
+   The same green-and-gold Shenron as Dragon Rush (shenBuild): it dives out of the sky head first at the target, its long body forming behind it as it falls, jaws wide, eyes blazing.
+   It slams into the target circle (hit-stop, shock rings, dome, cracks), snaps its jaws shut, then crumbles from the tail into green-gold embers. */
+const WYR = { list:[] };
+function wyrmStart(x, z, delay, R, burstOnly, owner) {
+  const D = Math.max(0.35, delay || 0.7), dummy = owner || {}, prev = dummy._shen, S = shenBuild(dummy), low = settings.gfx === 'low';   /* the Dragon Rush dragon */
+  SHEN.list.delete(S); dummy._shen = prev;   /* shenTick must NOT drive this one: it flies along our own path */
+  const sc = Math.max(1.1, R * 0.5), tgt = new THREE.Vector3(x, 1.3, z), rt = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion); rt.y = 0; if (rt.lengthSq() < 1e-4) rt.set(1, 0, 0); rt.normalize(); if (Math.random() < 0.5) rt.negate();
+  const off = rt.clone().multiplyScalar(R * 2.6).setY(17), dv = off.clone().negate().normalize(), len0 = off.length(), head = new THREE.Vector3();   /* it comes in from the side and high up, so you see its whole length */
+  S.G.scale.setScalar(sc); S.G.rotation.order = 'YXZ'; S.G.rotation.set(-Math.atan2(dv.y, Math.hypot(dv.x, dv.z)), Math.atan2(dv.x, dv.z), 0); S.uD.value.copy(dv); S.uS.value = sc;
+  S.fade = 0; S.reveal = 0.4; S.uR.value = 0.4; S.jawA = 0.75; try { pdEyeFlash(S); } catch (e) {}
+  const W = { x, z, hit:!!burstOnly, T:burstOnly ? D : 0, bT:burstOnly ? 0 : -1, pulse:0, boom() { if (W.bT < 0) { W.bT = 0; S.pulse = 1; } W.hit = true; } }, tot = D + 1.5;
+  if (burstOnly) { S.reveal = SHEN.len; S.fade = 1; W.bT = 0; S.pulse = 1; }
+  const fxe = { life:tot, max:tot, obj:S.G, mats:S.mats.concat([S.eyeM]), upd:(t, dt) => {
+    W.T += dt; const T = W.T; if (!W.hit && T >= D + 0.25) W.boom(); if (W.bT >= 0) W.bT += dt;
+    S.t += dt; S.uT.value = S.t; try { pdEyeTick(S, dt); } catch (e) {} S.pulse = Math.max(0, S.pulse - dt * 4);
+    const boomed = W.bT >= 0, bT = Math.max(0, W.bT);
+    if (!boomed) { const u = clamp(T / D, 0, 1), e = Math.pow(u, 1.8); head.copy(tgt).addScaledVector(off, 1 - e); S.reveal = clamp(len0 * e / sc + 0.4, 0.4, SHEN.len); S.fade = Math.min(1, S.fade + dt * 8); S.jawA = 0.75 + Math.abs(Math.sin(S.t * 10)) * 0.25;
+      const n = Math.ceil(dt * (low ? 40 : 110)); for (let i = 0; i < n; i++) { const q = head.clone().addScaledVector(dv, -Math.random() * S.reveal * sc * 0.9); rushEmber(q.x + rand(-0.6, 0.6) * sc, q.y + rand(-0.5, 0.6) * sc, q.z + rand(-0.6, 0.6) * sc, rand(-1.5, 1.5), rand(0.5, 3), rand(-1.5, 1.5), rand(0.07, 0.18), rand(0.35, 0.7)); } }   /* green-gold fire pours off the body as it dives */
+    else { head.copy(tgt); S.jawA = Math.max(0.02, S.jawA - dt * 9);   /* the jaws snap shut on impact */
+      if (bT > 0.35) { if (S.reveal > 0.45) { const before = S.reveal; S.reveal = Math.max(0.4, S.reveal - dt * (SHEN.len / 0.3));   /* then the body crumbles from the tail into embers */
+          const n = Math.ceil(dt * (low ? 140 : 360)); for (let i = 0; i < n; i++) { const uu = S.reveal + Math.random() * (before - S.reveal + 0.6), q = head.clone().addScaledVector(dv, -uu * sc * 0.95); rushEmber(q.x + rand(-0.5, 0.5) * sc, q.y + rand(-0.4, 0.5) * sc, q.z + rand(-0.5, 0.5) * sc, rand(-1.5, 1.5), rand(1, 4), rand(-1.5, 1.5), rand(0.06, 0.16), rand(0.4, 0.8)); } }
+        else S.fade = Math.max(0, S.fade - dt * 2.4); } }
+    S.G.position.copy(head); S.uO.value.copy(head); S.uR.value = S.reveal; S.uF.value = S.fade * (1 + 0.4 * S.pulse); S.eyeM.opacity = S.fade; if (S.jaw) S.jaw.rotation.x = S.jawA;
+    try { game.lightReqs.push({ pos:head.clone(), color:'#22e08a', int:(boomed ? 5 * Math.max(0, 1 - bT / 0.6) : 2.4) * S.fade }); } catch (e) {}
+    if (t >= 1 || (boomed && S.fade <= 0)) { if (!W.done) { W.done = true; S.G.traverse(o => { if (o.geometry) o.geometry.dispose(); }); const j = WYR.list.indexOf(W); if (j >= 0) WYR.list.splice(j, 1); fxe.life = Math.min(fxe.life, 0); } } } };
+  W.fx = fxe; game.fx.push(fxe); WYR.list.push(W); return W;
+}
+function wyrmBurst(p, r) {   /* Shenron lands: called at the moment of impact */
+  WYR.list = WYR.list.filter(s => game.fx.includes(s.fx)); let s = null, best = 12;
+  for (const f of WYR.list) { const d = Math.hypot(f.x - p.x, f.z - p.z); if (!f.hit && d < best) { best = d; s = f; } }
+  if (s) s.boom(); else wyrmStart(p.x, p.z, 0.7, r, true);
+  const g0 = AVp(p, 0.1);
+  try { game.slowmo = 0.1; game.slowK = 0.25; } catch (e) {}   /* hit-stop */
+  kick(1.0, 10, 0.9); flash(AVp(p, 2), '#7dffc0', 9, 0.4);
+  shockRing(g0, '#7dffc0', r * 4.2, 0.5, 1); later(0.06, () => shockRing(g0, '#fff1b0', r * 2.6, 0.35, 1));
+  aDome(p, '#22e08a', r * 1.5, 0.8); aCracks(p, { r:r * 1.6, glow:'#7dffc0', color:'#06281a', n:12 }); aTornado(p, { r:r * 0.85, h:11, dur:1.3, type:'dragon', c0:'#eafff4', c1:'#22e08a' }); dust(p, 14);
+  for (let i = 0; i < 90; i++) { const a = rand(0, TAU), sp = rand(4, 14); rushEmber(p.x, 0.8, p.z, Math.sin(a) * sp, rand(2, 9), Math.cos(a) * sp, rand(0.08, 0.2), rand(0.5, 1)); }   /* green-gold sparks fly out of the crater */
+}
+/* ================= MAX OOZE (like the anime) =================
+   Wind-up: a giant glob of toxic sludge (wobbling, bubbling, dripping, stretched into a teardrop as it falls) drops out of the sky onto the target.
+   Impact:  it splatters: a crown of sludge tendrils and a spray of droplets arc out and splat on the ground, a thick purple puddle spreads and bubbles for a moment, then dries up. */
+const OOZ = { list:[] }, _oq = new THREE.Quaternion(), _om = new THREE.Matrix4(), _op = new THREE.Vector3(), _os = new THREE.Vector3(), _ov = new THREE.Vector3(), _oUp = new THREE.Vector3(0, 1, 0), _oc = new THREE.Color();
+function oozeStart(x, z, delay, R, burstOnly) {
+  const D = Math.max(0.35, delay || 0.7), low = IS_PHONE || settings.gfx === 'low', grp = new THREE.Group(), mats = [], geos = [], B = R * 0.85;
+  const blobG = new THREE.IcosahedronGeometry(1, 2), pa = blobG.attributes.position, base = pa.array.slice(); geos.push(blobG);
+  const mk = (c, op, add) => { const m = new THREE.MeshBasicMaterial({ color:c, transparent:op < 1, opacity:op, depthWrite:!add && op >= 1, blending:add ? fxBlend() : THREE.NormalBlending, side:THREE.DoubleSide }); mats.push(m); return m; };
+  const blob = new THREE.Mesh(blobG, mk('#5a1d85', 1)), rim = new THREE.Mesh(blobG, mk('#d27cff', 0.32, true)); grp.add(blob, rim);
+  const bubG = new THREE.SphereGeometry(1, 8, 6), bubM = mk('#e6b3ff', 0.55, true), bubs = []; geos.push(bubG);
+  for (let i = 0; i < (low ? 6 : 12); i++) { const d = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), b = new THREE.Mesh(bubG, bubM); b.userData = { d, ph:rand(0, TAU), s:rand(0.1, 0.22) }; grp.add(b); bubs.push(b); }
+  const yEnd = B * 0.9, yTop = 16; grp.position.set(x, burstOnly ? -99 : yTop, z); scene.add(grp);
+  const O = { x, z, hit:!!burstOnly, T:burstOnly ? D : 0, bT:burstOnly ? 0 : -1, armed:false, boom() { O.hit = true; if (O.bT < 0) O.bT = 0; } }, tot = D + 2.0, N = low ? 60 : 96, NT = low ? 12 : 18, P = [];
+  let inst = null, pud = null, ring = null, pudM = null, ringM = null, pudG = null, ringG = null, instG = null, instM = null;
+  const arm = () => {   /* the splat: build the crown + droplets (one instanced mesh), the puddle and its bubbling rim */
+    instG = new THREE.SphereGeometry(1, 8, 6); instM = new THREE.MeshBasicMaterial({ color:'#ffffff' }); inst = new THREE.InstancedMesh(instG, instM, N); inst.frustumCulled = false; inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(inst);
+    const cols = ['#4a1470', '#6b1fa0', '#8f3fd0', '#c27bff'];
+    for (let i = 0; i < N; i++) { const tend = i < NT, a = (i / NT) * TAU + rand(-0.2, 0.2), sp = tend ? rand(7, 11) : rand(3, 15), up = tend ? rand(9, 14) : rand(4, 16), ang = tend ? a : rand(0, TAU);
+      const p = { tend, x:x + Math.cos(ang) * 0.5, y:yEnd * 0.5, z:z + Math.sin(ang) * 0.5, vx:Math.cos(ang) * sp, vy:up, vz:Math.sin(ang) * sp, w:tend ? rand(0.32, 0.5) : rand(0.12, 0.3), landed:false, lt:0, c:new THREE.Color(cols[(Math.random() * cols.length) | 0]) }; P.push(p); inst.setColorAt(i, p.c); }
+    pudG = new THREE.CircleGeometry(1, 36); pudG.rotateX(-Math.PI / 2); pudM = new THREE.MeshBasicMaterial({ color:'#3a0d5a', transparent:true, opacity:0.95, depthWrite:false }); pud = new THREE.Mesh(pudG, pudM); pud.position.set(x, 0.07, z); pud.renderOrder = 1; scene.add(pud);
+    ringG = new THREE.RingGeometry(0.82, 1, 40); ringG.rotateX(-Math.PI / 2); ringM = new THREE.MeshBasicMaterial({ color:'#c27bff', transparent:true, opacity:0.7, depthWrite:false, blending:fxBlend(), side:THREE.DoubleSide }); ring = new THREE.Mesh(ringG, ringM); ring.position.set(x, 0.09, z); ring.renderOrder = 2; scene.add(ring);
+  };
+  const fxe = { life:tot, max:tot, obj:grp, mats, upd:(t, dt) => {
+    O.T += dt; const T = O.T; if (!O.hit && T >= D + 0.25) O.boom(); if (O.bT >= 0) O.bT += dt;
+    const boomed = O.bT >= 0, bT = Math.max(0, O.bT);
+    if (!boomed) {   /* the falling glob: wobbling surface, stretched into a teardrop that gets longer as it speeds up */
+      const u = clamp(T / D, 0, 1), e = u * u, y = yTop + (yEnd - yTop) * e, st = 1 + 0.5 * u, s = B * clamp(T / 0.2, 0.2, 1);
+      for (let i = 0; i < base.length; i += 3) { const bx = base[i], by = base[i + 1], bz = base[i + 2], k = 1 + 0.15 * Math.sin(bx * 3.1 + T * 7) * Math.cos(by * 2.7 + T * 6) + 0.1 * Math.sin(bz * 4 + T * 9) + (by > 0.3 ? 0.12 * by * st : 0); pa.array[i] = bx * k; pa.array[i + 1] = by * k * st; pa.array[i + 2] = bz * k; }
+      pa.needsUpdate = true; grp.position.set(x, y, z); blob.scale.setScalar(s); rim.scale.setScalar(s * 1.09);
+      for (const b of bubs) { const d = b.userData; b.position.set(d.d.x * s * 1.02, d.d.y * s * 1.1 * st, d.d.z * s * 1.02); b.scale.setScalar(s * d.s * (0.6 + 0.4 * Math.sin(T * 10 + d.ph))); }
+      for (let n = 0; n < (low ? 2 : 5); n++) glowP.emit({ x:x + rand(-0.7, 0.7) * B, y:y + rand(-0.5, 0.8) * B, z:z + rand(-0.7, 0.7) * B, vx:rand(-0.5, 0.5), vy:rand(0, 3), vz:rand(-0.5, 0.5), drag:1, life:0.5, s0:0.5, s1:0.05, c0:'#d27cff', c1:'#4a1470' });   /* drips and spray */
+    } else {
+      if (!O.armed) { O.armed = true; arm(); grp.visible = false; }
+      const pk = clamp(bT / 0.25, 0, 1), pe = 1 - Math.pow(1 - pk, 3), fade = bT < 1.0 ? 1 : clamp(1 - (bT - 1.0) / 0.6, 0, 1);
+      pud.scale.setScalar(Math.max(0.01, R * 1.5 * pe * (0.4 + 0.6 * fade))); pudM.opacity = 0.95 * fade; ring.scale.setScalar(Math.max(0.01, R * 1.5 * pe * (0.4 + 0.6 * fade))); ringM.opacity = 0.7 * fade * (0.7 + 0.3 * Math.sin(T * 14));
+      for (let i = 0; i < N; i++) { const p = P[i]; let sx, sy, sz;
+        if (!p.landed) { p.vy -= 24 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; if (p.y < 0.15 && p.vy < 0) { p.y = 0.15; p.landed = true; p.lt = bT; } }
+        if (!p.landed) { _ov.set(p.vx, p.vy, p.vz); const sp = _ov.length() || 1; _ov.multiplyScalar(1 / sp); _oq.setFromUnitVectors(_oUp, _ov); const L = p.tend ? 0.9 + sp * 0.2 : 0.4 + sp * 0.05; sx = p.w; sy = p.w * L * 1.6; sz = p.w; }
+        else { _oq.identity(); const s2 = clamp((bT - p.lt) / 0.25, 0, 1); sx = sz = p.w * (1 + 1.4 * s2); sy = p.w * (p.tend ? 1.2 : 0.7) * (1 - 0.8 * s2); }   /* splats flat on the ground */
+        const sh = clamp(1 - (bT - 1.0) / 0.6, 0, 1); _op.set(p.x, p.y, p.z); _os.set(sx * sh, sy * sh, sz * sh); _om.compose(_op, _oq, _os); inst.setMatrixAt(i, _om); }
+      inst.instanceMatrix.needsUpdate = true;
+      if (fade > 0.2) for (let n = 0; n < (low ? 1 : 2); n++) { const a = rand(0, TAU), r = rand(0, R * 1.3); glowP.emit({ x:x + Math.cos(a) * r, y:0.2, z:z + Math.sin(a) * r, vx:rand(-0.3, 0.3), vy:rand(1.5, 3.5), vz:rand(-0.3, 0.3), drag:1, life:0.6, s0:0.35, s1:0.05, c0:'#e6b3ff', c1:'#7a2ca8' }); }   /* poison bubbles rise off the puddle */
+    }
+    if (t >= 1 && !O.done) { O.done = true; geos.forEach(g => g.dispose()); if (inst) { scene.remove(inst, pud, ring); inst.dispose(); instG.dispose(); instM.dispose(); pudG.dispose(); pudM.dispose(); ringG.dispose(); ringM.dispose(); } const j = OOZ.list.indexOf(O); if (j >= 0) OOZ.list.splice(j, 1); } } };
+  O.fx = fxe; game.fx.push(fxe); OOZ.list.push(O); return O;
+}
+function oozeBurst(p, r) {   /* the sludge lands: called at the moment of impact */
+  OOZ.list = OOZ.list.filter(s => game.fx.includes(s.fx)); let s = null, best = 12;
+  for (const f of OOZ.list) { const d = Math.hypot(f.x - p.x, f.z - p.z); if (!f.hit && d < best) { best = d; s = f; } }
+  if (s) s.boom(); else oozeStart(p.x, p.z, 0.7, r, true);
+  const g0 = AVp(p, 0.1);
+  try { game.slowmo = 0.08; game.slowK = 0.3; } catch (e) {}   /* tiny hit-stop */
+  kick(0.8, 7, 0.9); flash(AVp(p, 1.5), '#c27bff', 6, 0.35);
+  shockRing(g0, '#c27bff', r * 3.6, 0.5, 0.9); aDome(p, '#9a3cc8', r * 1.3, 0.7); aColumn(p, '#9a3cc8', 8, 1.4, 0.45); typeBurst('poison', AVp(p, 0.8), 80, 12, 1.4); dust(p, 10);
+}
+/* ================= MAX PHANTASM (like the anime) =================
+   Wind-up: a swarm of spirit wisps circles and tightens while a colossal spectral face (hollow dark eyes, glowing pupils, a jagged grin and a dangling ghost-tail) fades in high above the target,
+            hovers, then swoops down faster and faster with its mouth gaping wider, looming larger as it comes.
+   Impact:  the face swallows the target circle (hit-stop, dark-violet dome, flash, ground mist), then dissolves and the wisps burst out and spiral away into the sky. */
+const GHO = { list:[] }, _gq = new THREE.Quaternion(), _gm = new THREE.Matrix4(), _gp = new THREE.Vector3(), _gs = new THREE.Vector3(), _gv = new THREE.Vector3(), _gUp = new THREE.Vector3(0, 1, 0), _gc = new THREE.Color();
+function ghostFace(mats, geos) {
+  const g = new THREE.Group(), mk = (c, op, add) => { const m = new THREE.MeshBasicMaterial({ color:c, transparent:true, opacity:op, depthWrite:false, blending:add ? fxBlend() : THREE.NormalBlending }); mats.push(m); return m; };
+  const body = mk('#7a4cd0', 0.55, true), aura = mk('#b9a0ff', 0.22, true), dark = mk('#07020f', 0.96), pup = mk('#d8ff6a', 1, true), tooth = mk('#f4ecff', 0.95, true);
+  const sph = new THREE.SphereGeometry(1, 16, 12), cone = new THREE.ConeGeometry(1, 1, 6); geos.push(sph, cone);
+  const add = (geo, m, x, y, z, sx, sy, sz, rx, ord) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); if (rx) o.rotation.x = rx; o.renderOrder = ord || 0; g.add(o); return o; };
+  add(sph, body, 0, 0, 0, 1, 1.15, 0.85); add(sph, aura, 0, 0, 0, 1.15, 1.32, 1.0);   /* the head and its aura */
+  for (const sx of [-1, 1]) { add(sph, dark, sx * 0.38, 0.22, 0.7, 0.22, 0.32, 0.14, 0, 3); add(sph, pup, sx * 0.38, 0.18, 0.8, 0.07, 0.1, 0.05, 0, 4); }   /* hollow eyes with glowing pupils */
+  const mouth = add(sph, dark, 0, -0.45, 0.7, 0.46, 0.2, 0.16, 0, 3);   /* the mouth: opens wider as it dives */
+  for (let i = 0; i < 9; i++) { const x = -0.4 + i * 0.1; add(cone, tooth, x, -0.3 + Math.abs(x) * 0.12, 0.8, 0.045, 0.2, 0.045, Math.PI, 5); add(cone, tooth, x, -0.66 - Math.abs(x) * 0.12, 0.8, 0.045, 0.16, 0.045, 0, 5); }   /* jagged grin */
+  for (let i = 0; i < 6; i++) add(cone, body, -0.55 + i * 0.22, -1.3, 0.1, 0.18, 1.5 - Math.abs(i - 2.5) * 0.2, 0.18, Math.PI);   /* dangling ghost tail */
+  return { g, mouth };
+}
+function ghostStart(x, z, delay, R, burstOnly) {
+  const D = Math.max(0.35, delay || 0.7), low = IS_PHONE || settings.gfx === 'low', mats = [], geos = [], root = new THREE.Group(), F = ghostFace(mats, geos), Fz = Math.max(2, R * 0.85), yTop = 15, yEnd = Fz * 0.75, N = low ? 36 : 64;
+  const wG = new THREE.ConeGeometry(0.22, 1.5, 6), wM = new THREE.MeshBasicMaterial({ color:'#ffffff', transparent:true, opacity:0.9, depthWrite:false, blending:fxBlend() }), wisps = new THREE.InstancedMesh(wG, wM, N); geos.push(wG); mats.push(wM);
+  wisps.frustumCulled = false; wisps.instanceMatrix.setUsage(THREE.DynamicDrawUsage); const cols = ['#e9dcff', '#b9a0ff', '#8cffe6', '#ffffff', '#c27bff'], P = [];
+  for (let i = 0; i < N; i++) { const p = { a:rand(0, TAU), r:rand(1.3, 2.3), h:rand(-0.7, 1.2), w:rand(2, 4) * (Math.random() < 0.5 ? -1 : 1), ph:rand(0, TAU), s:rand(0.7, 1.3), c:new THREE.Color(cols[i % cols.length]), px:x, py:yTop, pz:z, vx:0, vy:0, vz:0 }; P.push(p); wisps.setColorAt(i, p.c); }
+  root.add(F.g, wisps); scene.add(root); const yaw = Math.atan2(camera.position.x - x, camera.position.z - z); F.g.rotation.y = yaw;
+  const G = { x, z, hit:!!burstOnly, T:burstOnly ? D : 0, bT:burstOnly ? 0 : -1, armed:false, boom() { G.hit = true; if (G.bT < 0) G.bT = 0; } }, tot = D + 1.8, fy = burstOnly ? yEnd : yTop;
+  F.g.position.set(x, fy, z);
+  const fxe = { life:tot, max:tot, obj:root, mats, upd:(t, dt) => {
+    G.T += dt; const T = G.T; if (!G.hit && T >= D + 0.25) G.boom(); if (G.bT >= 0) G.bT += dt;
+    const boomed = G.bT >= 0, bT = Math.max(0, G.bT), k1 = D * 0.5; let y, sc, op = 1, mo, cx = x, cz = z, gv = 0;
+    if (!boomed) {
+      if (T < k1) { const u = clamp(T / k1, 0, 1), e = 1 - Math.pow(1 - u, 3); y = yTop - 1.2 * u + Math.sin(T * 6) * 0.25; sc = Fz * (0.45 + 0.55 * e); op = e; mo = 0.25; cx = x + Math.sin(T * 5) * 0.4; }   /* fades in, hovering and swaying */
+      else { const u = clamp((T - k1) / (D - k1), 0, 1); y = yTop - 1.2 - (yTop - 1.2 - yEnd) * Math.pow(u, 2.1); sc = Fz * (1 + 0.35 * u); mo = 0.25 + 0.75 * u; gv = u; }   /* the swoop: mouth gaping, looming larger */
+    } else { y = yEnd; sc = Fz * (1.35 + 0.35 * clamp(bT / 0.4, 0, 1)); mo = 1; op = clamp(1 - (bT - 0.15) / 0.4, 0, 1); gv = 1; }   /* it swallows the target, then dissolves */
+    F.g.position.set(cx, y, cz); F.g.scale.setScalar(sc); F.mouth.scale.y = 0.2 + 0.85 * mo; F.mouth.position.y = -0.45 - 0.12 * mo; F.g.visible = op > 0.01;
+    for (const m of mats) if (m !== wM) m.opacity = (m.userData.o0 = m.userData.o0 || m.opacity) * op;
+    if (boomed && !G.armed) { G.armed = true; for (const p of P) { const dx = p.px - x, dz = p.pz - z, d = Math.hypot(dx, dz) || 1, sp = rand(8, 14), tg = rand(2, 6) * (p.w > 0 ? 1 : -1); p.vx = dx / d * sp - dz / d * tg; p.vz = dz / d * sp + dx / d * tg; p.vy = rand(2, 9); } }   /* the wisps burst out and spiral away */
+    for (let i = 0; i < N; i++) { const p = P[i]; let al = clamp(T / 0.2, 0, 1);
+      if (!boomed) { const g = clamp(T / D, 0, 1), a = p.a + p.w * T, r = p.r * Fz * (1 - 0.35 * g), nx = x + Math.cos(a) * r, ny = y + p.h * Fz + Math.sin(T * 3 + p.ph) * 0.4, nz = z + Math.sin(a) * r; p.vx = (nx - p.px) / Math.max(dt, 1e-3); p.vy = (ny - p.py) / Math.max(dt, 1e-3); p.vz = (nz - p.pz) / Math.max(dt, 1e-3); p.px = nx; p.py = ny; p.pz = nz; }
+      else { const dr = Math.max(0, 1 - dt * 1.4); p.px += p.vx * dt; p.py += p.vy * dt; p.pz += p.vz * dt; p.vx *= dr; p.vz *= dr; p.vy = p.vy * dr + dt * 2; al *= clamp(1 - (bT - 0.5) / 0.9, 0, 1); }
+      _gv.set(p.vx, p.vy, p.vz); const sp = _gv.length(); if (sp > 1e-3) { _gv.multiplyScalar(-1 / sp); _gq.setFromUnitVectors(_gUp, _gv); } else _gq.identity();   /* head forward, tail trailing */
+      const s = Math.max(0.001, 0.75 * p.s * (0.3 + 0.7 * al) * (1 + Math.min(1.2, sp * 0.04))); _gp.set(p.px, p.py, p.pz); _gs.set(s, s, s); _gm.compose(_gp, _gq, _gs); wisps.setMatrixAt(i, _gm); _gc.copy(p.c).multiplyScalar(al); wisps.setColorAt(i, _gc); }
+    wisps.instanceMatrix.needsUpdate = true; if (wisps.instanceColor) wisps.instanceColor.needsUpdate = true;
+    if (Math.random() < dt * (low ? 14 : 30)) { try { smokeP.emit({ x:x + rand(-R, R), y:0.3, z:z + rand(-R, R), vx:rand(-0.6, 0.6), vy:rand(0.5, 1.5), vz:rand(-0.6, 0.6), life:1.1, s0:0.9, s1:2.6, c0:'#3a1a6a', c1:'#0c0418', a:0.4 }); } catch (e) {} }   /* a cold mist creeps over the ground */
+    if (gv > 0 || boomed) { try { game.lightReqs.push({ pos:F.g.position.clone(), color:'#8a5cff', int:(boomed ? 5 * Math.max(0, 1 - bT / 0.5) : 3 * gv) }); } catch (e) {} }
+    if (t >= 1 && !G.done) { G.done = true; geos.forEach(g => g.dispose()); wisps.dispose(); const j = GHO.list.indexOf(G); if (j >= 0) GHO.list.splice(j, 1); } } };
+  G.fx = fxe; game.fx.push(fxe); GHO.list.push(G); return G;
+}
+function ghostBurst(p, r) {   /* the spectre lands: called at the moment of impact */
+  GHO.list = GHO.list.filter(s => game.fx.includes(s.fx)); let s = null, best = 12;
+  for (const f of GHO.list) { const d = Math.hypot(f.x - p.x, f.z - p.z); if (!f.hit && d < best) { best = d; s = f; } }
+  if (s) s.boom(); else ghostStart(p.x, p.z, 0.7, r, true);
+  const g0 = AVp(p, 0.1);
+  try { game.slowmo = 0.1; game.slowK = 0.25; } catch (e) {}   /* hit-stop */
+  kick(0.8, 8, 0.9); flash(AVp(p, 2), '#b9a0ff', 7, 0.4);
+  shockRing(g0, '#8a5cff', r * 4, 0.55, 0.9); later(0.08, () => shockRing(g0, '#e9dcff', r * 2.4, 0.4, 0.9)); aDome(p, '#3a2a80', r * 1.6, 0.9); later(0.05, () => aDome(p, '#b9a0ff', r * 1.0, 0.5)); typeBurst('ghost', AVp(p, 1), 80, 14, 1.4);
+  for (let i = 0; i < 22; i++) { const a = rand(0, TAU), sp = rand(1, 5); try { smokeP.emit({ x:p.x, y:0.5, z:p.z, vx:Math.cos(a) * sp, vy:rand(0.5, 3), vz:Math.sin(a) * sp, life:rand(0.8, 1.4), s0:rand(1, 1.8), s1:rand(3, 5), c0:'#2a1050', c1:'#0c0418', a:0.55 }); } catch (e) {} }
+}
+/* ================= MAX DARKNESS (like the anime) =================
+   Wind-up: a huge black void orb swells in the sky above the target, ringed by a spinning accretion halo, crackling with violet lightning and sucking dark motes into itself, then falls.
+   Impact:  it collapses in on itself for a heartbeat (everything is pulled inward), then detonates: a black-and-violet dome, shock rings, glowing cracks, and shadow claws tear up out of the ground and writhe before sinking away. */
+const DRK = { list:[] }, _dq = new THREE.Quaternion(), _dm = new THREE.Matrix4(), _dp = new THREE.Vector3(), _ds = new THREE.Vector3(), _dd = new THREE.Vector3(), _dUp = new THREE.Vector3(0, 1, 0), _dc = new THREE.Color();
+function darkStart(x, z, delay, R, burstOnly) {
+  const D = Math.max(0.35, delay || 0.7), low = IS_PHONE || settings.gfx === 'low', B = R * 0.9, yTop = 15, yEnd = B + 0.4, grp = new THREE.Group(), mats = [], geos = [];
+  const mk = (c, op, add, side) => { const m = new THREE.MeshBasicMaterial({ color:c, transparent:op < 1 || !!add, opacity:op, depthWrite:!add, blending:add ? fxBlend() : THREE.NormalBlending, side:side || THREE.FrontSide }); mats.push(m); return m; };
+  const sG = new THREE.SphereGeometry(1, 24, 16), rG = new THREE.RingGeometry(1.3, 2.0, 48), r2G = new THREE.RingGeometry(2.25, 2.4, 48); geos.push(sG, rG, r2G);
+  const orb = new THREE.Mesh(sG, mk('#050109', 1)), rimA = new THREE.Mesh(sG, mk('#7a2cff', 0.34, true)), rimB = new THREE.Mesh(sG, mk('#ff3a8a', 0.16, true));
+  const ring = new THREE.Mesh(rG, mk('#a050ff', 0.5, true, THREE.DoubleSide)), ring2 = new THREE.Mesh(r2G, mk('#ff4fd8', 0.5, true, THREE.DoubleSide)); ring.rotation.x = ring2.rotation.x = 1.15; grp.add(orb, rimA, rimB, ring, ring2);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:'#7a2cff', transparent:true, opacity:0.5, depthWrite:false, blending:fxBlend() })); mats.push(glow.material); grp.add(glow);
+  grp.position.set(x, burstOnly ? -99 : yTop, z); scene.add(grp);
+  const K = { x, z, hit:!!burstOnly, T:burstOnly ? D : 0, bT:burstOnly ? 0 : -1, armed:false, boom() { K.hit = true; if (K.bT < 0) K.bT = 0; } }, tot = D + 2.0, NT = low ? 10 : 14, tend = [];
+  let inst = null, iG = null, iM = null; const centre = new THREE.Vector3();
+  const arm = () => {   /* the shadow claws: one instanced mesh of tall dark cones that tear up out of the ground */
+    iG = new THREE.ConeGeometry(1, 1, 6); iM = new THREE.MeshBasicMaterial({ color:'#ffffff' }); inst = new THREE.InstancedMesh(iG, iM, NT); inst.frustumCulled = false; inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(inst);
+    const cs = ['#1c0838', '#2e0f5c', '#0a0214', '#3a1470'];
+    for (let i = 0; i < NT; i++) { const a = (i / NT) * TAU + rand(-0.2, 0.2), c = new THREE.Color(cs[i % cs.length]); tend.push({ a, r:R * rand(0.45, 1.6), H:rand(5, 9.5), d:rand(0, 0.12), w:rand(0.45, 0.8), tilt:rand(0.15, 0.5), ph:rand(0, TAU), c }); inst.setColorAt(i, c); }
+  };
+  const fxe = { life:tot, max:tot, obj:grp, mats, upd:(t, dt) => {
+    K.T += dt; const T = K.T; if (!K.hit && T >= D + 0.25) K.boom(); if (K.bT >= 0) K.bT += dt;
+    const boomed = K.bT >= 0, bT = Math.max(0, K.bT); let y, s;
+    if (!boomed) { const u = clamp(T / D, 0, 1); y = yTop + (yEnd - yTop) * u * u; s = B * (0.25 + 0.75 * clamp(T / (D * 0.6), 0, 1)); }   /* swells as it falls */
+    else { y = yEnd; const c = clamp(bT / 0.12, 0, 1); s = bT < 0.12 ? B * (1 - 0.65 * c) : B * 0.35 * clamp(1 - (bT - 0.12) / 0.08, 0, 1); }   /* collapses in on itself, then vanishes in the detonation */
+    if (boomed && !K.armed) { K.armed = true; arm(); }
+    grp.position.set(x, y, z); orb.scale.setScalar(s); rimA.scale.setScalar(s * 1.1); rimB.scale.setScalar(s * 1.2 + Math.sin(T * 30) * 0.05 * B); glow.scale.setScalar(s * 4.2);
+    const rs = s * (boomed ? 1 : 1) * 0.9; ring.scale.setScalar(rs); ring2.scale.setScalar(rs); ring.rotation.z = T * 6; ring2.rotation.z = -T * 4; ring.rotation.x = ring2.rotation.x = 1.15 + Math.sin(T * 3) * 0.1;
+    grp.visible = s > 0.02; centre.set(x, y, z);
+    const nm = low ? 4 : 9; for (let i = 0; i < nm; i++) { const a = rand(0, TAU), e = rand(-1, 1), rr = (boomed ? 1.8 : 2.8) * B * rand(0.7, 1.2), cr = Math.sqrt(1 - e * e), dx = Math.cos(a) * cr, dy = e, dz = Math.sin(a) * cr, sp = rand(9, 15);
+      glowP.emit({ x:x + dx * rr, y:y + dy * rr, z:z + dz * rr, vx:-dx * sp, vy:-dy * sp, vz:-dz * sp, drag:0.2, life:rr / sp * 0.95, s0:0.45, s1:0.05, c0:'#c27bff', c1:'#1a0630' }); }   /* dark motes are sucked into the orb */
+    K.lt = (K.lt || 0) - dt; if (K.lt <= 0 && grp.visible) { K.lt = 0.07; try { const a = rand(0, TAU), e = rand(-0.6, 1), cr = Math.sqrt(1 - e * e), a2 = a + rand(-0.9, 0.9), e2 = e + rand(-0.4, 0.4);
+        lightning(new THREE.Vector3(x + Math.cos(a) * cr * s, y + e * s, z + Math.sin(a) * cr * s), new THREE.Vector3(x + Math.cos(a2) * s * 2.3, y + e2 * s * 2.3, z + Math.sin(a2) * s * 2.3), '#b36bff', 0.09, 0.07, 1); } catch (er) {} }   /* violet lightning crackles off the surface */
+    if (inst) { const bb = bT - 0.12;
+      for (let i = 0; i < NT; i++) { const q = tend[i], u = clamp((bb - q.d) / 0.22, 0, 1), u2 = 1 - clamp((bb - 0.85) / 0.4, 0, 1), h = Math.max(0.001, q.H * Math.min(1 - Math.pow(1 - u, 3), u2)), tl = q.tilt + Math.sin(T * 8 + q.ph) * 0.12;   /* tear up, writhe, sink away */
+        _dd.set(Math.cos(q.a) * Math.sin(tl), Math.cos(tl), Math.sin(q.a) * Math.sin(tl)); _dq.setFromUnitVectors(_dUp, _dd); _dp.set(x + Math.cos(q.a) * q.r + _dd.x * h * 0.5, _dd.y * h * 0.5, z + Math.sin(q.a) * q.r + _dd.z * h * 0.5); _ds.set(q.w * (0.4 + 0.6 * Math.min(1, h)), h, q.w * (0.4 + 0.6 * Math.min(1, h))); _dm.compose(_dp, _dq, _ds); inst.setMatrixAt(i, _dm); }
+      inst.instanceMatrix.needsUpdate = true;
+      if (bb > 0 && bb < 1.0) for (let n = 0; n < (low ? 1 : 3); n++) { const q = tend[(Math.random() * NT) | 0], hh = rand(0, q.H * 0.8); glowP.emit({ x:x + Math.cos(q.a) * q.r, y:hh, z:z + Math.sin(q.a) * q.r, vx:rand(-1, 1), vy:rand(1, 4), vz:rand(-1, 1), drag:1.5, life:0.5, s0:0.4, s1:0.04, c0:'#c27bff', c1:'#2a0a4a' }); } }   /* dark flame licks up the claws */
+    if (t >= 1 && !K.done) { K.done = true; geos.forEach(g => g.dispose()); if (inst) { scene.remove(inst); inst.dispose(); iG.dispose(); iM.dispose(); } const j = DRK.list.indexOf(K); if (j >= 0) DRK.list.splice(j, 1); } } };
+  K.fx = fxe; game.fx.push(fxe); DRK.list.push(K); return K;
+}
+function darkBurst(p, r) {   /* the void lands: called at the moment of impact */
+  DRK.list = DRK.list.filter(s => game.fx.includes(s.fx)); let s = null, best = 12;
+  for (const f of DRK.list) { const d = Math.hypot(f.x - p.x, f.z - p.z); if (!f.hit && d < best) { best = d; s = f; } }
+  if (s) s.boom(); else darkStart(p.x, p.z, 0.7, r, true);
+  const g0 = AVp(p, 0.1);
+  try { game.slowmo = 0.12; game.slowK = 0.2; } catch (e) {}   /* hit-stop during the collapse */
+  kick(0.5, 5, 0.5);
+  later(0.12, () => {   /* ...then the detonation */
+    kick(1.1, 11, 0.9); flash(AVp(p, 2), '#a050ff', 9, 0.45);
+    shockRing(g0, '#7a2cff', r * 4.8, 0.55, 1); later(0.06, () => shockRing(g0, '#ff4fd8', r * 3, 0.4, 1));
+    aDome(p, '#12041f', r * 1.9, 0.9); later(0.04, () => aDome(p, '#7a2cff', r * 1.3, 0.6)); aCracks(p, { r:r * 1.7, glow:'#a050ff', color:'#0a0214', n:14 }); typeBurst('dark', AVp(p, 1), 90, 15, 1.5); dust(p, 12);
+    for (let i = 0; i < 20; i++) { const a = rand(0, TAU), sp = rand(1, 5); try { smokeP.emit({ x:p.x, y:0.5, z:p.z, vx:Math.cos(a) * sp, vy:rand(0.5, 3), vz:Math.sin(a) * sp, life:rand(0.8, 1.4), s0:rand(1, 1.8), s1:rand(3, 5), c0:'#1a0630', c1:'#04010a', a:0.6 }); } catch (e) {} }
+  });
+}
 /* ================= DRAGON PULSE =================
    a glowing purple dragon (horned head, open jaw, red eyes, mane) bursts from the user's mouth with a roar, soars up in a weaving arc
    trailing a serpentine body that sheds low-opacity flame scales, then dives onto the target circle: a huge purple blast, dome, crater ring and a storm of debris.
@@ -3972,8 +4278,14 @@ function spawnZone(owner, m, x, z) {
   if (m.key === 'stoneedge') { seStart(owner, m, x, z); return; }   /* Stone Edge: a straight line of boulders, no circle (SE block) */
   if (m.key === 'precipiceblades') { const A = seStart(owner, m, x, z, { pal:PB_PAL, lat:-1.5 }), B = seStart(owner, m, x, z, { pal:PB_PAL, lat:1.5 }); A.twin = B; B.twin = A; return; }   /* Precipice Blades: TWO lines of red fiery stone */
   const tele = new Tele(owner.isPlayer ? '#4fc3ff' : '#ff3b3b'), zn = { owner, m, x, z, t:0, tele, shape:['circle', { x, z, r:m.radius }] };
-  if ((m.fx === 'meteor' && !m.shower) || (m.fx === 'max' && MAX_FROM_SKY.has(m.type))) { const pal = PAL[m.type] || PAL.normal, big = false; zn.ball = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color:pal.core })); zn.ball.scale.setScalar(big ? 3.4 : 1.6); scene.add(zn.ball); zn.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:pal.add ? pal.c1 : pal.c0, transparent:true, depthWrite:false, blending:fxBlend() })); zn.glow.scale.setScalar(big ? 10 : 4.5); scene.add(zn.glow); }
-  game.zones.push(zn); if (m.dragonPulse) try { dragonPulseFlight(owner, zn); } catch (e) { console.warn(e); }
+  if ((m.fx === 'meteor' && !m.shower) || (m.fx === 'max' && MAX_FROM_SKY.has(m.type) && m.type !== 'bug' && m.type !== 'fighting' && m.type !== 'poison' && m.type !== 'ghost' && m.type !== 'dark')) { const pal = PAL[m.type] || PAL.normal, big = false; zn.ball = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color:pal.core })); zn.ball.scale.setScalar(big ? 3.4 : 1.6); scene.add(zn.ball); zn.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:pal.add ? pal.c1 : pal.c0, transparent:true, depthWrite:false, blending:fxBlend() })); zn.glow.scale.setScalar(big ? 10 : 4.5); scene.add(zn.glow); }
+  game.zones.push(zn); if (m.fx === 'max' && m.type === 'bug') try { flutterStart(x, z, m.delay, m.radius || 3.4); } catch (e) { console.warn('flutterby', e); }   /* Max Flutterby: the moth swarm funnels down during the wind-up */
+  if (m.fx === 'max' && m.type === 'fighting') try { knuckleStart(x, z, m.delay, m.radius || 3.4); } catch (e) { console.warn('knuckle', e); }   /* Max Knuckle: the giant fist forms and drops during the wind-up */
+  if (m.fx === 'max' && m.type === 'dragon') try { wyrmStart(x, z, m.delay, m.radius || 3.4, false, owner); } catch (e) { console.warn('wyrmwind', e); }   /* Max Wyrmwind: Shenron dives down during the wind-up */
+  if (m.fx === 'max' && m.type === 'poison') try { oozeStart(x, z, m.delay, m.radius || 3.4); } catch (e) { console.warn('ooze', e); }   /* Max Ooze: the sludge glob falls during the wind-up */
+  if (m.fx === 'max' && m.type === 'ghost') try { ghostStart(x, z, m.delay, m.radius || 3.4); } catch (e) { console.warn('phantasm', e); }   /* Max Phantasm: the spectral face and its wisps appear during the wind-up */
+  if (m.fx === 'max' && m.type === 'dark') try { darkStart(x, z, m.delay, m.radius || 3.4); } catch (e) { console.warn('darkness', e); }   /* Max Darkness: the void orb swells and falls during the wind-up */
+  if (m.dragonPulse) try { dragonPulseFlight(owner, zn); } catch (e) { console.warn(e); }
   { const AR = MOVE_ANIM[m.key]; if (AR && AR.zoneStart) try { AR.zoneStart(zn); } catch (e) { console.warn(e); } }   /* per-move start effect (Earth Power fissure) */
   if (m.fx === 'ult') { zn.from = owner.origin(); zn.to = new THREE.Vector3(x, 1.2, z); zn.zfx = ZFX[m.type]; if (zn.zfx && zn.zfx.start) zn.zfx.start(zn); }
 }
@@ -38285,7 +38597,7 @@ function advSeeStairs() { const S = ADV.S, m = ADV.m; if (!(m.floor > 0)) return
 /* The stairs up a Tower floor open only when EVERY trainer on that floor has been beaten (plus the guardian / legend it already needed).
    Key characters (kc) and the guardian itself are not counted here — the guardian is still checked through the stairs' own lock below. */
 const ADV_ALL_TRAINERS = true;   /* false = back to the old rule (only the guardian has to be beaten) */
-const ADV_ALL_FROM = 40;   /* the every-trainer rule applies from this floor up; lower floors only need the guardian */
+const ADV_ALL_FROM = 1;   /* the every-trainer rule applies from this floor up; lower floors only need the guardian. Was 40 — a player reached Floor 40 in a few hours, so it now starts at Floor 1 (about 240 extra trainer battles before Floor 40). Raise it (e.g. 10) to ease off the early floors. */
 function advFloorLeft(m) {
   const S = ADV.S; if (!ADV_ALL_TRAINERS || !S || !m || !(m.floor >= ADV_ALL_FROM)) return 0; let n = 0;
   for (const e of m.ev) { if (e.t !== 'trainer' || e.gate || e.kc || !advParseTeam(e.team).length || !advInChap(e.chap, S.chapter)) continue; if (!S.beaten[m.id + ':' + e.x + ':' + e.y]) n++; }
@@ -40748,7 +41060,7 @@ const advIsFriend = pid => { try { return socState().friends.some(f => f.pid ===
 /* play time: every second the Tower is open and on screen — walking, menus and battles alike */
 setInterval(() => { try { if (ADV.S && !document.hidden && (ADV.onMap || ADV.B || ADV.ext) && !ADV.away) advRec().play += 1; } catch (e) {} }, 1000);
 function advHubProf() { const S = ADV.S; if (S.pubOff) return null; const all = [...S.party, ...S.box], c = advDexCount(); let pts = 0; try { pts = rankState().pts || 0; } catch (e) {}
-  return { top:S.top || 0, dex:c.caught, shiny:all.filter(m => m.sh).length, alpha:all.filter(m => m.al).length, pts, play:Math.floor(advRec().play || 0) }; }   /* your team is shared with friends only, on request */
+  return { top:S.top || 0, dex:c.caught, shiny:all.filter(m => m.sh).length, alpha:all.filter(m => m.al).length, pts, play:Math.floor(advRec().play || 0), mon:Math.max(0, Math.floor(S.money || 0)) }; }   /* your team is shared with friends only, on request */
 function advHubSend(o) { try { if (HUB.ws && HUB.ws.readyState === 1) HUB.ws.send(JSON.stringify(o)); } catch (e) {} }
 const advHubFol = () => { const L = ADV.S.party[0]; return L ? { fol:L.id, fsh:!!L.sh } : { fol:'', fsh:false }; };
 function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), bo:advBoothPub(), t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, r:advRiding() ? 1 : 0, rm:advRiding() ? (S.ride.on || '') : '', dnd:!!S.dnd, prof:advHubProf() }); }
@@ -40791,6 +41103,7 @@ function advHubTick(dt) { const want = !!ADV_HUB_URL && advInCity() && !advSim()
     P.walk = L > 0.02; if (P.walk) P.stepT += dt; if (P.emT > 0) P.emT -= dt; if (P.qcT > 0) P.qcT -= dt;
     { const fx = P.fx - P.fpx, fy = P.fy - P.fpy, fl = Math.hypot(fx, fy); if (fl > 4) { P.fpx = P.fx; P.fpy = P.fy; } else if (fl > 0.001) { const st = Math.min(fl, dt * (fl > 1.5 ? 9 : 4.4)); P.fpx += fx / fl * st; P.fpy += fy / fl * st; } P.fwalk = fl > 0.02; } }
   if (HUB.in && HUB.ws && HUB.ws.readyState === 1 && HUB.folK !== JSON.stringify(advHubFol())) advHubPf();   /* lead Pokémon changed: show the new partner */
+  if (HUB.in && HUB.ws && HUB.ws.readyState === 1 && now - (HUB.pfT || 0) > 60000) { HUB.pfT = now; advHubPf(); }   /* refresh your profile every minute so floor / play time stay current */
   if (HUB.boothOn && !advInCity()) advBoothClose('left town');
   advHubHud(want); if (typeof window.tcChatSync === 'function') window.tcChatSync(); }
 /* names and emotes over heads; remembers where each one is on screen so you can tap them */
