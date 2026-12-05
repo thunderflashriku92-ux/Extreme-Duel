@@ -3480,6 +3480,7 @@ function applyHit(att, def, m, o = {}) {
     const sg = att.ability === 'serenegrace' ? 2 : 1;
     if (m.drop && att.ability !== 'sheerforce' && def.ability !== 'shielddust' && def.hp > 0 && Math.random() < m.drop[1] * sg) applyStages(def, m.drop[0], true);
     if (m.up && att.ability !== 'sheerforce' && att.state !== 'faint' && Math.random() < m.up[1] * sg) applyStages(att, m.up[0]);
+    if (m.maxFx && att.state !== 'faint') { try { maxFxApply(att, def, m); } catch (e) { console.warn('max fx', e); } }   /* Max move side effect (weather / terrain / team boost / foe drop) */
     if (m.rc && att.state !== 'faint' && final > 0) { const r = Math.max(1, Math.round(final * m.rc)); att.hp = Math.max(0, att.hp - r); att.flashT = 0.1; floatText(att.center().setY(att.pos.y + 0.3), String(r), 'dot'); koCheck(att); }
   }
   hitStop(o.light ? 0.02 : Math.min(ult ? 0.16 : 0.11, 0.05 + final * 0.0012), att, def);
@@ -8311,6 +8312,7 @@ function updateCamera(dt) {
   if (RBI.on && game.multi) { rbIntroCam(dt); return; }
   const p = game.player, f = rbOn() ? RB_CAM.lockT : game.foe;
   if (game.megaSeq && game.megaSeq.cam && game.megaSeq.ph !== 'wait') { const C = game.megaSeq.cam; camera.position.lerp(C.pos, 1 - Math.exp(-5 * dt)); camera.lookAt(C.look); return; }   /* Tower Mega Evolution sequence */
+  if (game.dmaxSeq && game.dmaxSeq.cam && game.dmaxSeq.ph !== 'wait') { const C = game.dmaxSeq.cam; camera.position.lerp(C.pos, 1 - Math.exp(-(C.k || 5) * dt)); if (C.sh > 0) { camera.position.x += (Math.random() - 0.5) * C.sh; camera.position.y += (Math.random() - 0.5) * C.sh * 0.7; camera.position.z += (Math.random() - 0.5) * C.sh; C.sh = Math.max(0, C.sh - dt * 2.2); } camera.lookAt(C.look); return; }   /* Dynamax sequence */
   if (game.focusCam && game.focusCam.f && performance.now() < game.focusCam.until && game.focusCam.f.state !== 'faint') {
     const F = game.focusCam.f, tt = (performance.now() - game.focusCam.t0) / 1000, ang = F.facing + 0.35 + tt * 0.5, d = 4.6 + (F.bodyH || 1.6) * 0.8;
     _camT.set(F.pos.x + Math.sin(ang) * d, 1.5 + (F.bodyH || 1.6) * 0.6, F.pos.z + Math.cos(ang) * d); camera.position.lerp(_camT, 1 - Math.exp(-8 * dt)); _look.copy(F.center()); camera.lookAt(_look); return;
@@ -25024,7 +25026,7 @@ class Fighter {
     if (this.iframes > 0) this.iframes -= dt;
     if (this._meleeClashT > 0) this._meleeClashT -= dt;
     if (this.flashT > 0) this.flashT -= dt; if (this.hurtT > 0) this.hurtT -= dt; if (this.emoT > 0) { this.emoT -= dt; if (this.emoT <= 0) this.emoForce = null; }
-    if (this.dmax) { this.dmaxT -= dt; if (this.dmaxT <= 0) endDmax(this); }
+    if (this.dmax) { this.dmaxT -= dt; if (this.dmaxT <= 0 && !(typeof dmxRevertStart === 'function' && dmxRevertStart(this, false))) endDmax(this); }
     if (this.mega && game.mode === 'battle') { this.megaT -= dt; if (this.megaT <= 0) endMega(this); }
     this.gscale += ((this.dmax ? 2.4 : this.advTot ? 2 : this.advAl ? 1.3 : 1) - this.gscale) * Math.min(1, dt * 3);   /* Totems tower over you; Alphas are a size up */
     if (this.comboT > 0) { this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; }
@@ -27548,6 +27550,7 @@ function afterFaintSendNext(def) {
 function koCheck(def) {
   if (def && def.hp <= 0) leagueCheer(1);
   if (def.hp > 0 || def.state === 'faint') return;
+  if (def.dmax && typeof dmxKoHook === 'function' && dmxKoHook(def)) return;   /* a Dynamax Pokémon shrinks back to normal size before it faints */
   if (def.lastHitBy && def.lastHitBy !== def && !def._koAb) { def._koAb = true; try { abilityOnKO(def.lastHitBy, def); } catch (e) {} }
   if (def.wild) { wildFaint(def); return; }
   if (game.multi && game.modeType === 'squad') { sqKO(def); return; }
@@ -27790,7 +27793,39 @@ const zAfterT = () => game.modeType === 'demo' ? GIM_RULE.zAfterDemo : GIM_RULE.
 const canMega = f => royaleGimOK(f) && gimRuleOK(f, 'mega') && !!megaOf(f) && !f.mega && !f.dmax && game.gim && !game.gim[sideOf(f)].mega && game.mode === 'battle' && !game.cine;
 const isDmax = it => it === 'dmax' || String(it || '').startsWith('dmax:');
 const canDmax = f => royaleGimOK(f) && gimRuleOK(f, 'dmax') && isDmax(f.item) && f.burst >= 100 && !f.dmax && !f.mega && game.gim && !game.gim[sideOf(f)].dmax && game.mode === 'battle' && !game.cine;
-function maxMove(m) { if (m.cat === 'status') return m; return { key:'max_' + m.key, name:MAXNAME[m.type] || 'Max Strike', type:m.type, cat:m.cat, power:clamp(m.power + 25, 90, 130), kind:'zone', fx:'max', radius:3.4, delay:0.7, range:30, knock:6, cd:12, pp:m.pp, anims:['Attack', 'Shoot', 'Charge'], maxSkill:true }; }
+/* ---------- Max Moves (canon) ----------
+   Power follows the games' table (Fighting / Poison are lower). Every damaging move becomes the Max move of its type and adds that move's own effect
+   on hit: weather, terrain, +1 for your whole team, or -1 for the foes. Status moves become Max Guard. Charizard's Fire moves are G-Max Wildfire. */
+const MAX_SIDE = {
+  fire:{ weather:'sunny' }, water:{ weather:'rain' }, rock:{ weather:'sandstorm' }, ice:{ weather:'hail' },
+  electric:{ terrain:'electric' }, grass:{ terrain:'grassy' }, fairy:{ terrain:'misty' }, psychic:{ terrain:'psychic' },
+  fighting:{ team:{ atk:1 } }, flying:{ team:{ spe:1 } }, steel:{ team:{ def:1 } }, ground:{ team:{ spd:1 } }, poison:{ team:{ spa:1 } },
+  bug:{ foe:{ spa:-1 } }, ghost:{ foe:{ def:-1 } }, dark:{ foe:{ spd:-1 } }, dragon:{ foe:{ atk:-1 } }, normal:{ foe:{ spe:-1 } } };
+function maxPower(type, bp) {
+  bp = bp || 0; if (type === 'fighting' || type === 'poison') return bp <= 40 ? 70 : bp <= 50 ? 75 : bp <= 60 ? 80 : bp <= 70 ? 85 : bp <= 100 ? 90 : bp <= 140 ? 95 : 100;
+  return bp <= 40 ? 90 : bp <= 50 ? 100 : bp <= 55 ? 110 : bp <= 70 ? 120 : bp <= 100 ? 130 : bp <= 140 ? 140 : 150; }
+function maxMove(m, f) {
+  if (m.cat === 'status') { const g = MOVES.protect; return g ? Object.assign({}, g, { name:'Max Guard', type:'normal', maxGuard:true, protect:Object.assign({}, g.protect, { dur:1.4 }) }) : m; }   /* key stays 'protect' so its animation and sounds are reused */
+  const wild = f && f.id === 'charizard' && m.type === 'fire';
+  return { key:'max_' + m.key, name:wild ? 'G-Max Wildfire' : (MAXNAME[m.type] || 'Max Strike'), type:m.type, cat:m.cat, power:maxPower(m.type, m.power), kind:'zone', fx:'max', radius:3.4, delay:0.7, range:30, knock:6, cd:12, pp:m.pp, anims:['Attack', 'Shoot', 'Charge'], maxSkill:true,
+    maxFx:wild ? Object.assign({}, MAX_SIDE.fire, { wild:true }) : MAX_SIDE[m.type] || null }; }
+/* the move's own effect, once per use (called from applyHit) */
+function maxFxApply(att, def, m) {
+  const E = m.maxFx; if (!E) return; const now = performance.now(); if ((att._mxT || 0) > now) return; att._mxT = now + 900;
+  const top = att.center().setY(att.pos.y + att.bodyH + 0.7), mates = () => (game.fighters || []).filter(x => x && x.state !== 'faint' && !x.gone && (x === att || sameTeam(att, x))), foes = () => (game.fighters || []).filter(x => x && x.state !== 'faint' && !x.gone && x !== att && !sameTeam(att, x));
+  if (E.weather) { setWeather(E.weather, true); floatText(top, WEATHER[E.weather].name, 'info'); }
+  if (E.terrain) supTerrainStart(E.terrain, att);
+  if (E.team) mates().forEach(x => applyStages(x, E.team));
+  if (E.foe) foes().forEach(x => applyStages(x, E.foe, true));
+  if (E.wild) gmaxWildfire(att); }
+/* G-Max Wildfire: the foes' side burns for about 5 seconds (non-Fire types lose 10% of their HP each second-and-a-bit) */
+function gmaxWildfire(att) {
+  floatText(att.center().setY(att.pos.y + att.bodyH + 1.3), 'G-Max Wildfire', 'perfect');
+  for (const x of (game.fighters || [])) if (x && x.state !== 'faint' && !x.gone && x !== att && !sameTeam(att, x)) { shockRing(x.pos, '#ff6a20', 5, 0.7); for (let k = 0; k < 24; k++) pEmit('fire', { x:x.pos.x + rand(-2, 2), y:rand(0, 1), z:x.pos.z + rand(-2, 2), vy:rand(1, 4), life:0.9, s0:0.7, s1:0.08 }); }
+  for (let n = 1; n <= 4; n++) later(n * 1.2, () => { if (game.mode !== 'battle') return;
+    for (const x of (game.fighters || [])) { if (!x || x.state === 'faint' || x.gone || x === att || sameTeam(att, x) || (x.types || []).includes('fire')) continue;
+      const d = Math.max(1, Math.round(x.maxHp / 10)); x.hp = Math.max(0, x.hp - d); x.lastHitBy = att; x.flashT = 0.1; floatText(x.center(), String(d), 'dot');
+      for (let k = 0; k < 12; k++) pEmit('fire', { x:x.pos.x + rand(-1, 1), y:rand(0, x.bodyH), z:x.pos.z + rand(-1, 1), vy:rand(1, 3), life:0.7, s0:0.5, s1:0.05 }); try { koCheck(x); } catch (e) {} } }); }
 async function loadPMDForm(key, path) {
   const saved = await idbGet(key);
   if (saved && saved.xml && saved.blobs) { try { real[key] = await buildSetFromFiles(saved.xml, saved.blobs); } catch (e) {} }
@@ -27915,7 +27950,7 @@ function startMega(f, foe) {
 function applyDmax(f) {
   f.dmax = true; f.dmaxT = DMAX_TIME; f.maxHp0 = f.maxHp; f.maxHp = Math.round(f.maxHp * 1.35); f.hp = Math.round(f.hp * 1.35);
   f.baseHitR = f.hitR; f.baseBodyH = f.bodyH; f.hitR *= 2; f.bodyH *= 2.4; try { gmaxLook(f, true); } catch (e) {}
-  f.movesBase = f.moves; f.moves = f.moves.map(maxMove); f.cds = [3, 3, 3, 3]; f.flying = false;
+  f.movesBase = f.moves; f.moves = f.moves.map(m => maxMove(m, f)); f.cds = [3, 3, 3, 3]; f.flying = false;
   const c = f.center(); fxSprite(softTex, '#ff2a5a', c, 1, 16, 0.7, { ease:true }); shockRing(f.pos, '#ff2a5a', 9, 0.7);
   for (let i = 0; i < 70; i++) { const a = rand(0, TAU), s = rand(3, 9); glowP.emit({ x:f.pos.x, y:rand(0.5, 3), z:f.pos.z, vx:Math.sin(a) * s, vy:rand(2, 8), vz:Math.cos(a) * s, drag:2, life:rand(0.5, 1), s0:0.8, s1:0.1, c0:'#ffb0c8', c1:'#ff1a4a' }); }
   flashScreen(0.45); kick(0.6, 6, 1.2); SFX.dmax(); banner('Dynamax!', '#ff2a5a', 1.4);
@@ -27938,7 +27973,9 @@ function endDmax(f) {
 }
 function startDmax(f, foe) {
   gimmickSay(f, 'dmax');
-  game.gim[sideOf(f)].dmax = true; rbGimMark(f, 'dmax'); f.burst = 0; SFX.megaRise();
+  game.gim[sideOf(f)].dmax = true; rbGimMark(f, 'dmax'); f.burst = 0;
+  if (typeof dmxSeqStart === 'function' && dmxSeqStart(f, foe)) return;   /* anime-style Dynamax (see DYNAMAX SEQUENCES) */
+  SFX.megaRise();
   startCine(f, foe, 1.4, 'Dynamax', '#ff2a5a', dt => {
     const c = game.cine; if (!c) return; const F = c.f;
     for (let i = 0; i < 5; i++) { const a = rand(0, TAU), r = rand(1.5, 4); glowP.emit({ x:F.pos.x + Math.cos(a) * r, y:rand(0, 0.5), z:F.pos.z + Math.sin(a) * r, vy:rand(4, 9), life:0.6, s0:0.6, s1:0.15, c0:'#ffc0d0', c1:'#ff1a4a' }); }
@@ -38137,7 +38174,7 @@ const ADV_SCATTER_POOL = [   /* [item, weight, min floor, max amount] */
   ['potion', 14, 1, 3], ['pokeball', 14, 1, 4], ['antidote', 5, 1, 2], ['paralyzeheal', 4, 1, 2], ['awakening', 4, 1, 2], ['burnheal', 4, 1, 2], ['iceheal', 4, 1, 2], ['repel', 6, 1, 2], ['escaperope', 4, 1, 1],
   ['superpotion', 10, 8, 3], ['greatball', 10, 8, 3], ['fullheal', 6, 8, 2], ['revive', 6, 12, 1], ['superrepel', 4, 12, 2],
   ['hyperpotion', 8, 25, 2], ['ultraball', 8, 25, 3], ['maxrepel', 3, 25, 2], ['maxrevive', 3, 40, 1], ['maxpotion', 4, 40, 2], ['fullrestore', 3, 55, 1],
-  ['rarecandy', 2, 20, 1], ['bottlecap', 0.6, 30, 1]];
+  ['bottlecap', 0.6, 30, 1]];
 function advScatterItems() {
   const m = ADV.m, S = ADV.S; if (!m || !(m.floor > 0) || m.rest || advBiome(m) === 'sea') return;   /* not in the Tidal Sea (open water) */ if (!m.w || !m.h || !m.c) return;
   let h = advHash(m.id + ':scatter') >>> 0; const rnd = () => (h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0, h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0, ((h ^ (h >>> 16)) >>> 0) / 4294967296);
@@ -38219,7 +38256,7 @@ function advTryStep(d) {
   if (k[0] === 'l') { const ok = (k === 'ld' && d === 'd') || (k === 'll' && d === 'l') || (k === 'lr' && d === 'r'); if (!ok) return; tx = nx + dx; ty = ny + dy; jump = 1; if (!advWalkable(m, tx, ty) || advObjAt(tx, ty)) return; }
   else if (!(k === 'walk' || k === 'grass' || k === 'swalk') && !(advEvAt(m, nx, ny) && advEvAt(m, nx, ny).t === 'warp')) { advSnd('bump', { gap:320, vol:0.6 }); return; }
   if (advObjAt(nx, ny)) { advSnd('bump', { gap:320, vol:0.6 }); return; }
-  { const we = advEvAt(m, nx, ny); if (we && we.t === 'warp' && !advWarpOpen(m, we)) { ADV.hold = null; advSay(['A strange power seals the way…', 'Defeat the guardian of this floor first.']); return; } }
+  { const we = advEvAt(m, nx, ny); if (we && we.t === 'warp' && !advWarpOpen(m, we)) { ADV.hold = null; const left = advFloorLeft(m); advSay(left && (advMapById(we.to) || {}).floor > m.floor ? ['A strange power seals the way…', `Defeat every trainer on this floor first — ${left} left.`] : ['A strange power seals the way…', 'Defeat the guardian of this floor first.']); return; } }
   const F = ADV.fol; F.fx = F.x; F.fy = F.y; F.x = ADV.x; F.y = ADV.y; F.dir = F.x > F.fx ? 'r' : F.x < F.fx ? 'l' : F.y < F.fy ? 'u' : 'd';
   ADV.stepN = (ADV.stepN || 0) + 1; ADV.sx = ADV.x; ADV.sy = ADV.y; ADV.x = tx; ADV.y = ty; ADV.moving = 1; ADV.jump = jump; ADV.mt = 0; ADV.dur = jump ? 0.36 : ADV.run ? 0.1 : 0.18; if (!jump && advRiding()) ADV.dur = 0.18 / ADV_MOUNTS[ADV.S.ride.on].sp;
 }
@@ -38245,7 +38282,18 @@ function advSeeStairs() { const S = ADV.S, m = ADV.m; if (!(m.floor > 0)) return
     /* found the stairs up (and they're open) → the next floor is registered at the Teleporter right away */
     const t = advMapById(e.to); if (t && t.floor > m.floor && !S.reach[t.id] && advWarpOpen(m, e)) { S.reach[t.id] = { x:e.tx, y:e.ty }; S.top = Math.max(S.top || 0, t.floor); advSave(); try { toast(`Stairs found! Floor ${t.floor} registered at the Teleporter`); } catch (er) {} } } }
 /* a warp can be sealed until a trainer / legendary at x,y on this map is beaten */
-function advWarpOpen(m, e) { if (m.floor > 0 && ADV.S.leg && ADV.S.leg[m.floor] && (advMapById(e.to) || {}).floor > m.floor && !advLegClear(m.floor)) return false; if (!e.lock) return true; { const [lx, ly] = String(e.lock).replace(/\s/g, '').split(',').map(Number), g = m.ev.find(q => q.x === lx && q.y === ly); if (g && g.t === 'trainer' && g.gate && advLegFloor(m.floor)) return true; if (g && g.t === 'legend' && (ADV_MYTH.includes(g.mon) || (ADV.S.leg && Object.values(ADV.S.leg).includes(g.mon)))) return true; } return !!ADV.S.beaten[m.id + ':' + String(e.lock).replace(/\s/g, '').replace(',', ':')]; }
+/* The stairs up a Tower floor open only when EVERY trainer on that floor has been beaten (plus the guardian / legend it already needed).
+   Key characters (kc) and the guardian itself are not counted here — the guardian is still checked through the stairs' own lock below. */
+const ADV_ALL_TRAINERS = true;   /* false = back to the old rule (only the guardian has to be beaten) */
+const ADV_ALL_FROM = 40;   /* the every-trainer rule applies from this floor up; lower floors only need the guardian */
+function advFloorLeft(m) {
+  const S = ADV.S; if (!ADV_ALL_TRAINERS || !S || !m || !(m.floor >= ADV_ALL_FROM)) return 0; let n = 0;
+  for (const e of m.ev) { if (e.t !== 'trainer' || e.gate || e.kc || !advParseTeam(e.team).length || !advInChap(e.chap, S.chapter)) continue; if (!S.beaten[m.id + ':' + e.x + ':' + e.y]) n++; }
+  return n; }
+function advFloorNote(m) {   /* after a trainer win: how many are left on this floor */
+  if (!m || !(m.floor > 0)) return; const n = advFloorLeft(m);
+  setTimeout(() => { try { toast(n ? `🏆 ${n} trainer${n > 1 ? 's' : ''} left on this floor` : '✅ Every trainer on this floor is beaten — the stairs are open!'); } catch (e) {} }, 1400); }
+function advWarpOpen(m, e) { if (m.floor > 0 && (advMapById(e.to) || {}).floor > m.floor && advFloorLeft(m) > 0) return false; if (m.floor > 0 && ADV.S.leg && ADV.S.leg[m.floor] && (advMapById(e.to) || {}).floor > m.floor && !advLegClear(m.floor)) return false; if (!e.lock) return true; { const [lx, ly] = String(e.lock).replace(/\s/g, '').split(',').map(Number), g = m.ev.find(q => q.x === lx && q.y === ly); if (g && g.t === 'trainer' && g.gate && advLegFloor(m.floor)) return true; if (g && g.t === 'legend' && (ADV_MYTH.includes(g.mon) || (ADV.S.leg && Object.values(ADV.S.leg).includes(g.mon)))) return true; } return !!ADV.S.beaten[m.id + ':' + String(e.lock).replace(/\s/g, '').replace(',', ':')]; }
 function advLiftOk() { const m = ADV.m; if (m.rest || advVip()) return true; const near = (x, y, r) => Math.max(Math.abs(x - ADV.x), Math.abs(y - ADV.y)) <= r;
   if (m.ev.some(e => e.t === 'warp' && near(e.x, e.y, 1))) return true; const st = ADV.S.reach && ADV.S.reach[m.id]; return !!(st && near(st.x, st.y, 2)); }
 /* the lowest floor (normally Floor 1) is always open at the Teleporter: arrive where a warp into it lands */
@@ -39297,7 +39345,7 @@ function advEndRest2(out, B) {
       ADV.catch = { id:e.mon, lv:Math.max(1, Math.min(100, +e.lv || 50)), mon:null, x:o.x, y:o.y, tries:3, anim:null, legend:{ o, flee, caught } }; advCatchUI();
       advSay([`${nm} fainted!`, ...B.log, 'Now\'s your chance — throw a Poké Ball before it recovers!']); }
     else if (B.kind === 'wild') { advTip('gear', 'Nice! Give Mega Stones, Z-Crystals or the Dynamax Band to your Pokémon in Bag → Held to use them in battle. Auto Battle can grind for you too — but floor bosses must be fought by hand!'); const q = B.ctx.q, w = B.foes[0]; ADV.catch = { id:w.id, lv:w.lv, mon:w, x:q.x, y:q.y, tries:3, anim:null }; advCatchUI(); advTip('catch', 'It fainted! Throw as many Poké Balls as you like. Better balls catch more easily, and legendaries are hard!'); advSay([`The wild ${ROSTER[w.id].name} fainted!`, ...B.log, 'Throw a Poké Ball to catch it!']); }
-    else { const o = B.ctx.o, e = o.e; if (!e.evStat && !S.beaten[o.key]) try { advTPGain(advTPts(o), `${e.name || 'Trainer'} (${ADV_TIERS[advTRank(o)].n})`); } catch (er) {} if (!e.evStat) S.beaten[o.key] = 1; const pz = advPrize(e.prize) * (advTwist() === 'gold' ? 2 : 1); S.money += pz; const capM = advRaiseCap(e.cap) || advGateCap(e); ADV.sp = o;
+    else { const o = B.ctx.o, e = o.e; if (!e.evStat && !S.beaten[o.key]) try { advTPGain(advTPts(o), `${e.name || 'Trainer'} (${ADV_TIERS[advTRank(o)].n})`); } catch (er) {} if (!e.evStat) S.beaten[o.key] = 1; try { if (!e.evStat) advFloorNote(ADV.m); } catch (er) {} const pz = advPrize(e.prize) * (advTwist() === 'gold' ? 2 : 1); S.money += pz; const capM = advRaiseCap(e.cap) || advGateCap(e); ADV.sp = o;
       const kw = e.kc ? advKcWin(o) : [];
       advSay([...advPages(e.lose, e.name || 'Trainer'), pz ? `You got ₽${pz.toLocaleString()} for winning!${advVip() ? ' 👑' : ''}` : '', ...kw, capM, ...B.log], () => { if (e.vanish === 'vanish') { advFade(0.3); ADV.objs = ADV.objs.filter(q => q !== o); } }); }
     advSave();
@@ -41640,6 +41688,207 @@ function advMegaEnd(abort) { const Q = game.megaSeq; if (!Q) return; game.megaSe
   padding:9px 13px;border-radius:14px;background:#fff;color:#1d1b38;font:800 14px/1.3 system-ui;text-align:center;box-shadow:0 4px 18px #0007,0 0 0 3px #ffd6ff}
   .megaBub.on{opacity:1;transform:translate(-50%,calc(-100% - 14px)) scale(1)}.megaBub::after{content:'';position:absolute;left:50%;bottom:-9px;margin-left:-8px;border:8px solid transparent;border-top-color:#fff;border-bottom:0}
   .megaSkip{position:fixed;z-index:61;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));padding:9px 16px;border-radius:999px;border:2px solid #fff6;background:#1d1b38cc;color:#fff;font:800 14px system-ui;cursor:pointer}`; document.head.appendChild(st); }
+/* =====================================================================================================
+   DYNAMAX SEQUENCES (anime style)
+   -----------------------------------------------------------------------------------------------------
+   START   Dynamax pressed -> waits for the field to settle -> the battle FREEZES, the camera pulls back ->
+           the trainer recalls the Pokémon in a red beam -> red aura is drawn out of the stage into the trainer ->
+           the Poké Ball turns into a red-aura ball and swells to 3x -> the trainer hurls it high into the sky ->
+           it bursts open mid-air and the giant Pokémon appears -> it drops to the stage and the ground breaks
+           (cracks, rocks, shock rings, camera shake) -> the battle resumes.
+   END     Dynamax runs out (or the Dynamax Pokémon is defeated) -> the battle FREEZES -> red aura flares, the Pokémon
+           shrinks to a third of its normal size, holds, then bounces back to its normal size -> the battle resumes
+           (when it was a knock-out, the Pokémon then faints at normal size as usual).
+   Tap "Skip" to jump to the end. Online / squad matches keep the old quick Dynamax (they cannot freeze for one player).
+   Hooks: startDmax() -> dmxSeqStart(), Fighter.update() timer -> dmxRevertStart(), koCheck() -> dmxKoHook(),
+          main loop -> dmxSeqFrame() (+ dt = 0 while it plays), camera -> game.dmaxSeq.cam.
+   ===================================================================================================== */
+const DMX_LINES = ['Dynamax! Let\u2019s go big, partner!', 'Our power is limitless! Dynamax!', 'Grow! Go beyond your limits! Dynamax!', 'Fill us with power! Dynamax!', 'Show them how big we can be! Dynamax!', 'Give it everything, partner! Dynamax!', 'This is our final push! Dynamax!', 'Bigger, stronger \u2014 together! Dynamax!'];
+const DMX_TS = { rec:[0, 0.85], hand:0.8, abs:[0.9, 2.8], red:[1.8, 3.1], grow:[2.4, 3.5], wind:[3.5, 3.85], thr:[3.85, 4.75], hov:[4.75, 5.2], rev:5.2, fall:[5.5, 6.3], hit:6.3, end:7.6 };
+const DMX_TE = { shake:[0, 0.5], shr:[0.5, 1.45], tiny:[1.45, 1.85], gro:[1.85, 2.5], end:2.9 };
+const DMX_FX = [];   /* cracks / rocks / dust that outlive a sequence */
+const dmxSm = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
+const dmxEase = x => x * x * (3 - 2 * x), dmxOut = x => 1 - Math.pow(1 - x, 3), dmxBack = x => 1 + 2.2 * Math.pow(x - 1, 3) + 1.2 * Math.pow(x - 1, 2);
+const dmxLow = () => { try { return settings.gfx === 'low'; } catch (e) { return false; } };
+const dmxOK = () => { try { return !game.multi && !(typeof netLive === 'function' && netLive()) && game.mode === 'battle' && !game.dmaxSeq; } catch (e) { return false; } };
+let dmxCrackT = null, dmxRockG = null;
+function dmxCrackTex() {   /* jagged cracks with a glowing rim, fading out towards the edge */
+  if (dmxCrackT) return dmxCrackT; const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'); g.translate(256, 256); g.lineCap = 'round'; g.lineJoin = 'round';
+  const crack = (ang, len, w, depth) => { let x = 0, y = 0, a = ang; const pts = [[0, 0]], n = Math.max(3, Math.round(len / 22));
+    for (let i = 0; i < n; i++) { a += (Math.random() - 0.5) * 0.7; const l = len / n * (0.7 + Math.random() * 0.6); x += Math.cos(a) * l; y += Math.sin(a) * l; pts.push([x, y]); if (depth < 2 && Math.random() < 0.3) crack(a + (Math.random() < 0.5 ? 1 : -1) * (0.5 + Math.random() * 0.6), len * 0.45, w * 0.6, depth + 1); }
+    for (const [col, k] of [['#ff5a1a', 2.3], ['#120a05', 1]]) { g.strokeStyle = col; g.lineWidth = Math.max(1, w * k); g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); } };
+  const N = 13; for (let i = 0; i < N; i++) crack(i / N * Math.PI * 2 + Math.random() * 0.3, 225 + Math.random() * 25, 6, 0);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'destination-in'; const gr = g.createRadialGradient(256, 256, 110, 256, 256, 256); gr.addColorStop(0, '#fff'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 512, 512);
+  dmxCrackT = new THREE.CanvasTexture(c); return dmxCrackT; }
+/* where the trainer's hand is (Tower: the trainer sprite on the field; elsewhere an invisible spot behind the Pokémon) */
+function dmxHand(f) {
+  try { if (typeof ADV !== 'undefined' && ADV.B && !game.sky) { const v = advThrowFrom(f); if (v) return v; } } catch (e) {}
+  const d = f.dir ? f.dir() : { x:Math.sin(f.facing || 0), z:Math.cos(f.facing || 0) }; return new THREE.Vector3(f.pos.x - d.x * 5.5 - d.z * 2.2, 2.4, f.pos.z - d.z * 5.5 + d.x * 2.2); }
+function dmxMk(Q, col, s, map) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map:map || softTex, color:col, transparent:true, depthWrite:false, depthTest:false, blending:THREE.AdditiveBlending, opacity:0 })); m.scale.setScalar(s); m.renderOrder = 20; m.frustumCulled = false; scene.add(m); Q.objs.push(m); return m; }
+function dmxRing(Q, col, r0, r1) { const g = new THREE.RingGeometry(r0, r1, 56), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide, blending:THREE.AdditiveBlending })); m.rotation.x = -Math.PI / 2; m.renderOrder = 19; m.frustumCulled = false; scene.add(m); Q.objs.push(m); (Q.geos = Q.geos || []).push(g); return m; }
+function dmxCam(Q, a, b, dist, h) {   /* a, b: the two things to frame. looks in from the inside of the field so trees / rocks stay out of the way */
+  const mid = a.clone().add(b).multiplyScalar(0.5), v = new THREE.Vector3(b.x - a.x, 0, b.z - a.z), len = Math.max(1, v.length()); v.normalize();
+  let perp = new THREE.Vector3(-v.z, 0, v.x); const toIn = new THREE.Vector3(-mid.x, 0, -mid.z); if (perp.dot(toIn.lengthSq() > 4 ? toIn : camera.position.clone().sub(mid)) < 0) perp.negate();
+  const d = Math.max(dist, len * 0.9 + dist * 0.5); Q.mid = mid; Q.cam = { pos:mid.clone().add(perp.multiplyScalar(d)).add(new THREE.Vector3(0, h, 0)), look:mid.clone(), k:6, sh:0, base:null }; Q.cam.base = Q.cam.pos.clone(); }
+
+/* ---------- start / schedule ---------- */
+function dmxSeqStart(f, foe) {
+  if (!dmxOK() || game.megaSeq || game.cine || f.state === 'faint') return false;
+  game.dmaxSeq = { type:'start', f, foe, ph:'wait', t:0, objs:[], parts:[] }; return true; }
+/* the Dynamax timer ran out (ko = false) or the giant was knocked out (ko = true) */
+function dmxRevertStart(f, ko) {
+  if (f._dmxRev) return true; if (!f.dmax || !dmxOK() || game.megaSeq || (game.cine && !ko)) return false; if (f.state === 'faint' && !ko) return false;
+  f._dmxRev = true; f.dmaxT = 0.05; game.dmaxSeq = { type:'end', f, foe:f === game.player ? game.foe : game.player, ko:!!ko, ph:'wait', t:0, objs:[], parts:[] }; dmxBegin(game.dmaxSeq); return true; }
+function dmxKoHook(f) { if (game.dmaxSeq && game.dmaxSeq.f === f) return true; return f.dmax && !f._dmxKO && dmxRevertStart(f, true); }
+function dmxSeqFrame(rdt) {
+  for (let i = DMX_FX.length - 1; i >= 0; i--) { const e = DMX_FX[i]; e.t += rdt; let on = false; try { on = e.upd(e, rdt) !== false; } catch (er) {} if (!on) { try { e.done && e.done(e); } catch (er) {} DMX_FX.splice(i, 1); } }
+  const Q = game.dmaxSeq; if (!Q) return; const f = Q.f;
+  if (game.mode === 'paused') return; if (game.mode !== 'battle') { dmxEnd(Q, true); return; }
+  if (Q.type === 'start' && f.state === 'faint') { dmxEnd(Q, true); return; }
+  if (Q.ph === 'wait') { Q.t += rdt; const busy = game.cine || (game.projs || []).length || (game.rings || []).length || (game.zones || []).length || [game.player, game.foe].some(x => x && x.state === 'attack'); if (busy && Q.t < 2.5) return; dmxBegin(Q); return; }
+  Q.t += rdt; if (Q.type === 'start') dmxTickStart(Q, rdt); else dmxTickEnd(Q, rdt);
+  try { f.anim && f.anim.update && !f.hidden && f.anim.update(rdt); } catch (e) {} }   /* the battle is frozen: keep the sprite animating */
+function dmxBegin(Q) {
+  const f = Q.f; Q.ph = 'play'; Q.t = 0; Q.gs0 = f.gscale || 1; Q.y0 = f.pos.y; Q.h0 = f.dmax ? (f.baseBodyH || f.bodyH / 2.4) : f.bodyH;
+  { const o = Q.foe; if (o && !o.hidden && o.state !== 'faint') { Q.hid = o; advVis(o, false); } }   /* the other Pokémon steps out of the shot */
+  f.clearAction && f.clearAction(); if (f.tele) f.tele.hide(); if (f.state !== 'faint') f.state = 'idle';
+  const gs = Q.gs0, pc = new THREE.Vector3(f.pos.x, f.pos.y + Q.h0 * gs * 0.5, f.pos.z);
+  if (Q.type === 'start') {
+    Q.hand = dmxHand(f); Q.sp = null; try { if (ADV.B) Q.sp = advMegaTrainer(f); } catch (e) {} Q.tm = Q.sp ? advMegaHead(Q.sp).mid.clone() : Q.hand.clone();
+    Q.apex = new THREE.Vector3(f.pos.x, Q.y0 + Math.max(12, Math.min(17, Q.h0 * 2.4 * 2.3 + 8)), f.pos.z); Q.Hv = Q.h0 * 2.4;
+    dmxCam(Q, Q.tm, pc, 11, 5.2);
+    Q.rec = { len:0 }; Q.recG = dmxMk(Q, '#ff2a2a', 3); Q.recB = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 6), new THREE.MeshBasicMaterial({ color:0xff2a2a, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending })); Q.recB.frustumCulled = false; scene.add(Q.recB); Q.objs.push(Q.recB); (Q.geos = Q.geos || []).push(Q.recB.geometry);
+    Q.gT = dmxMk(Q, '#ff3048', 3.4); Q.gT2 = dmxMk(Q, '#ffb0c4', 5.2);
+    Q.ab = []; { const n = dmxLow() ? 36 : 72; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = 5 + Math.random() * 9; Q.ab.push({ q:dmxMk(Q, i % 3 ? '#ff4a5a' : '#ffb0c4', 0.6), from:new THREE.Vector3(Q.tm.x + Math.cos(a) * r, 0.3 + Math.random() * 7, Q.tm.z + Math.sin(a) * r), s0:DMX_TS.abs[0] + Math.random() * 1.2, dur:0.6 + Math.random() * 0.5, sw:(Math.random() - 0.5) * 2.4 }); } }
+    Q.rg = [0, 1, 2].map(i => ({ m:dmxRing(Q, '#ff3a4a', 0.9, 1), s0:DMX_TS.abs[0] + i * 0.5 })); Q.rgY = Q.sp ? 0.06 : 0.06;
+    Q.red = new THREE.Color('#ff2a2a'); Q.ball = ballMesh(); Q.ball.visible = false; scene.add(Q.ball); Q.objs.push(Q.ball); Q.bm = []; Q.ball.traverse(o => { if (o.isMesh && o.material) Q.bm.push({ m:o.material, c:o.material.color.clone() }); });
+    Q.bG = dmxMk(Q, '#ff2030', 2); Q.bG2 = dmxMk(Q, '#ffc0c8', 3); Q.fl = []; { const n = dmxLow() ? 14 : 30; for (let i = 0; i < n; i++) Q.fl.push({ q:dmxMk(Q, i % 2 ? '#ff5a3a' : '#ff2a4a', 0.5), ph:Math.random(), a:Math.random() * 6.283, r:Math.random() }); }
+    Q.tr = []; for (let i = 0; i < 18; i++) Q.tr.push({ q:dmxMk(Q, '#ff4a5a', 0.5), t:9 }); Q.trI = 0;
+    Q.flash = dmxMk(Q, '#ffffff', 1); Q.rays = []; for (let i = 0; i < 12; i++) Q.rays.push(dmxMk(Q, i % 2 ? '#ffd0d8' : '#ff6a7a', 1));
+    Q.shock = dmxMk(Q, '#ffffff', 1, typeof ringTex !== 'undefined' ? ringTex : softTex);
+    if (Q.sp) { const b = document.createElement('div'); b.className = 'megaBub'; b.textContent = DMX_LINES[Math.floor(Math.random() * DMX_LINES.length)]; document.body.appendChild(b); Q.bub = b; }
+    try { SFX.whoosh && SFX.whoosh(); } catch (e) {}
+  } else {
+    Q.Hv = Q.h0 * gs; dmxCam(Q, new THREE.Vector3(pc.x - Math.sin(f.facing || 0) * 0.01, pc.y, pc.z), pc, Math.max(8, Q.h0 * 3.4 + 3), Math.max(2.4, Q.h0 * 1.1));
+    Q.cam.look.copy(pc); Q.gA = dmxMk(Q, '#ff2a3a', 4); Q.gA2 = dmxMk(Q, '#ffb0c4', 6); Q.gW = dmxMk(Q, '#ffffff', 3);
+    Q.sw = []; { const n = dmxLow() ? 24 : 48; for (let i = 0; i < n; i++) Q.sw.push({ q:dmxMk(Q, i % 2 ? '#ff5a6a' : '#ffd0d8', 0.5), a:Math.random() * 6.283, h:Math.random(), s0:DMX_TE.shr[0] - 0.1 + Math.random() * 0.5 }); }
+    Q.rg = [0, 1].map(i => ({ m:dmxRing(Q, '#ffffff', 0.92, 1), s0:DMX_TE.gro[0] + i * 0.18 })); Q.flash = dmxMk(Q, '#ffffff', 1);
+    try { SFX.whoosh && SFX.whoosh(); } catch (e) {}
+  }
+  { const k = document.createElement('button'); k.type = 'button'; k.className = 'megaSkip'; k.textContent = 'Skip \u25b8\u25b8'; k.onclick = e => { e.stopPropagation(); dmxEnd(game.dmaxSeq, false); }; document.body.appendChild(k); Q.skip = k; }
+  document.body.classList.add('cine'); }
+
+/* ---------- START: recall -> absorb -> red ball -> throw -> giant lands ---------- */
+function dmxTickStart(Q, rdt) {
+  const f = Q.f, T = DMX_TS, t = Q.t, V = (x, y, z) => new THREE.Vector3(x, y, z), tm = Q.tm, hand = Q.hand, gs = Q.gs0;
+  const pc = V(f.pos.x, Q.y0 + Q.h0 * gs * 0.5, f.pos.z), C = Q.cam;
+  /* --- 1. the red recall beam: the Pokémon turns into light and flies into the ball in the trainer's hand --- */
+  { const k = dmxSm(t, T.rec[0], T.rec[1]), e = k * k;
+    if (k > 0 && k < 1) { Q.recG.position.lerpVectors(pc, hand, e); Q.recG.scale.setScalar(Math.max(0.3, 3.2 * (1 - e * 0.85))); Q.recG.material.opacity = 0.95;
+      const len = hand.distanceTo(pc); Q.recB.position.copy(hand).add(pc).multiplyScalar(0.5); Q.recB.scale.set(1, len, 1); Q.recB.quaternion.setFromUnitVectors(V(0, 1, 0), pc.clone().sub(hand).normalize()); Q.recB.material.opacity = 0.95 * (k < 0.6 ? 1 : 1 - (k - 0.6) / 0.4); }
+    else { Q.recG.material.opacity = 0; Q.recB.material.opacity = 0; }
+    if (k > 0.12 && !f.hidden) { advVis(f, false); }
+    if (t >= T.hand && !Q.ball.visible) { Q.ball.visible = true; try { SFX.click(); } catch (e) {} } }
+  /* --- trainer / hand glow, absorb stream, ground pulses --- */
+  const absIn = dmxSm(t, T.abs[0], T.abs[0] + 0.6), absOut = dmxSm(t, T.thr[0] - 0.1, T.thr[1]), pulse = 0.85 + 0.15 * Math.sin(t * 10);
+  Q.gT.position.copy(tm); Q.gT2.position.copy(tm); Q.gT.material.opacity = absIn * pulse * (1 - absOut); Q.gT2.material.opacity = absIn * 0.5 * (1 - absOut); Q.gT.scale.setScalar(3.4 + 1.6 * dmxSm(t, T.abs[0], T.red[1])); Q.gT2.scale.setScalar(5.2 + 2.6 * dmxSm(t, T.abs[0], T.red[1]));
+  if (t >= T.abs[0] && !Q.absSfx) { Q.absSfx = true; try { SFX.megaRise(); } catch (e) {} }
+  for (const P of Q.ab) { const u = (t - P.s0) / P.dur; if (u < 0 || u > 1) { P.q.material.opacity = 0; continue; } const e = u * u, w = Math.sin(e * Math.PI) * P.sw * (1 - e), dx = tm.x - P.from.x, dz = tm.z - P.from.z, L = Math.hypot(dx, dz) || 1;
+    P.q.position.set(P.from.x + dx * e - dz / L * w, P.from.y + (tm.y - P.from.y) * e, P.from.z + dz * e + dx / L * w); P.q.material.opacity = Math.sin(u * Math.PI) * 0.95; P.q.scale.setScalar(0.65 * (1 - e * 0.7)); }
+  for (const R of Q.rg) { const u = (t - R.s0) / 0.95; if (u < 0 || u > 1) { R.m.material.opacity = 0; continue; } const r = 7 * (1 - dmxEase(u)) + 0.8; R.m.position.set(tm.x, Q.rgY, tm.z); R.m.scale.setScalar(r); R.m.material.opacity = 0.75 * Math.sin(u * Math.PI); }
+  /* --- 2. the ball: red aura, swells to 3x, wind-up, throw, hover --- */
+  const kRed = dmxSm(t, T.red[0], T.red[1]), kGrow = dmxSm(t, T.grow[0], T.grow[1]), bs0 = 1.6, sc = bs0 * (1 + 2 * dmxBack(kGrow)), rise = dmxEase(dmxSm(t, T.grow[0], T.wind[0]));
+  const kThr = dmxSm(t, T.thr[0], T.thr[1]), start = hand.clone().add(V(0, 1.1, 0)), bp = Q.ball.position;
+  if (t < T.thr[0]) { bp.copy(hand).add(V(0, 0.15 + 1.0 * rise, 0)); if (t >= T.wind[0]) { const w = dmxSm(t, T.wind[0], T.wind[1]); bp.y -= 0.35 * Math.sin(w * Math.PI); bp.addScaledVector(V(hand.x - pc.x, 0, hand.z - pc.z).normalize(), 0.6 * w); } Q.ball.rotation.y += rdt * (1.2 + 5 * kRed); Q.ball.rotation.z = 0.25 * Math.sin(t * 3); }
+  else if (t < T.hov[0]) { const e = dmxEase(kThr); bp.set(start.x + (Q.apex.x - start.x) * e, start.y + (Q.apex.y - start.y) * dmxOut(kThr), start.z + (Q.apex.z - start.z) * e); Q.ball.rotation.x += rdt * 16; Q.ball.rotation.y += rdt * 9;
+    if (!Q.thrown) { Q.thrown = true; try { SFX.whoosh && SFX.whoosh(); } catch (e) {} }
+    Q.tr[Q.trI % Q.tr.length].t = 0; Q.tr[Q.trI % Q.tr.length].q.position.copy(bp); Q.trI++; }
+  else if (t < T.rev) { bp.copy(Q.apex); const h = dmxSm(t, T.hov[0], T.hov[1]); bp.x += Math.sin(t * 60) * 0.09 * h; bp.y += Math.cos(t * 55) * 0.09 * h; Q.ball.rotation.y += rdt * 12; }
+  if (t < T.rev) { Q.ball.scale.setScalar(sc * (t >= T.hov[0] ? 1 + 0.12 * dmxSm(t, T.hov[0], T.hov[1]) : 1)); } else Q.ball.visible = false;
+  for (const B of Q.bm) { B.m.color.copy(B.c).lerp(Q.red, 0.78 * kRed); if (B.m.emissive) { B.m.emissive.setRGB(1, 0.08, 0.08); B.m.emissiveIntensity = 0.95 * kRed; } }
+  { const ballOn = Q.ball.visible && t >= T.hand, dia = 0.56 * sc, aur = (0.25 + 0.75 * kRed) * (ballOn ? 1 : 0), wob = 1 + 0.1 * Math.sin(t * 12);
+    Q.bG.position.copy(bp); Q.bG2.position.copy(bp); Q.bG.material.opacity = aur * 0.9; Q.bG2.material.opacity = aur * 0.45 * kRed; Q.bG.scale.setScalar(dia * 2.6 * wob); Q.bG2.scale.setScalar(dia * 4.2 * wob);
+    for (const F of Q.fl) { const u = (t * 0.9 + F.ph) % 1, a = F.a + t * 3; F.q.position.set(bp.x + Math.cos(a) * dia * 0.5 * F.r, bp.y + dia * (0.2 + u * 1.3), bp.z + Math.sin(a) * dia * 0.5 * F.r); F.q.material.opacity = ballOn ? kRed * (1 - u) * 0.9 : 0; F.q.scale.setScalar(dia * (0.55 - 0.35 * u)); }
+    for (const R of Q.tr) { if (R.t > 1) { R.q.material.opacity = 0; continue; } R.t += rdt; const u = Math.min(1, R.t / 0.4); R.q.material.opacity = (1 - u) * 0.85; R.q.scale.setScalar(dia * 1.5 * (1 - u * 0.8)); } }
+  /* --- 3. burst at the top: the giant appears in mid-air --- */
+  if (t >= T.rev && !Q.revealed) { Q.revealed = true; Q.revT = t;
+    f.hp > 0 && !f.dmax && applyDmax(f); f.gscale = 0.3; f.pos.y = Q.apex.y - Q.Hv * 0.5; advVis(f, true); f.state = 'idle'; try { f.anim.play(f.pick(['Charge', 'Shoot', 'Idle']), { loop:true }); } catch (e) {}
+    try { SFX.summon && SFX.summon(); } catch (e) {} flashScreen(0.5); C.sh = 0.4;
+    for (let i = 0; i < 46; i++) { const q = dmxMk(Q, i % 2 ? '#ff6a7a' : '#ffe0e4', 0.7), a = Math.random() * 6.283, b = Math.random() * 2 - 1, sp = 4 + Math.random() * 8; Q.parts.push({ q, v:V(Math.cos(a) * Math.sqrt(1 - b * b) * sp, b * sp, Math.sin(a) * Math.sqrt(1 - b * b) * sp), life:0.9 + Math.random() * 0.6, t:0, p:Q.apex.clone() }); } }
+  if (Q.revealed) { const u = t - Q.revT, fl = Math.max(0, 1 - u / 0.55);
+    Q.flash.position.copy(Q.apex); Q.flash.material.opacity = fl; Q.flash.scale.setScalar(4 + 22 * (1 - fl));
+    Q.rays.forEach((r, i) => { const ang = i / Q.rays.length * 6.283 + 0.3, L = 5 + 16 * dmxOut(Math.min(1, u / 0.5)); r.position.set(Q.apex.x + Math.cos(ang) * L * 0.5, Q.apex.y + Math.sin(ang) * L * 0.5, Q.apex.z); r.scale.set(L * 0.3, L * 0.3, 1); r.material.opacity = fl * 0.7; });
+    Q.shock.position.copy(Q.apex); Q.shock.material.opacity = Math.max(0, 0.9 - u * 1.6); Q.shock.scale.setScalar(2 + u * 40);
+    for (const P of Q.parts) { P.t += rdt; P.p.addScaledVector(P.v, rdt); P.v.multiplyScalar(Math.exp(-2 * rdt)); P.q.position.copy(P.p); P.q.material.opacity = Math.max(0, 1 - P.t / P.life); }
+    if (t < T.fall[0]) { f.gscale = 0.3 + 2.1 * dmxOut(dmxSm(t, T.rev, T.rev + 0.35)); f.pos.y = Q.apex.y - Q.Hv * 0.5 + Math.sin(t * 7) * 0.06; } }
+  /* --- 4. the drop and the landing --- */
+  if (t >= T.fall[0] && t < T.hit) { const u = dmxSm(t, T.fall[0], T.hit), top = Q.apex.y - Q.Hv * 0.5; f.pos.y = Q.y0 + (top - Q.y0) * (1 - u * u); f.gscale = 2.4; if (!Q.fSfx) { Q.fSfx = true; try { SFX.whoosh && SFX.whoosh(); } catch (e) {} } }
+  if (t >= T.hit && !Q.hitDone) { Q.hitDone = true; Q.hitT = t; f.pos.y = Q.y0; f.gscale = 2.4; dmxImpact(Q); }
+  if (Q.hitDone) { const u = t - Q.hitT; C.sh = Math.max(C.sh, 1.5 * Math.max(0, 1 - u / 0.9)); f.pos.y = Q.y0; }
+  /* --- camera --- */
+  { const look = C.look, lift = C.base.y; let tgt;
+    if (t < T.thr[0]) tgt = Q.mid.clone().lerp(tm, 0.45 * dmxSm(t, T.abs[0], T.red[1])).add(V(0, 1.6 + rise * 1.5, 0));
+    else if (t < T.rev) tgt = bp.clone().multiplyScalar(0.62).add(Q.mid.clone().multiplyScalar(0.38));
+    else if (t < T.hit) tgt = V(f.pos.x, f.pos.y + Q.Hv * 0.3, f.pos.z).lerp(V(pc.x, pc.y, pc.z), 0.2);
+    else tgt = V(f.pos.x, Q.y0 + Q.Hv * 0.45, f.pos.z);
+    look.lerp(tgt, 1 - Math.exp(-7 * rdt)); const ph = t < T.thr[0] ? 0 : t < T.rev ? 1 : 0.55; C.pos.copy(C.base).add(V(0, ph * Math.max(0, (t < T.rev ? bp.y : f.pos.y) - Q.y0) * 0.32, 0)); C.k = 5; }
+  /* chant bubble (Tower) */
+  if (Q.bub) { const head = Q.sp ? advMegaHead(Q.sp).top : hand, p = head.clone().project(camera), on = t > 0.5 && t < T.abs[1]; Q.bub.style.left = ((p.x + 1) / 2 * innerWidth) + 'px'; Q.bub.style.top = ((1 - p.y) / 2 * innerHeight) + 'px'; Q.bub.classList.toggle('on', on && p.z < 1); }
+  if (t >= T.end) dmxEnd(Q, false); }
+/* the ground breaks: cracks, rocks, dust, shock rings */
+function dmxImpact(Q) {
+  const f = Q.f, R = Math.max(5, Q.Hv * 1.7), P = f.pos.clone(), low = dmxLow();
+  try { SFX.land && SFX.land(); SFX.crack && SFX.crack(); SFX.boom && SFX.boom(); SFX.dmax && SFX.dmax(); } catch (e) {} flashScreen(0.55); try { kick(1.2, 10, 1.8); } catch (e) {}
+  { const m = new THREE.Mesh(new THREE.PlaneGeometry(R * 2, R * 2), new THREE.MeshBasicMaterial({ map:dmxCrackTex(), transparent:true, opacity:1, depthWrite:false, polygonOffset:true, polygonOffsetFactor:-2 })); m.rotation.x = -Math.PI / 2; m.rotation.z = Math.random() * 6.283; m.position.set(P.x, Q.y0 + 0.05, P.z); scene.add(m); m.scale.setScalar(0.25);
+    DMX_FX.push({ t:0, m, upd:(e) => { const g = Math.min(1, e.t / 0.22); e.m.scale.setScalar(0.25 + 0.75 * (1 - Math.pow(1 - g, 3))); e.m.material.opacity = e.t < 3.2 ? 1 : Math.max(0, 1 - (e.t - 3.2) / 1.4); return e.t < 4.6; }, done:e => { scene.remove(e.m); e.m.geometry.dispose(); e.m.material.dispose(); } }); }
+  for (let i = 0; i < 3; i++) { const g = new THREE.RingGeometry(0.92, 1, 56), m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color:i ? '#ff6a4a' : '#ffffff', transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide, blending:THREE.AdditiveBlending })); m.rotation.x = -Math.PI / 2; m.position.set(P.x, Q.y0 + 0.1 + i * 0.02, P.z); scene.add(m);
+    DMX_FX.push({ t:-i * 0.12, m, upd:(e) => { const u = Math.max(0, e.t) / 0.8; e.m.scale.setScalar(1 + u * R * 1.5); e.m.material.opacity = e.t < 0 ? 0 : 0.85 * (1 - u); return u < 1; }, done:e => { scene.remove(e.m); e.m.geometry.dispose(); e.m.material.dispose(); } }); }
+  if (!dmxRockG) dmxRockG = new THREE.BoxGeometry(1, 1, 1); const cols = ['#6b5a45', '#7a6a52', '#554a3b', '#8a7b66', '#4a4036'];
+  for (let i = 0; i < (low ? 14 : 30); i++) { const m = new THREE.Mesh(dmxRockG, new THREE.MeshLambertMaterial({ color:cols[i % cols.length] })), s = (0.25 + Math.random() * 0.7) * Math.max(0.8, Math.min(1.8, Q.Hv / 4)), a = Math.random() * 6.283, r0 = 0.6 + Math.random() * Q.Hv * 0.25, sp = 5 + Math.random() * 9;
+    const base = new THREE.Vector3(s, s * (0.6 + Math.random() * 0.6), s * (0.7 + Math.random() * 0.5)); m.scale.copy(base); m.position.set(P.x + Math.cos(a) * r0, Q.y0 + 0.3, P.z + Math.sin(a) * r0); scene.add(m);
+    DMX_FX.push({ t:0, m, base, s, y0:Q.y0, life:2 + Math.random() * 0.8, bounced:false, v:new THREE.Vector3(Math.cos(a) * sp, 7 + Math.random() * 13, Math.sin(a) * sp), w:new THREE.Vector3((Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12, (Math.random() - 0.5) * 12),
+      upd:(e, dt) => { e.v.y -= 32 * dt; e.m.position.addScaledVector(e.v, dt); e.m.rotation.x += e.w.x * dt; e.m.rotation.y += e.w.y * dt; e.m.rotation.z += e.w.z * dt; const gy = e.y0 + e.s * 0.4;
+        if (e.m.position.y < gy) { e.m.position.y = gy; if (e.v.y < 0) { if (!e.bounced) { e.v.y *= -0.35; e.v.x *= 0.6; e.v.z *= 0.6; e.bounced = true; } else { e.v.set(0, 0, 0); e.w.set(0, 0, 0); } } }
+        const k = e.t / e.life; e.m.scale.copy(e.base).multiplyScalar(k > 0.75 ? Math.max(0.01, 1 - (k - 0.75) / 0.25) : 1); return e.t < e.life; }, done:e => { scene.remove(e.m); e.m.material.dispose(); } }); }
+  for (let i = 0; i < (low ? 8 : 16); i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:i % 3 ? '#8a7f70' : '#b8aa94', transparent:true, depthWrite:false, opacity:0 })), a = Math.random() * 6.283, d = 1 + Math.random() * 2.5;
+    sp.position.set(P.x + Math.cos(a) * d, Q.y0 + 0.6, P.z + Math.sin(a) * d); sp.scale.setScalar(2); scene.add(sp); const v = new THREE.Vector3(Math.cos(a) * (5 + Math.random() * 6), 1.2 + Math.random() * 2, Math.sin(a) * (5 + Math.random() * 6));
+    DMX_FX.push({ t:0, sp, v, upd:(e, dt) => { e.sp.position.addScaledVector(e.v, dt); e.v.multiplyScalar(Math.exp(-2.6 * dt)); const k = e.t / 1.3; e.sp.scale.setScalar(2 + k * 5); e.sp.material.opacity = 0.55 * Math.sin(Math.min(1, k) * Math.PI) * (1 - k * 0.3); return e.t < 1.3; }, done:e => { scene.remove(e.sp); e.sp.material.dispose(); } }); } }
+
+/* ---------- END: red flare -> shrinks to a third -> hold -> bounces back to normal size ---------- */
+function dmxTickEnd(Q, rdt) {
+  const f = Q.f, T = DMX_TE, t = Q.t, G0 = Q.gs0 > 1.2 ? Q.gs0 : 2.4, pc = new THREE.Vector3(f.pos.x, f.pos.y + Q.h0 * Math.max(0.4, f.gscale || 1) * 0.5, f.pos.z), C = Q.cam;
+  let gs;
+  if (t < T.shr[0]) gs = G0 + Math.sin(t * 70) * 0.06 * dmxSm(t, 0, T.shake[1]);
+  else if (t < T.tiny[0]) gs = G0 + (0.33 - G0) * dmxEase(dmxSm(t, T.shr[0], T.shr[1]));
+  else if (t < T.gro[0]) gs = 0.33 + 0.015 * Math.sin(t * 40);
+  else gs = 0.33 + 0.67 * dmxBack(dmxSm(t, T.gro[0], T.gro[1]));
+  f.gscale = gs; f.pos.y = Q.y0;
+  if (t >= T.tiny[0] && !Q.ended) { Q.ended = true; if (f.dmax) endDmax(f); f.gscale = gs; }   /* the Dynamax stats and moves go back to normal while it is tiny */
+  const flare = dmxSm(t, 0, 0.35) * (1 - dmxSm(t, T.shr[1], T.tiny[1])), pulse = 0.85 + 0.15 * Math.sin(t * 14), hh = Q.h0 * Math.max(0.5, gs);
+  Q.gA.position.copy(pc); Q.gA2.position.copy(pc); Q.gA.material.opacity = flare * pulse; Q.gA2.material.opacity = flare * 0.5; Q.gA.scale.setScalar(Math.max(1.6, hh * 2.6)); Q.gA2.scale.setScalar(Math.max(2.4, hh * 4));
+  Q.gA.material.color.set(t < T.shr[0] ? '#ff2a3a' : '#ffe0e4');
+  for (const P of Q.sw) { const u = (t - P.s0) / 0.9; if (u < 0 || u > 1) { P.q.material.opacity = 0; continue; } const a = P.a + u * 5, r = (1 - u) * (Q.h0 * G0 * 0.7 + 0.8); P.q.position.set(pc.x + Math.cos(a) * r, pc.y + (P.h - 0.5) * hh * 1.6 * (1 - u * 0.5), pc.z + Math.sin(a) * r); P.q.material.opacity = Math.sin(u * Math.PI) * 0.9; P.q.scale.setScalar(0.5 * (1 - u * 0.5)); }
+  { const fl = t >= T.gro[0] ? Math.max(0, 1 - (t - T.gro[0]) / 0.5) : 0; Q.flash.position.copy(pc); Q.flash.material.opacity = fl * 0.9; Q.flash.scale.setScalar(Math.max(2, Q.h0 * 5) * (1.2 - fl * 0.5)); Q.gW.position.copy(pc); Q.gW.material.opacity = (t >= T.tiny[0] && t < T.gro[0] ? 0.55 : 0) * pulse; Q.gW.scale.setScalar(Math.max(1.5, Q.h0 * 2.4)); }
+  for (const R of Q.rg) { const u = (t - R.s0) / 0.6; if (u < 0 || u > 1) { R.m.material.opacity = 0; continue; } R.m.position.set(f.pos.x, Q.y0 + 0.08, f.pos.z); R.m.scale.setScalar(0.6 + u * Math.max(3, Q.h0 * 3.2)); R.m.material.opacity = 0.9 * (1 - u); }
+  if (t >= T.gro[0] && !Q.pop) { Q.pop = true; try { SFX.megaBurst && SFX.megaBurst(); } catch (e) {} flashScreen(0.3); }
+  C.look.lerp(pc, 1 - Math.exp(-8 * rdt)); C.k = 6;
+  if (t >= T.end) dmxEnd(Q, false); }
+
+/* ---------- finish (also used by Skip) ---------- */
+function dmxEnd(Q, abort) {
+  Q = Q || game.dmaxSeq; if (!Q || game.dmaxSeq !== Q) return; game.dmaxSeq = null; const f = Q.f;
+  try { if (Q.hid && Q.hid.state !== 'faint') advVis(Q.hid, true); } catch (e) {}
+  try {
+    if (Q.type === 'start') { if (f.state !== 'faint') { if (f.dmax) f.gscale = 2.4; else if (!abort) { applyDmax(f); f.gscale = 2.4; } else f.gscale = Q.gs0; f.pos.y = Q.y0; advVis(f, true); if (f.state !== 'faint') f.state = 'idle'; } else advVis(f, true); }
+    else { if (f.dmax) endDmax(f); f.gscale = 1; f.pos.y = Q.y0; f._dmxRev = false; if (f.state !== 'faint') advVis(f, true); }
+    f._recallK = 0;
+    if (!abort || Q.type === 'end') { if (f.state !== 'faint') { try { f.toIdle(); } catch (e) { f.state = 'idle'; } } }
+  } catch (e) { console.warn('dmax end', e); }
+  for (const o of Q.objs) { try { scene.remove(o); if (o.material) o.material.dispose(); else if (o.traverse) o.traverse(x => { try { x.material && x.material.dispose(); x.geometry && x.geometry.dispose(); } catch (e) {} }); } catch (e) {} } for (const g of (Q.geos || [])) { try { g.dispose(); } catch (e) {} }
+  if (Q.bub) Q.bub.remove(); if (Q.skip) Q.skip.remove(); if (!game.cine && !game.megaSeq) document.body.classList.remove('cine');
+  if (Q.type === 'end' && Q.ko && f.hp <= 0 && f.state !== 'faint') { f._dmxKO = true; try { koCheck(f); } catch (e) { console.warn('dmax ko', e); } }   /* now it faints, at its normal size */
+  try { buildHud(); } catch (e) {} }
+
 /* trainers' AI Mega Evolves partway through: below 60% HP or after ~15 s on the field */
 function advAiMegaOK(M) { if (!ADV.B) return true; const now = game.clock || 0; if (M._megaClk == null) M._megaClk = now; return M.hp < M.maxHp * 0.6 || now - M._megaClk > 15; }
 /* pixel-art wooden signpost (one tile wide) for map signs */
@@ -41706,6 +41955,8 @@ function frame(now) {
   if (game.slowmo > 0) { game.slowmo -= rdt; dt *= game.slowK || 0.35; if (game.slowmo <= 0) game.slowK = 0; }
   try { if (game.mode === 'battle') hypeTick(rdt); } catch (e) {}
   if (typeof advMegaFrame === 'function') { try { advMegaFrame(rdt); } catch (e) { console.warn('mega seq', e); game.megaSeq = null; } if (game.megaSeq && game.megaSeq.ph !== 'wait') dt = 0; }
+  try { if (typeof dmxSeqFrame === 'function') dmxSeqFrame(rdt); } catch (e) { console.warn('dmax seq', e); try { dmxEnd(game.dmaxSeq, true); } catch (er) { game.dmaxSeq = null; } }
+  if (game.dmaxSeq && game.dmaxSeq.ph !== 'wait') dt = 0;
   if (game.cine && game.mode === 'battle') { game.cine.t += rdt; if (!game.cine.special) dt *= 0.08; if (game.cine.tick) game.cine.tick(rdt); if (game.cine.special) { if (game.cine.t >= game.cine.dur + 3) { const F = game.cine.f; game.cine = null; document.body.classList.remove('cine'); if (F && F.state === 'ulting') F.toIdle(); } } else if (game.cine.t >= game.cine.dur) (game.cine.end || endUlt)(); }
   if (denyT > 0) denyT -= rdt;
   if (game.mode === 'intro') updateIntro(rdt);
@@ -41738,7 +41989,7 @@ function frame(now) {
   }
   if (!$('#menu').hidden) { drawPreview('you', rdt); if (game.modeType !== 'survival') drawPreview('opp', rdt); }
   netTick(rdt);
-  if (game.mode === 'battle') { previewAim(); if (game.timeLeft > 0 && !game.cine && !(game.megaSeq && game.megaSeq.ph !== 'wait')) { game.timeLeft -= rdt; if (game.timeLeft <= 0) timeUp(); } }
+  if (game.mode === 'battle') { previewAim(); if (game.timeLeft > 0 && !game.cine && !(game.megaSeq && game.megaSeq.ph !== 'wait') && !(game.dmaxSeq && game.dmaxSeq.ph !== 'wait')) { game.timeLeft -= rdt; if (game.timeLeft <= 0) timeUp(); } }
   const P = game.player, lowEl = $('#lowhp');
   if (P && !game.ai2 && P.state !== 'faint' && (game.mode === 'battle' || game.mode === 'paused')) {
     const r = P.hp / P.maxHp, low = r < 0.3;
