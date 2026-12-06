@@ -3893,13 +3893,13 @@ const MAX_FX = {
   ghost:(p, r) => ghostBurst(p, r),            /* Max Phantasm: a giant spectral face swallows the target */
   bug:(p, r) => flutterBurst(p, r),                                                                         /* Max Flutterby: a swarm of energy */
   psychic:(p, r) => { aColumn(p, '#ff6ac0', 13, 1.6, 0.6); later(0.2, () => { aDome(p, '#ff4fb0', r * 1.4, 1.0); aRings(p, '#ff9ad6', 5, r * 1.4, true); }); },                                  /* Max Mindstorm: a psychic orb crashes down */
-  fire:(p, r) => { aCracks(p, { r:r * 1.2, glow:'#ff7a1a', n:10 }); later(0.15, () => { aColumn(p, '#ff6a00', 12, 2.4, 1.1); aColumn(p, '#ffd36a', 10, 1.2, 0.9); typeBurst('fire', AVp(p, 1), 90, 15, 1.5); }); },   /* Max Flare: a pillar of fire erupts */
-  water:(p, r) => { aCracks(p, { r:r, glow:'#4fa8ff', n:8 }); later(0.15, () => { aColumn(p, '#4fa8ff', 13, 2.4, 1.1); aRings(p, '#7fd0ff', 5, r * 1.3); typeBurst('water', AVp(p, 1), 90, 15, 1.5); }); },          /* Max Geyser: a geyser blasts up */
+  fire:(p, r) => flareBurst(p, r),            /* Max Flare: a giant fireball crashes down and erupts into a pillar of fire */
+  water:(p, r) => geyserBurst(p, r),            /* Max Geyser: a massive stream of water from the user's mouth, with rain */
   grass:(p, r) => { aCracks(p, { r:r, glow:'#7fe05a', color:'#2a3a10', n:8 }); later(0.15, () => { aSpikes(p, { n:12, color:'#3f9a3a' }); typeBurst('grass', AVp(p, 1), 70, 12, 1.4); }); },                    /* Max Overgrowth: giant plants erupt */
   ground:(p, r) => { aCracks(p, { r:r * 1.5, glow:'#d8a040', n:12 }); later(0.15, () => { aSpikes(p, { n:12, color:'#a8803a' }); dust(p, 18); }); },                                                             /* Max Quake: the ground erupts */
   steel:(p, r) => { aCracks(p, { r:r, glow:'#c8d8e8', n:8 }); later(0.15, () => { aSpikes(p, { n:12, color:'#b8c4d0', add:true }); typeBurst('steel', AVp(p, 1), 60, 12, 1.2); }); },                               /* Max Steelspike: steel spikes erupt */
   flying:(p, r) => { aTornado(p, { r:r * 0.7, h:10, dur:1.3, type:'flying' }); typeBurst('flying', AVp(p, 1), 60, 12, 1.4); },                                                                                    /* Max Airstream: a whirlwind */
-  dragon:(p, r) => wyrmBurst(p, r),            /* Max Wyrmwind: a giant dragon of energy crashes down */
+  dragon:(p, r) => wyrmBurst(p, r),            /* Max Wyrmwind: a tornado of dragon energy */
 };
 /* ================= MAX FLUTTERBY (like the anime) =================
    Wind-up: a huge glowing swarm of lime moths gathers high above the target and spirals down in a tightening funnel.
@@ -4003,44 +4003,71 @@ function knuckleBurst(p, r) {   /* the fist lands: called at the moment of impac
   shockRing(g0, '#ff9a3c', r * 4.2, 0.5, 1); later(0.06, () => shockRing(g0, '#ffffff', r * 2.6, 0.35, 1));
   aDome(p, '#ff7a1a', r * 1.5, 0.7); aCracks(p, { r:r * 1.7, glow:'#ff8a3c', n:14 }); dust(p, 22); typeBurst('fighting', AVp(p, 1), 100, 16, 1.5);
 }
-/* ================= MAX WYRMWIND (Shenron) =================
-   The same green-and-gold Shenron as Dragon Rush (shenBuild): it dives out of the sky head first at the target, its long body forming behind it as it falls, jaws wide, eyes blazing.
-   It slams into the target circle (hit-stop, shock rings, dome, cracks), snaps its jaws shut, then crumbles from the tail into green-gold embers. */
-const WYR = { list:[] };
+/* ================= MAX WYRMWIND (like the anime: a TORNADO of dragon energy) =================
+   Wind-up: on the target circle a funnel of swirling dragon energy spins up (layers of green-white streaks turning against each other), growing wider and taller as the
+            delay runs out; three ribbons of dragon energy (bright heads, trails) coil up its walls, wind and debris spiral up, a dark storm cap churns at the top, bolts crackle inside
+   Impact:  the tornado SURGES: white flash, shock rings, dome, cracks, a burst of gold-green sparks; it keeps roaring for a moment, then unwinds into embers.
+   Tune: WYR (colours, height). */
+const WYR = { list:[], c0:'#eafff4', c1:'#38e08a', c2:'#22e08a', deep:'#0a2a1a', gold:'#ffe08a', H:13 };
+let wyrTex = null, wyrSpiralTex = null;
+function wyrInit() {   /* built on first use, NOT at load: ctex() needs texCache, which is declared ~600 lines further down (that was the texCache error) */
+  if (wyrTex) return;
+  wyrTex = ctex('wyr_swirl', 256, 128, g => {   /* streaks of energy plus a faint scale pattern */
+  let sd = 31; const rr = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 46; i++) { const x = rr() * 256, y = rr() * 128, w = 30 + rr() * 70; g.strokeStyle = 'rgba(' + (rr() < 0.5 ? '234,255,244' : '120,255,190') + ',' + (0.15 + rr() * 0.6) + ')'; g.lineWidth = 1 + rr() * 3.5; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + w * 0.5, y - 10 - rr() * 12, x + w, y - 4); g.stroke(); }
+  g.strokeStyle = 'rgba(200,255,225,0.14)'; g.lineWidth = 1; for (let y = 0; y < 128; y += 16) for (let x = (y / 16 % 2) * 8; x < 256; x += 16) { g.beginPath(); g.arc(x, y, 8, 0, Math.PI); g.stroke(); }
+  g.globalCompositeOperation = 'destination-in'; const m = g.createLinearGradient(0, 0, 0, 128); m.addColorStop(0, 'rgba(0,0,0,0.15)'); m.addColorStop(0.25, 'rgba(0,0,0,1)'); m.addColorStop(0.8, 'rgba(0,0,0,1)'); m.addColorStop(1, 'rgba(0,0,0,0.1)'); g.fillStyle = m; g.fillRect(0, 0, 256, 128);
+});
+wyrTex.wrapS = wyrTex.wrapT = THREE.RepeatWrapping;
+wyrSpiralTex = ctex('wyr_spiral', 256, 256, g => {   /* the vortex on the ground: spiral arms */
+  g.translate(128, 128); for (let a = 0; a < 5; a++) { g.save(); g.rotate(a * TAU / 5); const gr = g.createLinearGradient(0, 0, 120, 0); gr.addColorStop(0, 'rgba(234,255,244,0.9)'); gr.addColorStop(1, 'rgba(56,224,138,0)'); g.strokeStyle = gr; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); for (let r = 6; r <= 120; r += 6) { const th = r * 0.035; g.lineTo(Math.cos(th) * r, Math.sin(th) * r); } g.stroke(); g.restore(); }
+  const rg = g.createRadialGradient(0, 0, 0, 0, 0, 120); rg.addColorStop(0, 'rgba(234,255,244,0.7)'); rg.addColorStop(1, 'rgba(56,224,138,0)'); g.fillStyle = rg; g.beginPath(); g.arc(0, 0, 120, 0, TAU); g.fill();
+});
+}
+let _wyrDisc = null;
 function wyrmStart(x, z, delay, R, burstOnly, owner) {
-  const D = Math.max(0.35, delay || 0.7), dummy = owner || {}, prev = dummy._shen, S = shenBuild(dummy), low = settings.gfx === 'low';   /* the Dragon Rush dragon */
-  SHEN.list.delete(S); dummy._shen = prev;   /* shenTick must NOT drive this one: it flies along our own path */
-  const sc = Math.max(1.1, R * 0.5), tgt = new THREE.Vector3(x, 1.3, z), rt = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion); rt.y = 0; if (rt.lengthSq() < 1e-4) rt.set(1, 0, 0); rt.normalize(); if (Math.random() < 0.5) rt.negate();
-  const off = rt.clone().multiplyScalar(R * 2.6).setY(17), dv = off.clone().negate().normalize(), len0 = off.length(), head = new THREE.Vector3();   /* it comes in from the side and high up, so you see its whole length */
-  S.G.scale.setScalar(sc); S.G.rotation.order = 'YXZ'; S.G.rotation.set(-Math.atan2(dv.y, Math.hypot(dv.x, dv.z)), Math.atan2(dv.x, dv.z), 0); S.uD.value.copy(dv); S.uS.value = sc;
-  S.fade = 0; S.reveal = 0.4; S.uR.value = 0.4; S.jawA = 0.75; try { pdEyeFlash(S); } catch (e) {}
-  const W = { x, z, hit:!!burstOnly, T:burstOnly ? D : 0, bT:burstOnly ? 0 : -1, pulse:0, boom() { if (W.bT < 0) { W.bT = 0; S.pulse = 1; } W.hit = true; } }, tot = D + 1.5;
-  if (burstOnly) { S.reveal = SHEN.len; S.fade = 1; W.bT = 0; S.pulse = 1; }
-  const fxe = { life:tot, max:tot, obj:S.G, mats:S.mats.concat([S.eyeM]), upd:(t, dt) => {
-    W.T += dt; const T = W.T; if (!W.hit && T >= D + 0.25) W.boom(); if (W.bT >= 0) W.bT += dt;
-    S.t += dt; S.uT.value = S.t; try { pdEyeTick(S, dt); } catch (e) {} S.pulse = Math.max(0, S.pulse - dt * 4);
-    const boomed = W.bT >= 0, bT = Math.max(0, W.bT);
-    if (!boomed) { const u = clamp(T / D, 0, 1), e = Math.pow(u, 1.8); head.copy(tgt).addScaledVector(off, 1 - e); S.reveal = clamp(len0 * e / sc + 0.4, 0.4, SHEN.len); S.fade = Math.min(1, S.fade + dt * 8); S.jawA = 0.75 + Math.abs(Math.sin(S.t * 10)) * 0.25;
-      const n = Math.ceil(dt * (low ? 40 : 110)); for (let i = 0; i < n; i++) { const q = head.clone().addScaledVector(dv, -Math.random() * S.reveal * sc * 0.9); rushEmber(q.x + rand(-0.6, 0.6) * sc, q.y + rand(-0.5, 0.6) * sc, q.z + rand(-0.6, 0.6) * sc, rand(-1.5, 1.5), rand(0.5, 3), rand(-1.5, 1.5), rand(0.07, 0.18), rand(0.35, 0.7)); } }   /* green-gold fire pours off the body as it dives */
-    else { head.copy(tgt); S.jawA = Math.max(0.02, S.jawA - dt * 9);   /* the jaws snap shut on impact */
-      if (bT > 0.35) { if (S.reveal > 0.45) { const before = S.reveal; S.reveal = Math.max(0.4, S.reveal - dt * (SHEN.len / 0.3));   /* then the body crumbles from the tail into embers */
-          const n = Math.ceil(dt * (low ? 140 : 360)); for (let i = 0; i < n; i++) { const uu = S.reveal + Math.random() * (before - S.reveal + 0.6), q = head.clone().addScaledVector(dv, -uu * sc * 0.95); rushEmber(q.x + rand(-0.5, 0.5) * sc, q.y + rand(-0.4, 0.5) * sc, q.z + rand(-0.5, 0.5) * sc, rand(-1.5, 1.5), rand(1, 4), rand(-1.5, 1.5), rand(0.06, 0.16), rand(0.4, 0.8)); } }
-        else S.fade = Math.max(0, S.fade - dt * 2.4); } }
-    S.G.position.copy(head); S.uO.value.copy(head); S.uR.value = S.reveal; S.uF.value = S.fade * (1 + 0.4 * S.pulse); S.eyeM.opacity = S.fade; if (S.jaw) S.jaw.rotation.x = S.jawA;
-    try { game.lightReqs.push({ pos:head.clone(), color:'#22e08a', int:(boomed ? 5 * Math.max(0, 1 - bT / 0.6) : 2.4) * S.fade }); } catch (e) {}
-    if (t >= 1 || (boomed && S.fade <= 0)) { if (!W.done) { W.done = true; S.G.traverse(o => { if (o.geometry) o.geometry.dispose(); }); const j = WYR.list.indexOf(W); if (j >= 0) WYR.list.splice(j, 1); fxe.life = Math.min(fxe.life, 0); } } } };
+  wyrInit();
+  const D = Math.max(0.35, delay || 0.7), low = settings.gfx === 'low', H = WYR.H, root = new THREE.Group(), mats = [], geos = []; scene.add(root);
+  const layers = []; [[1.55, 0.38, '#eafff4', 2, 6], [1.4, 0.3, WYR.c1, 3, -8], [1.25, 0.24, '#aaffd6', 4, 11]].forEach(([k, op, col, rep, spd]) => { const geo = new THREE.CylinderGeometry(R * k, R * 0.2, H, 40, 1, true); geo.translate(0, H / 2, 0); geos.push(geo);
+    const tx = wyrTex.clone(); tx.needsUpdate = true; tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.repeat.set(rep, 1); const mat = new THREE.MeshBasicMaterial({ map:tx, color:col, transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide, blending:THREE.AdditiveBlending }), me = new THREE.Mesh(geo, mat);
+    me.position.set(x, 0, z); me.renderOrder = 6; me.frustumCulled = false; root.add(me); mats.push(mat); layers.push({ me, mat, op, spd, tx }); });
+  const dgeo = new THREE.CircleGeometry(1, 40); dgeo.rotateX(-Math.PI / 2); geos.push(dgeo); const dmat = new THREE.MeshBasicMaterial({ map:wyrSpiralTex, color:'#ffffff', transparent:true, opacity:0, depthWrite:false, side:THREE.DoubleSide, blending:THREE.AdditiveBlending, polygonOffset:true, polygonOffsetFactor:-2, polygonOffsetUnits:-2 }), disc = new THREE.Mesh(dgeo, dmat); disc.position.set(x, 0.06, z); disc.renderOrder = 3; root.add(disc); mats.push(dmat);
+  const heads = []; for (let i = 0; i < 3; i++) { const q = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:'#eafff4', transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, opacity:0 })); q.renderOrder = 9; root.add(q); mats.push(q.material); heads.push(q); }
+  const W = { x, z, hit:!!burstOnly, T:burstOnly ? D : 0, bT:burstOnly ? 0 : -1, boom() { if (W.bT < 0) W.bT = 0; W.hit = true; } }, tot = D + 3.2; let bolt = 0, ring = 0;
+  const ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
+  const fxe = { life:tot, max:tot, obj:root, mats, upd:(t, dt) => { dt = dt || 0.016; W.T += dt; const T = W.T; if (!W.hit && T >= D + 0.25) W.boom(); if (W.bT >= 0) W.bT += dt;
+    const boomed = W.bT >= 0, bT = Math.max(0, W.bT), grow = ease(T / D), surge = boomed ? 1 + 0.3 * Math.max(0, 1 - bT / 0.3) : 1, out = boomed ? clamp(1 - (bT - 1.1) / 0.8, 0, 1) : 1, k = (burstOnly ? 1 : (0.35 + 0.65 * grow)) * out;
+    const sx = (burstOnly ? 1 : 0.15 + 0.85 * grow) * surge, sy = burstOnly ? 1 : 0.25 + 0.75 * grow;
+    layers.forEach((L, i) => { L.me.scale.set(sx, sy, sx); L.me.rotation.y += dt * L.spd * (0.6 + grow) * (boomed ? 1.6 : 1); L.tx.offset.y -= dt * 0.35; L.mat.opacity = L.op * k * (boomed ? 1.25 : 1) * (0.85 + 0.15 * Math.sin(T * 20 + i)); });
+    disc.scale.set(R * 1.7 * sx, 1, R * 1.7 * sx); disc.rotation.y -= dt * (5 + 4 * grow); dmat.opacity = 0.75 * k;
+    const hh = H * sy, rAt = h => R * (0.28 + 1.22 * (h / H)) * sx;
+    heads.forEach((q, n) => { const s = (T * 0.55 + n / 3) % 1, h = s * hh, r = rAt(h) * 0.95, th = n * TAU / 3 + T * 5.5 + h * 0.9; q.position.set(x + Math.cos(th) * r, h, z + Math.sin(th) * r); q.scale.setScalar((1.2 + 0.4 * Math.sin(T * 14 + n)) * (0.5 + 0.5 * k)); q.material.opacity = 0.9 * k;   /* three ribbons of dragon energy coil up the walls */
+      if (game.mode !== 'paused') for (let j = 0; j < (low ? 2 : 4); j++) { const hs = Math.max(0, h - rand(0, 0.5)), rs = rAt(hs) * 0.95, ths = n * TAU / 3 + T * 5.5 + hs * 0.9 - rand(0, 0.25); glowP.emit({ x:x + Math.cos(ths) * rs, y:hs, z:z + Math.sin(ths) * rs, vx:-Math.sin(ths) * 3, vy:rand(0.5, 2), vz:Math.cos(ths) * 3, drag:1.4, life:rand(0.3, 0.55), s0:rand(0.35, 0.6), s1:0.05, c0:n % 2 ? '#ffffff' : WYR.c0, c1:n === 1 ? WYR.gold : WYR.c1, a:0.95 }); } });
+    if (game.mode !== 'paused') {
+      const cnt = r => { const q = r * dt; return Math.floor(q) + (Math.random() < q % 1 ? 1 : 0); };
+      for (let i = cnt((low ? 90 : 220) * k); i > 0; i--) { const h = rand(0, hh), r = rAt(h) * rand(0.7, 1.05), th = rand(0, TAU);   /* wind streaks */
+        glowP.emit({ x:x + Math.cos(th) * r, y:h, z:z + Math.sin(th) * r, vx:-Math.sin(th) * 10, vy:rand(1, 4), vz:Math.cos(th) * 10, drag:1.1, life:0.5, s0:rand(0.3, 0.7), s1:0.08, c0:Math.random() < 0.5 ? '#ffffff' : WYR.c0, c1:WYR.c1, a:0.85 }); }
+      for (let i = cnt((low ? 14 : 38) * k); i > 0; i--) { const th = rand(0, TAU), r = R * rand(1.2, 1.7) * sx;   /* the churning storm cap at the top */
+        smokeP.emit({ x:x + Math.cos(th) * r, y:hh * rand(0.85, 1.02), z:z + Math.sin(th) * r, vx:-Math.sin(th) * 6, vy:rand(-0.5, 1), vz:Math.cos(th) * 6, drag:1.4, life:0.8, s0:rand(1.2, 1.8), s1:rand(2.4, 3.4), c0:'#1f5a3a', c1:WYR.deep, a:0.55 }); }
+      for (let i = cnt((low ? 14 : 40) * k * grow); i > 0; i--) { const th = rand(0, TAU), r = R * rand(0.3, 1.2);   /* debris sucked up */
+        atlasN.emit({ x:x + Math.cos(th) * r, y:0.3, z:z + Math.sin(th) * r, vx:-Math.sin(th) * 7, vy:rand(5, 10), vz:Math.cos(th) * 7, grav:2, drag:0.8, life:rand(0.6, 1), s0:rand(0.2, 0.4), s1:0.15, spin:rand(-10, 10), tile:5, c0:'#9aa890', c1:'#3a4636', a:1 }); }
+      bolt -= dt; if (bolt <= 0 && k > 0.3) { bolt = rand(0.08, 0.16) / (1 + (boomed ? 1 : 0)); const h = rand(0.2, 0.9) * hh, th = rand(0, TAU), r = rAt(h) * 0.5, h2 = h + rand(-1.5, 2.5), th2 = th + rand(0.6, 1.4); try { lightning(AV(x + Math.cos(th) * r, h, z + Math.sin(th) * r), AV(x + Math.cos(th2) * r * 1.8, h2, z + Math.sin(th2) * r * 1.8), '#eafff4', 0.07, 0.14, 1); } catch (e) {} }
+      ring -= dt; if (ring <= 0 && grow > 0.3) { ring = 0.3; try { shockRing(AV(x, 0.1, z), WYR.c1, R * (1.6 + 0.8 * grow), 0.4, 0.55); dust(AV(x, 0, z), 2); } catch (e) {} }
+      if (boomed && bT < 0.7) for (let i = cnt(90); i > 0; i--) { const th = rand(0, TAU), sp = rand(6, 15); rushEmber(x + Math.cos(th) * R * 0.5, rand(0.3, 2), z + Math.sin(th) * R * 0.5, -Math.sin(th) * sp * 0.6 + Math.cos(th) * sp * 0.5, rand(4, 12), Math.cos(th) * sp * 0.6 + Math.sin(th) * sp * 0.5, rand(0.08, 0.2), rand(0.5, 1)); }   /* sparks flung off the surge */
+    }
+    try { game.lightReqs.push({ pos:AV(x, hh * 0.4, z), color:WYR.c2, int:(boomed ? 4.5 * Math.max(0, 1 - bT / 0.9) + 1.6 : 2.4 * grow) * out }); } catch (e) {}
+    if (t >= 0.999 || (boomed && out <= 0)) { if (!W.done) { W.done = true; for (const g of geos) g.dispose(); const j = WYR.list.indexOf(W); if (j >= 0) WYR.list.splice(j, 1); fxe.life = Math.min(fxe.life, 0); } } } };
   W.fx = fxe; game.fx.push(fxe); WYR.list.push(W); return W;
 }
-function wyrmBurst(p, r) {   /* Shenron lands: called at the moment of impact */
+function wyrmBurst(p, r) {   /* the tornado erupts: called at the moment of impact */
   WYR.list = WYR.list.filter(s => game.fx.includes(s.fx)); let s = null, best = 12;
   for (const f of WYR.list) { const d = Math.hypot(f.x - p.x, f.z - p.z); if (!f.hit && d < best) { best = d; s = f; } }
   if (s) s.boom(); else wyrmStart(p.x, p.z, 0.7, r, true);
   const g0 = AVp(p, 0.1);
   try { game.slowmo = 0.1; game.slowK = 0.25; } catch (e) {}   /* hit-stop */
-  kick(1.0, 10, 0.9); flash(AVp(p, 2), '#7dffc0', 9, 0.4);
+  kick(1.0, 10, 0.9); flash(AVp(p, 2), '#caffe4', 9, 0.4);
   shockRing(g0, '#7dffc0', r * 4.2, 0.5, 1); later(0.06, () => shockRing(g0, '#fff1b0', r * 2.6, 0.35, 1));
-  aDome(p, '#22e08a', r * 1.5, 0.8); aCracks(p, { r:r * 1.6, glow:'#7dffc0', color:'#06281a', n:12 }); aTornado(p, { r:r * 0.85, h:11, dur:1.3, type:'dragon', c0:'#eafff4', c1:'#22e08a' }); dust(p, 14);
-  for (let i = 0; i < 90; i++) { const a = rand(0, TAU), sp = rand(4, 14); rushEmber(p.x, 0.8, p.z, Math.sin(a) * sp, rand(2, 9), Math.cos(a) * sp, rand(0.08, 0.2), rand(0.5, 1)); }   /* green-gold sparks fly out of the crater */
+  aDome(p, WYR.c2, r * 1.5, 0.8); aCracks(p, { r:r * 1.6, glow:'#7dffc0', color:'#06281a', n:12 }); dust(p, 14);
 }
 /* ================= MAX OOZE (like the anime) =================
    Wind-up: a giant glob of toxic sludge (wobbling, bubbling, dripping, stretched into a teardrop as it falls) drops out of the sky onto the target.
@@ -4153,6 +4180,24 @@ function ghostBurst(p, r) {   /* the spectre lands: called at the moment of impa
   shockRing(g0, '#8a5cff', r * 4, 0.55, 0.9); later(0.08, () => shockRing(g0, '#e9dcff', r * 2.4, 0.4, 0.9)); aDome(p, '#3a2a80', r * 1.6, 0.9); later(0.05, () => aDome(p, '#b9a0ff', r * 1.0, 0.5)); typeBurst('ghost', AVp(p, 1), 80, 14, 1.4);
   for (let i = 0; i < 22; i++) { const a = rand(0, TAU), sp = rand(1, 5); try { smokeP.emit({ x:p.x, y:0.5, z:p.z, vx:Math.cos(a) * sp, vy:rand(0.5, 3), vz:Math.sin(a) * sp, life:rand(0.8, 1.4), s0:rand(1, 1.8), s1:rand(3, 5), c0:'#2a1050', c1:'#0c0418', a:0.55 }); } catch (e) {} }
 }
+/* ======================================================================
+   MAX MOVE REMAKE PROGRESS  (note for any AI/dev continuing this work)
+   Task when asked "do next dynamax move that doesn't have unique animation":
+   pick the FIRST type in TODO below, build it in the same style as the DONE ones, then move it to DONE.
+   DONE (unique anime-style effect): bug (Flutterby), fighting (Knuckle), dragon (Wyrmwind, Shenron),
+        poison (Ooze), ghost (Phantasm), dark (Darkness), fire (Max Flare, flamethrower), water (Max Geyser).
+   TODO, still the old generic MAX_FX entry (in this order): electric (Max Lightning), psychic (Max Mindstorm),
+        normal (Max Strike), grass (Max Overgrowth), ground (Max Quake), ice (Max Hailstorm), rock (Max Rockfall),
+        flying (Max Airstream), steel (Max Steelspike), fairy (Max Starfall).
+   PATTERN used by every DONE move (copy it, see the MAX DARKNESS block right below as the template):
+     1. xxxStart(x, z, delay, R, burstOnly): wind-up object pushed to game.fx during the move's delay. Register it in a list (e.g. DRK.list) so the burst can find it.
+     2. xxxBurst(p, r): called from MAX_FX at impact. It finds the nearest un-hit wind-up and triggers its boom(), or calls xxxStart(..., true) if none exists, then hit-stop, kick, flash, shockRing, aDome, aCracks, typeBurst, dust, smoke via later().
+     3. In MAX_FX replace the type's entry with  type:(p, r) => xxxBurst(p, r),
+     4. Add the type to the sky-ball exclusion list (the condition ending  && m.type !== 'dark')  so the generic falling ball does not also spawn.
+     5. Add a hook before  if (m.dragonPulse)  :  if (m.fx === 'max' && m.type === 'X') try { xxxStart(x, z, m.delay, m.radius || 3.4); } catch (e) {...}
+   RULES: THREE r128 only (no CapsuleGeometry). Respect IS_PHONE / settings.gfx === 'low'. Dispose geometries/materials at t >= 1. Guard against NaN. Keep everything in this one file.
+   TESTING: the 3D engine cannot load in a sandbox, so stub-test the block in node vm (stub THREE, game.fx, glowP, etc.).
+   ====================================================================== */
 /* ================= MAX DARKNESS (like the anime) =================
    Wind-up: a huge black void orb swells in the sky above the target, ringed by a spinning accretion halo, crackling with violet lightning and sucking dark motes into itself, then falls.
    Impact:  it collapses in on itself for a heartbeat (everything is pulled inward), then detonates: a black-and-violet dome, shock rings, glowing cracks, and shadow claws tear up out of the ground and writhe before sinking away. */
@@ -4207,6 +4252,139 @@ function darkBurst(p, r) {   /* the void lands: called at the moment of impact *
     for (let i = 0; i < 20; i++) { const a = rand(0, TAU), sp = rand(1, 5); try { smokeP.emit({ x:p.x, y:0.5, z:p.z, vx:Math.cos(a) * sp, vy:rand(0.5, 3), vz:Math.sin(a) * sp, life:rand(0.8, 1.4), s0:rand(1, 1.8), s1:rand(3, 5), c0:'#1a0630', c1:'#04010a', a:0.6 }); } catch (e) {} }
   });
 }
+/* ================= MAX FLARE (like the anime: the Dynamaxed Pokémon scorches the foe with a massive flamethrower) =================
+   Wind-up: fire gathers in the user's mouth, then a thick roaring jet of flame erupts and races across the field - white-hot core, yellow and red skins,
+            billows of fire rolling along it, a hail of sparks and smoke - widening as it goes.
+   Impact:  the jet reaches the target and engulfs it in a fireball; flames boil up from the scorched ground, shock rings and a dome roll out,
+            and the jet keeps pouring for a moment before it dies away. */
+const FLR = { list:[] }, _flq = new THREE.Quaternion(), _fld = new THREE.Vector3(), _flUp = new THREE.Vector3(0, 1, 0), _flo = new THREE.Vector3(), _flt = new THREE.Vector3(), _fl1 = new THREE.Vector3(), _fl2 = new THREE.Vector3(), _flw = new THREE.Vector3();
+function flareStart(x, z, delay, R, burstOnly, owner) {
+  const D = Math.max(0.35, delay || 0.7), low = IS_PHONE || settings.gfx === 'low', grp = new THREE.Group(), gnd = new THREE.Group(), mats = [], geos = [];
+  const mk = (c, op, add, side) => { const m = new THREE.MeshBasicMaterial({ color:c, transparent:true, opacity:op, depthWrite:false, blending:add ? fxBlend() : THREE.NormalBlending, side:side || THREE.FrontSide }); mats.push(m); return m; };
+  const sp = (c, op) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:c, transparent:true, opacity:op, depthWrite:false, blending:fxBlend() })); mats.push(s.material); return s; };
+  const cyG = new THREE.CylinderGeometry(1, 0.3, 1, 18, 1, true), sG = new THREE.SphereGeometry(1, 20, 14), cG = new THREE.CircleGeometry(1, 40); geos.push(cyG, sG, cG);   /* the jet: narrow at the mouth (-y), wide at the target (+y) */
+  const layers = [['#fff4c8', 0.42, 0.95], ['#ffb02e', 0.72, 0.62], ['#ff4a0a', 1.0, 0.36]].map(([c, w, op]) => { const m = new THREE.Mesh(cyG, mk(c, op, true, THREE.DoubleSide)); grp.add(m); return { m, w, op }; });
+  const NS = low ? 10 : 18, bil = []; for (let i = 0; i < NS; i++) { const s = sp(i % 3 ? '#ff8a1e' : '#ffd25a', 0.5); grp.add(s); bil.push({ s, ph:Math.random(), a:rand(-1, 1), b:rand(-1, 1) }); }
+  const muzzle = sp('#ffb43a', 0), muzzle2 = sp('#fff0b0', 0); grp.add(muzzle, muzzle2); scene.add(grp);
+  const ball = new THREE.Mesh(sG, mk('#ffb02e', 0, true)), core = new THREE.Mesh(sG, mk('#fff0b0', 0, true)), disc = new THREE.Mesh(cG, mk('#ff5a10', 0, true, THREE.DoubleSide)), ballGlow = sp('#ff7a1a', 0);
+  disc.rotation.x = -Math.PI / 2; disc.position.y = 0.07; ball.position.y = core.position.y = ballGlow.position.y = 1.2; gnd.add(disc, ball, core, ballGlow); gnd.position.set(x, 0, z); scene.add(gnd);
+  const K = { x, z, hit:!!burstOnly, T:burstOnly ? D : 0, bT:burstOnly ? 0 : -1, lt:0, boom() { K.hit = true; if (K.bT < 0) K.bT = 0; } }, tot = D + 2.0;
+  const fxe = { life:tot, max:tot, obj:grp, mats, upd:(t, dt) => {
+    K.T += dt; const T = K.T; if (!K.hit && T >= D + 0.25) K.boom(); if (K.bT >= 0) K.bT += dt;
+    const boomed = K.bT >= 0, bT = Math.max(0, K.bT); _flt.set(x, 1.1, z);
+    if (owner && owner.pos && owner.state !== 'faint') { const H = owner.bodyH || 1.5, dx = x - owner.pos.x, dz = z - owner.pos.z, dl = Math.hypot(dx, dz) || 1; _flo.set(owner.pos.x + dx / dl * H * 0.4, owner.pos.y + H * 0.62, owner.pos.z + dz / dl * H * 0.4); }   /* the jet leaves the user's mouth */
+    else _flo.set(x, 2.2, z - 9);
+    _fld.copy(_flt).sub(_flo); const L = Math.max(1, _fld.length()); _fld.multiplyScalar(1 / L); _flq.setFromUnitVectors(_flUp, _fld);
+    const ext = clamp((T - 0.12) / (D - 0.17), 0, 1), e = 1 - (1 - ext) * (1 - ext), fade = boomed ? 1 - clamp((bT - 0.9) / 0.5, 0, 1) : 1, len = Math.max(0.01, L * e), rEnd = R * 0.95 * (0.35 + 0.65 * e);
+    grp.visible = ext > 0 && fade > 0;
+    layers.forEach((q, i) => { const w = rEnd * q.w * (1 + 0.06 * Math.sin(T * 35 + i * 2)); q.m.position.copy(_flo).addScaledVector(_fld, len / 2); q.m.quaternion.copy(_flq); q.m.scale.set(w, len, w); q.m.material.opacity = q.op * fade * (0.85 + 0.15 * Math.sin(T * 44 + i)); });
+    _fl1.set(-_fld.z, 0, _fld.x); if (_fl1.length() < 0.001) _fl1.set(1, 0, 0); _fl1.normalize(); _fl2.set(_fld.y * _fl1.z - _fld.z * _fl1.y, _fld.z * _fl1.x - _fld.x * _fl1.z, _fld.x * _fl1.y - _fld.y * _fl1.x);   /* two directions across the jet */
+    bil.forEach(b => { const ph = (b.ph + T * 1.9) % 1, r = rEnd * (0.3 + 0.7 * ph * e), at = Math.sin(ph * Math.PI); b.s.position.copy(_flo).addScaledVector(_fld, ph * len).addScaledVector(_fl1, b.a * r * 0.6).addScaledVector(_fl2, b.b * r * 0.6); b.s.scale.setScalar(Math.max(0.01, r * 2.7 * (0.55 + 0.45 * at))); b.s.material.opacity = 0.55 * fade * at; });   /* fire rolls along the jet */
+    { const m = clamp(T / 0.12, 0, 1) * fade, fl = 0.85 + 0.15 * Math.sin(T * 40), H = (owner && owner.bodyH) || 1.5; muzzle.position.copy(_flo); muzzle2.position.copy(_flo); muzzle.scale.setScalar(H * 1.5 * m * fl); muzzle2.scale.setScalar(H * 0.8 * m * fl); muzzle.material.opacity = 0.85 * m; muzzle2.material.opacity = 0.9 * m; }   /* the glowing mouth */
+    if (grp.visible) {
+      for (let i = 0; i < (low ? 6 : 14); i++) { const s = rand(0, len), r = rEnd * (0.3 + 0.7 * s / L); glowP.emit({ x:_flo.x + _fld.x * s + rand(-1, 1) * r * 0.5, y:_flo.y + _fld.y * s + rand(-1, 1) * r * 0.5, z:_flo.z + _fld.z * s + rand(-1, 1) * r * 0.5, vx:_fld.x * rand(14, 24) + rand(-2, 2), vy:_fld.y * rand(14, 24) + rand(-1, 3), vz:_fld.z * rand(14, 24) + rand(-2, 2), drag:0.3, life:rand(0.25, 0.5), s0:r * 0.5, s1:0.1, c0:'#ffd36a', c1:'#ff3a0a' }); }   /* sparks and flame shed along the jet */
+      if (Math.random() < 0.6) { const s = rand(len * 0.4, len), r = rEnd * (0.3 + 0.7 * s / L); smokeP.emit({ x:_flo.x + _fld.x * s, y:_flo.y + _fld.y * s + r * 0.5, z:_flo.z + _fld.z * s, vx:rand(-1, 1), vy:rand(1.5, 4), vz:rand(-1, 1), life:rand(0.8, 1.3), s0:r * 0.7, s1:r * 1.8, c0:'#3a2418', c1:'#0c0806', a:0.45 }); }
+      K.lt -= dt; if (K.lt <= 0) { K.lt = 0.1; flash(new THREE.Vector3(x, 1.2, z), '#ff9a3a', 6, 0.25); } }   /* the jet lights up the field */
+    if (!boomed) { disc.material.opacity = 0.1 + 0.25 * ext; disc.scale.setScalar(R * (0.8 + 0.4 * ext)); ball.material.opacity = 0; core.material.opacity = 0; ballGlow.material.opacity = 0; }
+    else {   /* engulfed in a fireball; the ground burns */
+      const g = clamp(1 - bT / 1.6, 0, 1); disc.material.opacity = 0.7 * g * (0.8 + 0.2 * Math.sin(T * 30)); disc.scale.setScalar(R * (1.5 + bT * 0.5));
+      ball.scale.setScalar(R * (0.4 + 1.3 * clamp(bT / 0.25, 0, 1))); ball.material.opacity = 0.7 * (1 - clamp(bT / 0.6, 0, 1)); core.scale.setScalar(R * (0.2 + 0.7 * clamp(bT / 0.18, 0, 1))); core.material.opacity = 0.9 * (1 - clamp(bT / 0.3, 0, 1)); ballGlow.scale.setScalar(R * 5 * (0.5 + clamp(bT / 0.3, 0, 1))); ballGlow.material.opacity = 0.7 * (1 - clamp(bT / 0.8, 0, 1));
+      if (bT < 1.5) for (let n = 0; n < (low ? 3 : 9); n++) { const a = rand(0, TAU), rr = R * rand(0.1, 1.4); glowP.emit({ x:x + Math.cos(a) * rr, y:0.2, z:z + Math.sin(a) * rr, vx:rand(-1, 1), vy:rand(5, 12), vz:rand(-1, 1), drag:0.7, life:rand(0.6, 0.9), s0:rand(0.9, 1.6), s1:0.1, c0:'#ffd36a', c1:'#ff3a0a' }); }
+      if (bT < 0.25) for (let n = 0; n < (low ? 8 : 20); n++) { const sp2 = rand(10, 18); glowP.emit({ x:x, y:rand(0.5, 2), z:z, vx:_fld.x * sp2 + rand(-6, 6), vy:rand(1, 6), vz:_fld.z * sp2 + rand(-6, 6), drag:0.5, life:rand(0.4, 0.8), s0:rand(0.6, 1.2), s1:0.1, c0:'#ffd36a', c1:'#ff3a0a' }); } }   /* flame splashes on past the target */
+    if (t >= 1 && !K.done) { K.done = true; geos.forEach(g => g.dispose()); scene.remove(gnd); const j = FLR.list.indexOf(K); if (j >= 0) FLR.list.splice(j, 1); } } };
+  K.fx = fxe; game.fx.push(fxe); FLR.list.push(K); return K;
+}
+function flareBurst(p, r) {   /* the jet reaches the target: called at the moment of impact */
+  FLR.list = FLR.list.filter(s => game.fx.includes(s.fx)); let s = null, best = 12;
+  for (const f of FLR.list) { const d = Math.hypot(f.x - p.x, f.z - p.z); if (!f.hit && d < best) { best = d; s = f; } }
+  if (s) s.boom(); else flareStart(p.x, p.z, 0.7, r, true, null);
+  const g0 = AVp(p, 0.1);
+  try { game.slowmo = 0.12; game.slowK = 0.2; } catch (e) {}   /* a beat of hit-stop as it lands */
+  kick(1.1, 10, 0.9); flash(AVp(p, 2.5), '#ffd27a', 12, 0.5); try { flashScreen(0.25); } catch (e) {}
+  shockRing(g0, '#ffb347', r * 4.4, 0.55, 1); later(0.07, () => shockRing(g0, '#ff5a1a', r * 3, 0.4, 1));
+  aDome(p, '#ff7a1a', r * 1.7, 0.8); aColumn(p, '#ff6a00', 9, 2.0, 0.9); aCracks(p, { r:r * 1.5, glow:'#ff7a1a', color:'#2a0e04', n:12 }); typeBurst('fire', AVp(p, 1), 110, 16, 1.6); bigBoom(AVp(p, 1.5), 'fire', 4); dust(p, 8);
+  for (let i = 0; i < 30; i++) { const a = rand(0, TAU), sp = rand(3, 10); glowP.emit({ x:p.x, y:0.5, z:p.z, vx:Math.cos(a) * sp, vy:rand(5, 14), vz:Math.sin(a) * sp, drag:0.4, life:rand(0.9, 1.5), s0:rand(0.3, 0.6), s1:0.05, c0:'#ffd36a', c1:'#ff3a0a' }); }   /* embers rain out */
+  for (let i = 0; i < 14; i++) { const a = rand(0, TAU), sp = rand(1, 5); try { smokeP.emit({ x:p.x, y:0.5, z:p.z, vx:Math.cos(a) * sp, vy:rand(2, 6), vz:Math.sin(a) * sp, life:rand(0.9, 1.5), s0:rand(1, 1.8), s1:rand(3, 5), c0:'#3a2418', c1:'#0c0806', a:0.5 }); } catch (e) {} }
+}
+
+/* ================= MAX GEYSER (like the anime: the Dynamaxed Pokémon launches a massive stream of water from its mouth at the foe, and rain pours down over the field) =================
+   Wind-up: water gathers into a bright orb at the user's mouth, then a thick torrent erupts and races across the field to the target - white core, cyan and deep-blue skins streaming and
+            twisting along it, foam rolling along its length, spray and mist flying off - widening as it goes. A downpour starts to fall over the whole field.
+   Impact:  the stream crashes into the target: a white burst, a crown of water that rises and collapses, a geyser column, shock rings and ripples rolling out over the wet ground.
+            The stream keeps pouring for a moment and then thins out; the rain eases off into drifting mist. (The game's own rain weather starts on the hit, as before.)
+   Tune: GEY (colours). */
+const GEY = { list:[], core:'#ffffff', mid:'#8fe3ff', deep:'#1f78ff', foam:'#eaf8ff', rain:'#cfe9ff' }, _gyq = new THREE.Quaternion(), _gyd = new THREE.Vector3(), _gyUp = new THREE.Vector3(0, 1, 0), _gyo = new THREE.Vector3(), _gyt = new THREE.Vector3(), _gy1 = new THREE.Vector3(), _gy2 = new THREE.Vector3();
+let _geyTex = null;
+function geyTex() {   /* the water-flow texture: built on first use, NOT at load (ctex needs texCache, which does not exist yet while the game loads) */
+  if (!_geyTex) _geyTex = ctex('gey_flow', 128, 256, g => {
+    let sd = 77; const rr = () => (sd = (sd * 9301 + 49297) % 233280) / 233280;
+    g.fillStyle = 'rgba(255,255,255,0.2)'; g.fillRect(0, 0, 128, 256); g.lineCap = 'round';
+    for (let i = 0; i < 80; i++) { const x = rr() * 128, y = rr() * 256, l = 30 + rr() * 120, sl = (rr() - 0.5) * 20; g.strokeStyle = 'rgba(255,255,255,' + (0.2 + rr() * 0.7) + ')'; g.lineWidth = 1 + rr() * 3.5; for (const ox of [-128, 0, 128]) { g.beginPath(); g.moveTo(x + ox, y); g.lineTo(x + ox + sl, y + l); g.stroke(); } }   /* streaming water */
+    for (let i = 0; i < 24; i++) { const x = rr() * 128, y = rr() * 256, r = 4 + rr() * 9; for (const ox of [-128, 0, 128]) { const gr = g.createRadialGradient(x + ox, y, 0, x + ox, y, r); gr.addColorStop(0, 'rgba(255,255,255,0.7)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x + ox - r, y - r, r * 2, r * 2); } }   /* foam */
+  }, true);
+  return _geyTex;
+}
+function geyserStart(x, z, delay, R, burstOnly, owner) {
+  const D = Math.max(0.35, delay || 0.7), low = IS_PHONE || settings.gfx === 'low', grp = new THREE.Group(), gnd = new THREE.Group(), mats = [], geos = [], texs = [];
+  const mk = (c, op, add, side) => { const m = new THREE.MeshBasicMaterial({ color:c, transparent:true, opacity:op, depthWrite:false, blending:add ? fxBlend() : THREE.NormalBlending, side:side || THREE.FrontSide }); mats.push(m); return m; };
+  const sp = (c, op) => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:c, transparent:true, opacity:op, depthWrite:false, blending:fxBlend() })); mats.push(s.material); return s; };
+  const cyG = new THREE.CylinderGeometry(1, 0.3, 1, 20, 1, true), sG = new THREE.SphereGeometry(1, 20, 14), cG = new THREE.CircleGeometry(1, 40), wG = new THREE.CylinderGeometry(1, 1, 1, 36, 1, true); geos.push(cyG, sG, cG, wG);   /* the stream: narrow at the mouth (-y), wide at the target (+y) */
+  const tex = geyTex(), flow = (rx, ry) => { const t = tex.clone(); t.needsUpdate = true; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); texs.push(t); return t; };
+  const layers = [[GEY.core, 0.4, 0.9, true, 2, 3.2], [GEY.mid, 0.68, 0.72, true, 3, 2.4], [GEY.deep, 1.0, 0.6, false, 4, 1.7]].map(([c, w, op, add, rep, spd]) => { const m = mk(c, op, add, THREE.DoubleSide); m.map = flow(rep, 3); const me = new THREE.Mesh(cyG, m); grp.add(me); return { m:me, w, op, spd, rep, tx:m.map }; });
+  const NS = low ? 10 : 18, bil = []; for (let i = 0; i < NS; i++) { const s = sp(i % 3 ? GEY.foam : '#9fdcff', 0.5); grp.add(s); bil.push({ s, ph:Math.random(), a:rand(-1, 1), b:rand(-1, 1) }); }   /* foam rolling along the stream */
+  const muzzle = sp('#7fd0ff', 0), muzzle2 = sp('#ffffff', 0); grp.add(muzzle, muzzle2); scene.add(grp);
+  const ball = new THREE.Mesh(sG, mk('#7fe0ff', 0, true)), core = new THREE.Mesh(sG, mk('#ffffff', 0, true)), disc = new THREE.Mesh(cG, mk('#2a8cff', 0, true, THREE.DoubleSide)), ballGlow = sp('#4fa8ff', 0), crown = new THREE.Mesh(wG, mk('#bfeaff', 0, true, THREE.DoubleSide));
+  crown.material.map = flow(3, 1); crown.visible = false; disc.rotation.x = -Math.PI / 2; disc.position.y = 0.07; ball.position.y = core.position.y = ballGlow.position.y = 1.2; gnd.add(disc, ball, core, ballGlow, crown);
+  const NR = low ? 110 : 260, RS = 22, RH = 20, rs = [], rpos = new Float32Array(NR * 6); for (let i = 0; i < NR; i++) rs.push({ x:rand(-RS, RS), z:rand(-RS, RS), y:rand(0, RH), v:rand(34, 48), l:rand(1.2, 2.4) });   /* the downpour: falling streaks over the whole field */
+  const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(rpos, 3)); geos.push(rg);
+  const rm = new THREE.LineBasicMaterial({ color:GEY.rain, transparent:true, opacity:0, depthWrite:false }); mats.push(rm); const rain = new THREE.LineSegments(rg, rm); rain.frustumCulled = false; gnd.add(rain);
+  gnd.position.set(x, 0, z); scene.add(gnd);
+  const Y = { x, z, hit:!!burstOnly, T:burstOnly ? D : 0, bT:burstOnly ? 0 : -1, lt:0, rp:0, boom() { Y.hit = true; if (Y.bT < 0) Y.bT = 0; } }, tot = D + 3.0;
+  const fxe = { life:tot, max:tot, obj:grp, mats, upd:(t, dt) => {
+    Y.T += dt; const T = Y.T; if (!Y.hit && T >= D + 0.25) Y.boom(); if (Y.bT >= 0) Y.bT += dt;
+    const boomed = Y.bT >= 0, bT = Math.max(0, Y.bT); _gyt.set(x, 1.1, z);
+    if (owner && owner.pos && owner.state !== 'faint') { const H = owner.bodyH || 1.5, dx = x - owner.pos.x, dz = z - owner.pos.z, dl = Math.hypot(dx, dz) || 1; _gyo.set(owner.pos.x + dx / dl * H * 0.4, owner.pos.y + H * 0.62, owner.pos.z + dz / dl * H * 0.4); }   /* the stream leaves the user's mouth */
+    else _gyo.set(x, 2.2, z - 9);
+    _gyd.copy(_gyt).sub(_gyo); const L = Math.max(1, _gyd.length()); _gyd.multiplyScalar(1 / L); _gyq.setFromUnitVectors(_gyUp, _gyd);
+    const ext = clamp((T - 0.12) / (D - 0.17), 0, 1), e = 1 - (1 - ext) * (1 - ext), fade = boomed ? 1 - clamp((bT - 1.1) / 0.6, 0, 1) : 1, len = Math.max(0.01, L * e), rEnd = R * 0.8 * (0.35 + 0.65 * e);
+    grp.visible = ext > 0 && fade > 0;
+    layers.forEach((q, i) => { const w = rEnd * q.w * (1 + 0.05 * Math.sin(T * 30 + i * 2)); q.m.position.copy(_gyo).addScaledVector(_gyd, len / 2); q.m.quaternion.copy(_gyq); q.m.rotateY(T * (i % 2 ? -3 : 3)); q.m.scale.set(w, len, w);   /* the layers twist against each other */
+      q.m.material.opacity = q.op * fade * (0.88 + 0.12 * Math.sin(T * 40 + i)); q.tx.offset.y -= dt * q.spd; q.tx.repeat.set(q.rep, Math.max(1, len / 4)); });   /* and the water streams toward the target */
+    _gy1.set(-_gyd.z, 0, _gyd.x); if (_gy1.length() < 0.001) _gy1.set(1, 0, 0); _gy1.normalize(); _gy2.set(_gyd.y * _gy1.z - _gyd.z * _gy1.y, _gyd.z * _gy1.x - _gyd.x * _gy1.z, _gyd.x * _gy1.y - _gyd.y * _gy1.x);   /* two directions across the stream */
+    bil.forEach(b => { const ph = (b.ph + T * 1.9) % 1, r = rEnd * (0.3 + 0.7 * ph * e), at = Math.sin(ph * Math.PI); b.s.position.copy(_gyo).addScaledVector(_gyd, ph * len).addScaledVector(_gy1, b.a * r * 0.6).addScaledVector(_gy2, b.b * r * 0.6); b.s.scale.setScalar(Math.max(0.01, r * 2.6 * (0.55 + 0.45 * at))); b.s.material.opacity = 0.5 * fade * at; });
+    { const m = clamp(T / 0.12, 0, 1) * fade, fl = 0.85 + 0.15 * Math.sin(T * 36), H = (owner && owner.bodyH) || 1.5; muzzle.position.copy(_gyo); muzzle2.position.copy(_gyo); muzzle.scale.setScalar(H * 1.5 * m * fl); muzzle2.scale.setScalar(H * 0.8 * m * fl); muzzle.material.opacity = 0.8 * m; muzzle2.material.opacity = 0.9 * m; }   /* the water orb at the mouth */
+    if (grp.visible) {
+      for (let i = 0; i < (low ? 6 : 14); i++) { const s = rand(0, len), r = rEnd * (0.3 + 0.7 * s / L); glowP.emit({ x:_gyo.x + _gyd.x * s + rand(-1, 1) * r * 0.6, y:_gyo.y + _gyd.y * s + rand(-1, 1) * r * 0.6, z:_gyo.z + _gyd.z * s + rand(-1, 1) * r * 0.6, vx:_gyd.x * rand(10, 22) + rand(-3, 3), vy:_gyd.y * rand(10, 22) + rand(0, 4), vz:_gyd.z * rand(10, 22) + rand(-3, 3), drag:0.35, life:rand(0.25, 0.5), s0:r * 0.35, s1:0.05, c0:Math.random() < 0.5 ? '#ffffff' : '#9fdcff', c1:'#2a78e0' }); }   /* spray flying off the stream */
+      if (Math.random() < 0.6) { const s = rand(len * 0.4, len), r = rEnd * (0.3 + 0.7 * s / L); smokeP.emit({ x:_gyo.x + _gyd.x * s, y:_gyo.y + _gyd.y * s + r * 0.4, z:_gyo.z + _gyd.z * s, vx:rand(-1, 1), vy:rand(1, 3), vz:rand(-1, 1), life:rand(0.7, 1.2), s0:r * 0.7, s1:r * 1.7, c0:'#e6f6ff', c1:'#7fb4e6', a:0.3 }); }   /* mist */
+      Y.lt -= dt; if (Y.lt <= 0) { Y.lt = 0.1; flash(new THREE.Vector3(x, 1.2, z), '#7fd0ff', 5, 0.25); } }
+    { const rk = clamp((T - 0.1) / 0.5, 0, 1) * (boomed ? 1 - clamp((bT - 1.7) / 1.1, 0, 1) : 1); rm.opacity = 0.5 * rk; rain.visible = rk > 0;
+      if (rk > 0) { for (let i = 0; i < NR; i++) { const r = rs[i]; r.y -= r.v * dt; if (r.y < 0) { r.y += RH; r.x = rand(-RS, RS); r.z = rand(-RS, RS); } const j = i * 6; rpos[j] = r.x; rpos[j + 1] = r.y; rpos[j + 2] = r.z; rpos[j + 3] = r.x + r.l * 0.12; rpos[j + 4] = r.y + r.l; rpos[j + 5] = r.z; } rg.attributes.position.needsUpdate = true; } }
+    if (!boomed) { disc.material.opacity = 0.08 + 0.22 * ext; disc.scale.setScalar(R * (0.8 + 0.4 * ext)); ball.material.opacity = 0; core.material.opacity = 0; ballGlow.material.opacity = 0; crown.visible = false; }
+    else {   /* the stream crashes in: white burst, a crown of water, ripples on the ground */
+      const g = clamp(1 - bT / 1.8, 0, 1); disc.material.opacity = 0.55 * g * (0.8 + 0.2 * Math.sin(T * 24)); disc.scale.setScalar(R * (1.4 + bT * 0.6));
+      ball.scale.setScalar(R * (0.4 + 1.2 * clamp(bT / 0.25, 0, 1))); ball.material.opacity = 0.7 * (1 - clamp(bT / 0.55, 0, 1)); core.scale.setScalar(R * (0.2 + 0.7 * clamp(bT / 0.18, 0, 1))); core.material.opacity = 0.9 * (1 - clamp(bT / 0.28, 0, 1)); ballGlow.scale.setScalar(R * 5 * (0.5 + clamp(bT / 0.3, 0, 1))); ballGlow.material.opacity = 0.65 * (1 - clamp(bT / 0.8, 0, 1));
+      const cu = clamp(bT / 1.2, 0, 1), ch = 6 * Math.pow(Math.sin(cu * Math.PI), 0.7) + 0.2, cr = R * (0.7 + 1.5 * (1 - Math.pow(1 - clamp(bT / 0.5, 0, 1), 2)));
+      crown.visible = bT < 1.3; crown.scale.set(cr, ch, cr); crown.position.y = ch / 2; crown.rotation.y += dt * 2.5; crown.material.opacity = 0.62 * (1 - clamp((bT - 0.45) / 0.8, 0, 1)); crown.material.map.offset.y -= dt * 1.2;   /* the crown rises, spreads and collapses */
+      if (bT < 1.3) for (let n = 0; n < (low ? 4 : 11); n++) { const a = rand(0, TAU), rr = R * rand(0.2, 1.5); glowP.emit({ x:x + Math.cos(a) * rr, y:0.3, z:z + Math.sin(a) * rr, vx:Math.cos(a) * rand(1, 4), vy:rand(6, 14), vz:Math.sin(a) * rand(1, 4), drag:0.5, life:rand(0.6, 1.0), s0:rand(0.5, 1.0), s1:0.06, c0:'#ffffff', c1:'#3a8cff' }); }   /* droplets thrown up by the splash */
+      if (bT < 0.25) for (let n = 0; n < (low ? 8 : 20); n++) { const sp2 = rand(8, 16); glowP.emit({ x:x, y:rand(0.5, 2), z:z, vx:_gyd.x * sp2 + rand(-5, 5), vy:rand(1, 6), vz:_gyd.z * sp2 + rand(-5, 5), drag:0.5, life:rand(0.4, 0.8), s0:rand(0.5, 1.0), s1:0.08, c0:'#ffffff', c1:'#3a8cff' }); }   /* water sprays on past the target */
+      Y.rp -= dt; if (Y.rp <= 0 && bT < 1.7) { Y.rp = 0.28; try { shockRing(AV(x, 0.1, z), '#9fdcff', R * (2.2 + bT), 0.7, 0.5); } catch (e) {} }   /* ripples spread over the wet ground */
+      if (bT > 0.3 && bT < 2.2 && Math.random() < 0.5) { const a = rand(0, TAU), rr = R * rand(0.2, 1.4); smokeP.emit({ x:x + Math.cos(a) * rr, y:0.3, z:z + Math.sin(a) * rr, vx:rand(-0.4, 0.4), vy:rand(0.6, 1.6), vz:rand(-0.4, 0.4), life:rand(1, 1.6), s0:rand(0.8, 1.4), s1:rand(2, 3.2), c0:'#e6f6ff', c1:'#8fbbe8', a:0.28 }); } }   /* mist drifts up as it dies down */
+    if (t >= 1 && !Y.done) { Y.done = true; geos.forEach(g => g.dispose()); texs.forEach(tt => tt.dispose()); scene.remove(gnd); const j = GEY.list.indexOf(Y); if (j >= 0) GEY.list.splice(j, 1); } } };
+  Y.fx = fxe; game.fx.push(fxe); GEY.list.push(Y); return Y;
+}
+function geyserBurst(p, r) {   /* the stream reaches the target: called at the moment of impact */
+  GEY.list = GEY.list.filter(s => game.fx.includes(s.fx)); let s = null, best = 12;
+  for (const f of GEY.list) { const d = Math.hypot(f.x - p.x, f.z - p.z); if (!f.hit && d < best) { best = d; s = f; } }
+  if (s) s.boom(); else geyserStart(p.x, p.z, 0.7, r, true, null);
+  const g0 = AVp(p, 0.1);
+  try { game.slowmo = 0.12; game.slowK = 0.2; } catch (e) {}   /* a beat of hit-stop as it lands */
+  kick(1.0, 10, 0.9); flash(AVp(p, 2.5), '#bfeaff', 12, 0.5); try { flashScreen(0.18); } catch (e) {}
+  shockRing(g0, '#7fd0ff', r * 4.4, 0.55, 1); later(0.07, () => shockRing(g0, '#ffffff', r * 3, 0.4, 1));
+  aDome(p, '#4fa8ff', r * 1.7, 0.8); aColumn(p, '#7fd0ff', 11, 2.2, 1.0); typeBurst('water', AVp(p, 1), 110, 16, 1.6); bigBoom(AVp(p, 1.5), 'water', 4);
+  for (let i = 0; i < 30; i++) { const a = rand(0, TAU), sp = rand(3, 10); glowP.emit({ x:p.x, y:0.5, z:p.z, vx:Math.cos(a) * sp, vy:rand(5, 14), vz:Math.sin(a) * sp, drag:0.4, life:rand(0.9, 1.5), s0:rand(0.3, 0.6), s1:0.05, c0:'#ffffff', c1:'#3a8cff' }); }   /* water rains back down */
+  for (let i = 0; i < 12; i++) { const a = rand(0, TAU), sp = rand(1, 5); try { smokeP.emit({ x:p.x, y:0.5, z:p.z, vx:Math.cos(a) * sp, vy:rand(2, 6), vz:Math.sin(a) * sp, life:rand(0.9, 1.5), s0:rand(1, 1.8), s1:rand(3, 5), c0:'#e6f6ff', c1:'#8fbbe8', a:0.35 }); } catch (e) {} }
+}
+
 /* ================= DRAGON PULSE =================
    a glowing purple dragon (horned head, open jaw, red eyes, mane) bursts from the user's mouth with a roar, soars up in a weaving arc
    trailing a serpentine body that sheds low-opacity flame scales, then dives onto the target circle: a huge purple blast, dome, crater ring and a storm of debris.
@@ -4281,10 +4459,12 @@ function spawnZone(owner, m, x, z) {
   if ((m.fx === 'meteor' && !m.shower) || (m.fx === 'max' && MAX_FROM_SKY.has(m.type) && m.type !== 'bug' && m.type !== 'fighting' && m.type !== 'poison' && m.type !== 'ghost' && m.type !== 'dark')) { const pal = PAL[m.type] || PAL.normal, big = false; zn.ball = new THREE.Mesh(ballGeo, new THREE.MeshBasicMaterial({ color:pal.core })); zn.ball.scale.setScalar(big ? 3.4 : 1.6); scene.add(zn.ball); zn.glow = new THREE.Sprite(new THREE.SpriteMaterial({ map:softTex, color:pal.add ? pal.c1 : pal.c0, transparent:true, depthWrite:false, blending:fxBlend() })); zn.glow.scale.setScalar(big ? 10 : 4.5); scene.add(zn.glow); }
   game.zones.push(zn); if (m.fx === 'max' && m.type === 'bug') try { flutterStart(x, z, m.delay, m.radius || 3.4); } catch (e) { console.warn('flutterby', e); }   /* Max Flutterby: the moth swarm funnels down during the wind-up */
   if (m.fx === 'max' && m.type === 'fighting') try { knuckleStart(x, z, m.delay, m.radius || 3.4); } catch (e) { console.warn('knuckle', e); }   /* Max Knuckle: the giant fist forms and drops during the wind-up */
-  if (m.fx === 'max' && m.type === 'dragon') try { wyrmStart(x, z, m.delay, m.radius || 3.4, false, owner); } catch (e) { console.warn('wyrmwind', e); }   /* Max Wyrmwind: Shenron dives down during the wind-up */
+  if (m.fx === 'max' && m.type === 'dragon') try { wyrmStart(x, z, m.delay, m.radius || 3.4, false, owner); } catch (e) { console.warn('wyrmwind', e); }   /* Max Wyrmwind: the dragon-energy tornado spins up on the target circle during the wind-up */
   if (m.fx === 'max' && m.type === 'poison') try { oozeStart(x, z, m.delay, m.radius || 3.4); } catch (e) { console.warn('ooze', e); }   /* Max Ooze: the sludge glob falls during the wind-up */
   if (m.fx === 'max' && m.type === 'ghost') try { ghostStart(x, z, m.delay, m.radius || 3.4); } catch (e) { console.warn('phantasm', e); }   /* Max Phantasm: the spectral face and its wisps appear during the wind-up */
-  if (m.fx === 'max' && m.type === 'dark') try { darkStart(x, z, m.delay, m.radius || 3.4); } catch (e) { console.warn('darkness', e); }   /* Max Darkness: the void orb swells and falls during the wind-up */
+  if (m.fx === 'max' && m.type === 'dark') try { darkStart(x, z, m.delay, m.radius || 3.4); } catch (e) { console.warn('darkness', e); }
+  if (m.fx === 'max' && m.type === 'fire') try { flareStart(x, z, m.delay, m.radius || 3.4, false, owner); } catch (e) { console.warn('flare', e); }   /* Max Flare: a massive flamethrower from the user's mouth during the wind-up */   /* Max Darkness: the void orb swells and falls during the wind-up */
+  if (m.fx === 'max' && m.type === 'water') try { geyserStart(x, z, m.delay, m.radius || 3.4, false, owner); } catch (e) { console.warn('geyser', e); }   /* Max Geyser: the stream erupts from the user's mouth and the rain starts during the wind-up */
   if (m.dragonPulse) try { dragonPulseFlight(owner, zn); } catch (e) { console.warn(e); }
   { const AR = MOVE_ANIM[m.key]; if (AR && AR.zoneStart) try { AR.zoneStart(zn); } catch (e) { console.warn(e); } }   /* per-move start effect (Earth Power fissure) */
   if (m.fx === 'ult') { zn.from = owner.origin(); zn.to = new THREE.Vector3(x, 1.2, z); zn.zfx = ZFX[m.type]; if (zn.zfx && zn.zfx.start) zn.zfx.start(zn); }
@@ -33852,14 +34032,18 @@ function renderFriends() {
       <div class="fstats"><span><b>${S.likes}</b>Likes</span><span><b>${S.followers.length}</b>Followers</span><span><b>${S.following.length}</b>Following</span></div>
       <button class="tiny" id="fCopy">Copy code</button></div>
     <div class="card fadd"><input id="fCode" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Friend code"><button class="btn go" id="fAdd">Add friend</button></div>
+    <div class="card fadd"><input id="gCode" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Gift code or invite code"><button class="btn go" id="gRedeem">🎁 Redeem</button></div>
+    <div class="card" id="fRef"></div>
     ${!SOC.ready ? '<p class="emptymsg" style="padding:6px 2px">Connecting to the friend service… (needs internet)</p>' : ''}
     ${room ? `<p class="fhint">You are hosting room <b>${room.code}</b>. Tap Invite next to an online friend.</p>` : '<p class="fhint">Host a room in Online Battle, then come back here to invite friends.</p>'}
     ${S.requests.length ? `<div class="fsec">Friend requests</div>${S.requests.map(f => `<div class="frow" data-pid="${f.pid}"><span class="av fav"><span class="ini">${esc(f.name[0])}</span><img src="${avURL(f.av)}" alt="" onerror="this.remove()"></span><div class="finfo"><b>${esc(f.name)}</b><small>${fmtPid(f.pid)}</small></div><div class="fbtns"><button class="tiny go" data-fa="accept">Accept</button><button class="tiny" data-fa="decline">Decline</button></div></div>`).join('')}` : ''}
     <div class="fsec">Friends (${S.friends.length})</div>${S.friends.length ? S.friends.map(f => row(f, true)).join('') : '<p class="emptymsg" style="padding:6px 2px">No friends yet. Share your code, or add players after an online battle.</p>'}
     ${fol.length ? `<div class="fsec">Following</div>${fol.map(f => row(f, false)).join('')}` : ''}
     ${S.sent.length ? `<p class="fhint">${S.sent.length} request${S.sent.length > 1 ? 's' : ''} waiting for an answer.</p>` : ''}`;
+  try { if (typeof refDrawInto === 'function' && typeof ADV !== 'undefined') refDrawInto($('#fRef')); } catch (e) {}
   $('#fCopy').onclick = async () => { const ok = await copyText(fmtPid(prof.pid)); toast(ok ? 'Friend code copied' : 'Long-press the code to copy'); };
   $('#fAdd').onclick = () => { SFX.click(); socRequest($('#fCode').value); };
+  $('#gRedeem').onclick = () => { SFX.click(); try { giftRedeem($('#gCode').value).then(() => { $('#gCode').value = ''; }); } catch (e) { toast('Gift codes are not available yet'); } };
   el.querySelectorAll('[data-fa]').forEach(b => b.onclick = () => {
     SFX.click(); const pid = b.closest('.frow').dataset.pid, a = b.dataset.fa, f = S.friends.find(x => x.pid === pid) || S.following.find(x => x.pid === pid) || S.requests.find(x => x.pid === pid);
     if (!f) return;
@@ -38582,7 +38766,7 @@ function advTeleport(t, x, y) { try { advSpeedCheck(t); } catch (e) {} advFade(0
 const advRestMap = () => ADV.P.maps.find(q => q.rest) || ADV.P.maps.find(q => !(q.floor > 0) && /ground\s*floor/i.test(q.name || '')) || (() => { const f1 = ADV.P.maps.find(q => q.floor === 1), w = f1 && f1.ev.find(e => e.t === 'warp' && !((advMapById(e.to) || {}).floor > 0)); return w ? advMapById(w.to) : null; })();
 /* first arrival on a floor (or the rest area) = its start point for the Elevator */
 function advFloorIn(show) { const S = ADV.S, m = ADV.m; S.reach = S.reach || {}; S.found = S.found || {}; if (!(m.floor > 0) && !m.rest) return;
-  const first = !S.reach[m.id]; if (first) S.reach[m.id] = { x:ADV.x, y:ADV.y }; if (m.floor > 0) { if (ADV.dcLast !== m.id) { ADV.dcLast = m.id; try { advDcTick(); } catch (e) {} } const t0 = S.top || 0; S.top = Math.max(t0, m.floor); if (S.top >= ADV_WATCH_FLOOR && !S.updRadar) setTimeout(advRotomUpdate, 1500); if (S.top > t0) { advMythWake(); advBoxHeal(S.top - t0); const R = advRec(); for (let f = 10; f <= S.top; f += 10) if (R.ms[f] == null) R.ms[f] = Math.floor(R.play); } }
+  const first = !S.reach[m.id]; if (first) S.reach[m.id] = { x:ADV.x, y:ADV.y }; if (m.floor > 0) { if (ADV.dcLast !== m.id) { ADV.dcLast = m.id; try { advDcTick(); } catch (e) {} } const t0 = S.top || 0; S.top = Math.max(t0, m.floor); try { advAllNote(m); } catch (e) {} if (S.top >= ADV_WATCH_FLOOR && !S.updRadar) setTimeout(advRotomUpdate, 1500); if (S.top > t0) { advMythWake(); advBoxHeal(S.top - t0); const R = advRec(); for (let f = 10; f <= S.top; f += 10) if (R.ms[f] == null) R.ms[f] = Math.floor(R.play); } }
   if (m.floor > 0 && S.lastFl !== m.id) { S.lastFl = m.id; advGoal('floors'); const OB = advOutbreak(); if (OB && advBiome(m) === OB.bio) setTimeout(() => toast(`🔥 Outbreak! ${ROSTER[OB.id].name} are swarming this floor`), 1400); } else if (!(m.floor > 0)) S.lastFl = null;
   ADV.entry = S.reach[m.id]; advSeeStairs();
   if (show) { const F = $('#advFloor'); const bi = ADV_BIOMES[advBiome(m)]; F.innerHTML = m.rest ? `<b>GROUND FLOOR</b><small>Rest Area · ${esc(m.name)}</small>` : `${bi ? `<i>${bi.ic}</i>` : ''}<b>FLOOR ${m.floor}</b><small>${esc(m.name)}</small>${first ? '<em>NEW FLOOR</em>' : ''}`; F.classList.add('on'); clearTimeout(advFloorIn.t); advFloorIn.t = setTimeout(() => F.classList.remove('on'), 2200); }
@@ -38597,11 +38781,18 @@ function advSeeStairs() { const S = ADV.S, m = ADV.m; if (!(m.floor > 0)) return
 /* The stairs up a Tower floor open only when EVERY trainer on that floor has been beaten (plus the guardian / legend it already needed).
    Key characters (kc) and the guardian itself are not counted here — the guardian is still checked through the stairs' own lock below. */
 const ADV_ALL_TRAINERS = true;   /* false = back to the old rule (only the guardian has to be beaten) */
-const ADV_ALL_FROM = 1;   /* the every-trainer rule applies from this floor up; lower floors only need the guardian. Was 40 — a player reached Floor 40 in a few hours, so it now starts at Floor 1 (about 240 extra trainer battles before Floor 40). Raise it (e.g. 10) to ease off the early floors. */
+const ADV_ALL_FROM = 40;   /* the every-trainer rule applies from this floor up; lower floors only need the guardian. Was 40 — a player reached Floor 40 in a few hours, so it now starts at Floor 1 (about 240 extra trainer battles before Floor 40). Raise it (e.g. 10) to ease off the early floors. */
 function advFloorLeft(m) {
   const S = ADV.S; if (!ADV_ALL_TRAINERS || !S || !m || !(m.floor >= ADV_ALL_FROM)) return 0; let n = 0;
   for (const e of m.ev) { if (e.t !== 'trainer' || e.gate || e.kc || !advParseTeam(e.team).length || !advInChap(e.chap, S.chapter)) continue; if (!S.beaten[m.id + ':' + e.x + ':' + e.y]) n++; }
   return n; }
+/* One-time alerts about the every-trainer rule: a heads-up on the floor before it starts, and again the first time you stand on a floor where it applies. */
+function advAllNote(m) {
+  const S = ADV.S; if (!S || !ADV_ALL_TRAINERS || !m || !(m.floor > 0)) return; const A = ADV_ALL_FROM, k = m.floor >= A ? 'allB' : m.floor === A - 1 ? 'allA' : null; if (!k || S[k]) return;
+  const pages = k === 'allA' ? ['\u26a0\ufe0f New rule ahead!', `From Floor ${A}, the stairs will NOT open until you defeat EVERY trainer on the floor \u2014 not just the guardian.`, 'Beat the trainers on each floor as you climb, and stock up before you go up.']
+    : ['\u26a0\ufe0f New rule!', 'From this floor up, the stairs stay sealed until every trainer here is beaten. The guardian alone is no longer enough.', 'Unbeaten trainers show in orange on the minimap, and you\u2019ll see how many are left after each win.'];
+  let tries = 0; const go = () => { if (S[k]) return; if ((ADV.msg || ADV.B || ADV.panel || ADV.catch || ADV.fx || ADV.inPhone || !ADV.onMap) && ++tries < 12) return void setTimeout(go, 1500); S[k] = 1; if (k === 'allB') S.allA = 1; try { advSave(); } catch (e) {} advSay(pages); };
+  setTimeout(go, 1400); }
 function advFloorNote(m) {   /* after a trainer win: how many are left on this floor */
   if (!m || !(m.floor > 0)) return; const n = advFloorLeft(m);
   setTimeout(() => { try { toast(n ? `🏆 ${n} trainer${n > 1 ? 's' : ''} left on this floor` : '✅ Every trainer on this floor is beaten — the stairs are open!'); } catch (e) {} }, 1400); }
@@ -41037,17 +41228,17 @@ const ADV_GIFTS = {
 const advMD = d => String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 function advGiftRedeem(raw) { const S = ADV.S, code = String(raw || '').toUpperCase().replace(/\s+/g, ''); if (!code) return;
   const h = advCodeHash('TOG:' + code), G = ADV_GIFTS[h]; S.codes = S.codes || {};
-  if (!G) { try { SFX.deny(); } catch (e) {} return advSay(['Hmm… that code doesn\'t seem to work. Check the spelling and try again!']); }
+  if (!G) { try { if (typeof giftRedeem === 'function' && ADV_HUB_URL) return giftRedeem(code, true); } catch (e) {} try { SFX.deny(); } catch (e) {} return advSay(['Hmm… that code doesn\'t seem to work. Check the spelling and try again!']); }
   if (S.codes[h]) return advSay(['You\'ve already received this gift!']);
   if (G.from) { const t = advMD(new Date()), inW = G.from <= G.to ? t >= G.from && t <= G.to : t >= G.from || t <= G.to; if (!inW) return advSay([`This gift is only available from ${G.from.replace('-', '/')} to ${G.to.replace('-', '/')} (month/day).`]); }
   S.codes[h] = Date.now(); const got = []; for (const [k, n] of Object.entries(G.items || {})) { S.bag[k] = (S.bag[k] || 0) + n; got.push(`${advItemName(k)} ×${n}`); }
   if (G.money) { S.money += G.money; got.push(`₽${G.money.toLocaleString()}`); } ADV_HUD.sig = null; advSave(); try { SFX.win(); } catch (e) {}
   advPanelClose(); advSay([`🎁 ${G.n}!`, `You received: ${got.join(', ')}.`]); }
-function advGiftApp() { advPanel(`<h3>🎁 Mystery Gift</h3><p style="font-size:13px;color:#ccc;margin:0 0 10px">Got a gift code? Enter it here to receive a present. Each code works once.</p>
+function advGiftApp() { advPanel(`<h3>🎁 Mystery Gift</h3><p style="font-size:13px;color:#ccc;margin:0 0 10px">Got a gift code or a friend's invite code? Enter it here. Each code works once.</p>
     <input id="advGc" maxlength="24" autocomplete="off" spellcheck="false" placeholder="ENTER CODE" style="width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:2px solid #fff3;background:#0b0e18;color:#fff;font:800 18px system-ui;letter-spacing:.12em;text-transform:uppercase;text-align:center">
-    <div class="acts"><button class="ab" data-g="x">Back</button><button class="ab go" data-g="ok">🎁 Redeem</button></div>`,
+    <div class="acts"><button class="ab" data-g="x">Back</button><button class="ab go" data-g="ok">🎁 Redeem</button></div><div id="advRef" style="margin-top:10px"></div>`,
     B => { B.onclick = e => { const t = e.target.closest('[data-g]'); if (!t) return; SFX.click(); if (t.dataset.g === 'x') return advPhone(); advGiftRedeem($('#advGc').value); };
-      const i = B.querySelector('#advGc'); i.onkeydown = e => { if (e.key === 'Enter') advGiftRedeem(i.value); }; setTimeout(() => i.focus(), 50); }); }
+      const i = B.querySelector('#advGc'); i.onkeydown = e => { if (e.key === 'Enter') advGiftRedeem(i.value); }; try { refDrawInto(B.querySelector('#advRef')); } catch (e) {} }); }
 /* ================= Tower City multiplayer: see other trainers, emote, view profiles, challenge to Lv 50 duels =================
    Talks to the "tog-hub" Cloudflare Worker. Only positions, emotes and challenges travel; saves never leave the device. */
 const ADV_HUB_URL = 'wss://tog-hub.thunderflashriku92.workers.dev';   /* set after deploying the hub, e.g. 'wss://tog-hub.yourname.workers.dev' */
@@ -41096,6 +41287,74 @@ function advHubMsg(d) {
   if (d.t === 'pa' && P) { P.team = d.ok ? { ids:d.team, sh:d.sh, lv:d.lv } : { no:1 }; if (HUB.view === P.sid) advPeerProfile(P); return; }
   if (d.t === 'code' && HUB.wait && HUB.wait.sid === d.from) { clearTimeout(HUB.wait.t); HUB.wait = null; return advDuelJoin(d.code); } }
 /* each frame: connect while in Tower City, send your position when it changes, glide the others along */
+/* ===== GM gifts: a gift the GM sends to everyone / to you arrives by itself (checked every 90 s); a gift CODE is typed in Friends -> Gift code. The hub remembers who took what, so each gift can be taken once. Items only; they go straight into the Tower bag. ===== */
+const GIFTS = { busy:false };
+const giftBase = () => String(ADV_HUB_URL || '').replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '');
+function advHubTk() { try { socState(); } catch (e) {} if (!prof.tk) { const a = new Uint8Array(18); try { crypto.getRandomValues(a); } catch (e) { for (let i = 0; i < a.length; i++) a[i] = Math.random() * 256; } prof.tk = [...a].map(x => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join(''); try { saveProfile(); } catch (e) {} } return prof.tk; }   /* a private token that proves this device owns the friend code (so nobody can take your gifts) */
+async function giftCall(path, body) { const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000), tk = advHubTk(); if (body) body = Object.assign({ tk }, body); else path += (path.indexOf('?') < 0 ? '?' : '&') + 'tk=' + tk;
+  try { const r = await fetch(giftBase() + path, body ? { method:'POST', body:JSON.stringify(body), signal:ctl.signal, headers:{ 'content-type':'text/plain' } } : { signal:ctl.signal }); if (!r.ok) throw new Error('http ' + r.status); return await r.json(); } finally { clearTimeout(t); } }
+const giftHeldOk = k => { try { if (/^mega:/.test(k)) { const p = k.split(':'); return !!(MEGA[p[1]] && MEGA[p[1]][p[2]]); } if (/^z:/.test(k)) { const t = k.slice(2); return !!(ZCRYS[t] || (typeof SIG_Z !== 'undefined' && SIG_Z[t])); } } catch (e) {} return false; };   /* Mega Stones and Z-Crystals */
+const giftOkItem = k => typeof k === 'string' && /^[a-z0-9:_-]{1,40}$/.test(k) && (k === 'cash' || !!(ADV_ITEMS[k] || (typeof ITEMS !== 'undefined' && ITEMS[k])) || giftHeldOk(k));
+const giftLabel = (k, n) => k === 'cash' ? '₽' + (n * 1000).toLocaleString() : (giftHeldOk(k) ? advHeldName(k) : advItemName(k)) + (n > 1 ? ' ×' + n : '');   /* 'cash' counts in thousands */
+function giftGive(items) {   /* adds to the Tower bag (also when the Tower isn't open: edits the saved game) — returns the list of what was added, or null if there is no Tower save yet */
+  const live = !!ADV.S, S = ADV.S || advLoadSave(); if (!S) return null; S.bag = S.bag || {}; const got = [];
+  for (const it of items || []) { const k = it && it[0], n = Math.max(1, Math.min(999, (it && it[1]) | 0)); if (!giftOkItem(k)) continue; if (k === 'cash') S.money = Math.max(0, S.money || 0) + n * 1000; else S.bag[k] = (S.bag[k] || 0) + n; got.push(giftLabel(k, n)); }
+  if (got.length) { if (live) advSave(); else try { localStorage.setItem('ebAdvSave', JSON.stringify(S)); } catch (e) {} }
+  return got; }
+function giftAnnounce(got, msg, title) { try { SFX.win(); } catch (e) {} toast('🎁 ' + (title ? title + ': ' : 'Gift from the GM: ') + got.join(', ')); if (msg) setTimeout(() => toast('💬 ' + msg), 3300); }
+async function giftPoll() {
+  if (GIFTS.busy || !ADV_HUB_URL || typeof advLoadSave !== 'function' || !(ADV.S || advLoadSave())) return; GIFTS.busy = true;
+  try { const pid = advHubPid(), top = (ADV.S || advLoadSave() || {}).top | 0, d = await giftCall('/gift/inbox?pid=' + encodeURIComponent(pid) + '&top=' + top);   /* the floor tells the hub when an invited friend has qualified */
+    for (const g of (d && d.gifts) || []) { if (!(g.items || []).some(it => giftOkItem(it[0]))) continue;
+      const r = await giftCall('/gift/claim', { pid, id:g.id }); if (r && r.ok) { const got = giftGive(r.items); if (got && got.length) giftAnnounce(got, r.msg, r.title); } } } catch (e) {} finally { GIFTS.busy = false; } }
+async function giftRedeem(code, say) {   /* say = called from the Mystery Gift app (shows the dialogue instead of a toast) */
+  code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const no = m => { if (say) { try { SFX.deny(); } catch (e) {} advSay([m]); } else toast(m); };
+  if (code.length < 6) return no(say ? 'Hmm… that code doesn\'t seem to work. Check the spelling and try again!' : 'Type the gift code first');
+  if (!ADV_HUB_URL) return no('Gift codes need the online hub'); if (!(ADV.S || advLoadSave())) return no('Start Tower of Gods once first, then redeem your code');
+  try { const r = await giftCall('/gift/redeem', { pid:advHubPid(), code, name:String((typeof prof !== 'undefined' && prof.name) || 'Trainer').slice(0, 16) });
+    if (r && r.ok && r.ref) { try { SFX.win(); } catch (e) {} const m = `Invite accepted! You joined ${r.inviter || 'your friend'}'s team. When you reach Floor ${r.floor || 5}, they get a reward.`; if (say) { try { advPanelClose(); } catch (e) {} advSay(['📣 ' + m]); } else toast('📣 ' + m); return; }
+    if (r && r.ok) { const got = giftGive(r.items); if (got && got.length) { if (say) { try { SFX.win(); } catch (e) {} try { ADV_HUD.sig = null; } catch (e) {} advPanelClose(); advSay(['🎁 ' + (r.title || 'Gift code') + '!', 'You received: ' + got.join(', ') + '.'].concat(r.msg ? ['💬 ' + r.msg] : [])); } else giftAnnounce(got, r.msg, r.title || 'Gift code'); } else no('That gift has nothing this version can give'); return; }
+    no({ self:'That is your own invite code!', refd:'You have already used an invite code', bad:'Hmm… that code doesn\'t seem to work. Check the spelling and try again!', expired:'That code has expired', used:'You\'ve already received this gift!', full:'That code has been fully claimed', wait:'Too many wrong tries — wait 10 minutes', no:'That gift is not for you' }[r && r.why] || 'Could not redeem that code'); }
+  catch (e) { no('Could not reach the hub — try again in a moment'); } }
+
+/* ===== Invite friends (referrals): your friend code is your invite code. A friend types it in Mystery Gift (or Friends -> Gift code). When they reach the target floor you get rewards. ===== */
+async function refDrawInto(el) {
+  if (!el) return; const code = (typeof fmtPid === 'function' ? fmtPid(advHubPid()) : advHubPid()), msg = `Join me in Tower of Gods! After you start playing, open Rotom Phone → Mystery Gift and enter my invite code: ${code}`;
+  const sty = 'background:#ffffff14;border:1px solid #fff3;border-radius:12px;padding:10px 12px;text-align:left;font-size:12.5px;line-height:1.45;color:inherit';
+  el.innerHTML = `<div style="${sty}"><b style="font-size:14px">📣 Invite friends</b><div id="refTx" style="margin:4px 0 8px;opacity:.85">Your invite code is your friend code <b>${code}</b>. Friends who reach the target floor earn you rewards.</div><button class="${el.closest('#advPanel') ? 'ab go' : 'btn go'}" id="refShare" style="width:100%;padding:9px">📣 Share invite</button><div id="refSt" style="margin-top:8px"></div></div>`;
+  el.querySelector('#refShare').onclick = async () => { try { SFX.click(); } catch (e) {} if (navigator.share) { try { await navigator.share({ text:msg }); return; } catch (e) {} } let ok = false; try { ok = typeof copyText === 'function' ? await copyText(msg) : (await navigator.clipboard.writeText(msg), true); } catch (e) {} toast(ok ? 'Invite message copied — paste it to your friends!' : 'Could not copy — your code is ' + code); };
+  if (!ADV_HUB_URL || typeof advLoadSave !== 'function' || !(ADV.S || advLoadSave())) return;
+  try { const d = await giftCall('/ref/status?pid=' + encodeURIComponent(advHubPid())); if (!d || !d.ok || !el.isConnected) return; const L = a => a.map(i => giftLabel(i[0], i[1])).join(', '), box = el.querySelector('#refSt'); if (!box) return;
+    const nx = d.tiers.find(t => t.n > d.rewarded);
+    box.innerHTML = `<div>👥 Friends who reached Floor ${d.floor}: <b>${d.rewarded}</b> / ${d.cap}${d.pending ? ` · ${d.pending} still playing` : ''}${d.capped ? ` · ${d.capped} over the limit` : ''}</div>
+      <div style="margin-top:4px;opacity:.9">🎁 Each friend: ${L(d.per)}</div>${nx ? `<div style="margin-top:4px;opacity:.9">⭐ Next at ${nx.n} friends: ${L(nx.items)}</div>` : ''}${d.by ? `<div style="margin-top:6px;opacity:.9">✅ You were invited by <b>${String(d.by.name || d.by.pid).replace(/[<>&]/g, '')}</b></div>` : ''}${d.list.length ? `<div style="margin-top:6px;opacity:.8">${d.list.slice(0, 6).map(f => (f.q ? '✔ ' : '⏳ ') + String(f.name).replace(/[<>&]/g, '')).join(' · ')}</div>` : ''}`;
+  } catch (e) {} }
+setTimeout(giftPoll, 6000); setInterval(giftPoll, 90000);
+/* ===== Bug / Feedback app (Rotom Phone): a private chat with the GM. The GM answers from the GM page; a thank-you gift may follow a report. ===== */
+const FBK = { kind:'bug', msgs:[], seen:0 };
+function fbCtx() { try { const m = ADV.m || {}, pl = Math.floor((advRec().play || 0) / 60); return ('Floor ' + (m.floor || 0) + ' · ' + (m.name || '') + ' · ' + (pl >= 60 ? Math.floor(pl / 60) + 'h ' + (pl % 60) + 'm' : pl + 'm') + ' played').slice(0, 100); } catch (e) { return ''; } }
+function fbDraw(B, msgs) { const box = B.querySelector('#fbThr'); if (!box) return; const top = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+  box.innerHTML = msgs.length ? msgs.map(m => `<div style="display:flex;justify-content:${m.side === 'g' ? 'flex-start' : 'flex-end'}"><div style="max-width:86%;margin:3px 0;padding:7px 10px;border-radius:13px;font-size:13px;line-height:1.35;white-space:pre-wrap;word-break:break-word;background:${m.side === 'g' ? '#3b5bdb' : '#2a2f45'};color:#fff">${m.side === 'g' ? '<b style="font-size:11px;color:#bcd">🛡 GM</b><br>' : `<span style="font-size:10px;color:#9ab">${m.kind === 'bug' ? '🐞 Bug' : m.kind === 'feedback' ? '💡 Feedback' : '💬'}</span><br>`}${esc(m.text)}</div></div>`).join('') : '<p style="font-size:12.5px;color:#9ab;text-align:center;margin:10px 0">No messages yet. Tell the GM what went wrong or what you would love to see!</p>';
+  if (top) box.scrollTop = box.scrollHeight; }
+async function fbLoad(B) { try { const d = await giftCall('/fb/thread?pid=' + encodeURIComponent(advHubPid())); if (d && d.ok && B.isConnected) { FBK.msgs = d.msgs || []; FBK.seen = 0; fbDraw(B, FBK.msgs); } } catch (e) { const box = B.querySelector('#fbThr'); if (box && !FBK.msgs.length) box.innerHTML = '<p style="font-size:12.5px;color:#9ab;text-align:center">Could not reach the GM right now. Check your connection.</p>'; } }
+function advFbApp() {
+  const kinds = [['bug', '🐞 Bug'], ['feedback', '💡 Feedback'], ['chat', '💬 Chat']];
+  advPanel(`<h3>🐞 Bug / Feedback</h3>
+    <p style="font-size:12.5px;color:#ffe3ee;margin:0 0 8px;background:#e0457b26;border:1px solid #e0457b77;border-radius:10px;padding:8px 10px">🎁 <b>Send a bug report or feedback and you may receive a special gift</b> from the GM as a thank-you!</p>
+    <div id="fbThr" style="max-height:26vh;overflow:auto;text-align:left;margin:0 0 8px"></div>
+    <div id="fbK" style="display:flex;gap:6px;margin:0 0 6px">${kinds.map(([k, n]) => `<button class="ab${FBK.kind === k ? ' go' : ''}" data-k="${k}" style="flex:1;padding:7px 4px;font-size:12.5px">${n}</button>`).join('')}</div>
+    <textarea id="fbTx" maxlength="600" rows="3" placeholder="Bug: what happened and where? Feedback: your idea…" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:2px solid #fff3;background:#0b0e18;color:#fff;font:14px system-ui;resize:none"></textarea>
+    <div class="acts"><button class="ab" data-f="x">Back</button><button class="ab go" data-f="send">Send</button></div>`,
+    B => { fbDraw(B, FBK.msgs); fbLoad(B); clearInterval(advFbApp.t); advFbApp.t = setInterval(() => { if (!B.isConnected || !B.querySelector('#fbThr')) return clearInterval(advFbApp.t); fbLoad(B); }, 8000);
+      B.onclick = async e => { const k = e.target.closest('[data-k]'); if (k) { SFX.click(); FBK.kind = k.dataset.k; B.querySelectorAll('#fbK [data-k]').forEach(b => b.classList.toggle('go', b === k)); return; }
+        const t = e.target.closest('[data-f]'); if (!t) return; SFX.click(); if (t.dataset.f === 'x') { clearInterval(advFbApp.t); return advPhone(); }
+        const tx = B.querySelector('#fbTx'), text = tx.value.trim(); if (text.length < 3) return toast('Write a little more first'); if (!ADV_HUB_URL) return toast('Needs the online hub');
+        t.disabled = true; try { const r = await giftCall('/fb/send', { pid:advHubPid(), name:String(ADV.S.name || (typeof prof !== 'undefined' && prof.name) || 'Trainer').slice(0, 16), kind:FBK.kind, text, ctx:fbCtx() });
+          if (r && r.ok) { tx.value = ''; try { SFX.win(); } catch (er) {} toast('Sent to the GM ✓'); fbLoad(B); } else toast(r && r.why === 'wait' ? 'Slow down a little — try again in a few minutes' : r && r.why === 'short' ? 'Write a little more first' : 'Could not send — try again'); }
+        catch (er) { toast('Could not reach the hub — try again'); } t.disabled = false; }; }); }
+async function fbPoll() { if (!ADV_HUB_URL || typeof advLoadSave !== 'function' || !(ADV.S || advLoadSave())) return; try { const d = await giftCall('/fb/unread?pid=' + encodeURIComponent(advHubPid())); if (d && d.n > 0 && d.n !== FBK.seen) { FBK.seen = d.n; try { SFX.win(); } catch (e) {} toast('💬 The GM replied! Open Rotom Phone → Bug / Feedback'); } else if (d && d.n === 0) FBK.seen = 0; } catch (e) {} }
+setTimeout(fbPoll, 9000); setInterval(fbPoll, 90000);
 function advHubTick(dt) { const want = !!ADV_HUB_URL && advInCity() && !advSim(), now = performance.now();
   if (want && !HUB.ws && now > HUB.nextT) advHubOpen(); if (!want && HUB.ws) advHubClose();
   if (HUB.in && HUB.ws && HUB.ws.readyState === 1) { const rm = advRiding() ? (ADV.S.ride.on || '') : '', k = ADV.x + ',' + ADV.y + ',' + ADV.dir + ',' + rm; if (k !== HUB.lastK && now - HUB.sentT > 120) { HUB.lastK = k; HUB.sentT = now; advHubSend({ t:'mv', x:ADV.x, y:ADV.y, d:ADV.dir, m:ADV.moving ? 1 : 0, r:rm ? 1 : 0, rm }); }   /* rm = the mount you are riding, so others can see it */ }
@@ -41660,11 +41919,11 @@ function advRadarDraw(ctx, scr, sz, W, H) { const p = advTgtPos(); if (!p || ADV
   ctx.restore(); }
 const ADV_APPS = { dex:['📖', 'Pokédex', '#e8473c'], party:['<svg viewBox="0 0 32 32" width="32" height="32"><path d="M2 16a14 14 0 0 1 28 0z" fill="#ee2b2b"/><path d="M2 16a14 14 0 0 0 28 0z" fill="#fff"/><circle cx="16" cy="16" r="14" fill="none" stroke="#222" stroke-width="2"/><path d="M2 16h28" stroke="#222" stroke-width="2.5"/><circle cx="16" cy="16" r="4.5" fill="#fff" stroke="#222" stroke-width="2"/></svg>', 'Pokémon', '#f05a4f'], radar:['📡', 'PokéRadar', '#16a37a'], bag:['🎒', 'Bag', '#d9752b'], map:['🗺️', 'Map', '#2f9e6b'], pc:['💻', 'PC', '#4f6ad9'], lift:['🛗', 'Elevator', '#3a8fd6'],
   goals:['📅', 'Daily Goals', '#e0a024'], card:['🪪', 'Trainer Card', '#3d7fd1'], vip:['👑', 'VIP', '#a55be0'], tips:['💡', 'Tips', '#e8c13a'], set:['⚙️', 'Settings', '#6b7385'], save:['💾', 'Save', '#5560a8'],
-  cred:['📜', 'Credits', '#b5824a'], maps:['📂', 'Load maps', '#d0a03a'], exit:['🏟️', 'Lobby', '#7b5cc4'], friends:['👥', 'Friends', '#2bb3a3'], gift:['🎁', 'Mystery Gift', '#e0457b'], board:['🏆', 'Rankings', '#e0a024'] };
+  cred:['📜', 'Credits', '#b5824a'], maps:['📂', 'Load maps', '#d0a03a'], exit:['🏟️', 'Lobby', '#7b5cc4'], friends:['👥', 'Friends', '#2bb3a3'], fb:['🐞', 'Bug / Feedback', '#e0573b'], gift:['🎁', 'Mystery Gift', '#e0457b'], board:['🏆', 'Rankings', '#e0a024'] };
 function advPhoneOpen(k) { ADV.inPhone = true; if (ADV_APP_TIPS[k]) setTimeout(() => { try { advTip('app_' + k, ADV_APP_TIPS[k]); } catch (e) {} }, 400); if (ADV_APPS[k] && !['maps', 'exit'].includes(k)) { ADV.recent = [k, ...(ADV.recent || []).filter(x => x !== k)].slice(0, 6); } if (k === 'x') advPanelClose(); else if (k === 'dex') advPokedex(); else if (k === 'party') advParty(); else if (k === 'bag') advBag(); else if (k === 'map') advMapApp(); else if (k === 'pc') advPC(true); else if (k === 'lift') advElevator(); else if (k === 'card') advCard(); else if (k === 'goals') advGoalsApp(); else if (k === 'tips') advTipsApp();
-  else if (k === 'save') advSaveApp(); else if (k === 'maps') advMapsMenu(); else if (k === 'exit') { advPanelClose(); advExit(); } else if (k === 'vip') advVipApp(); else if (k === 'set') advSettings(); else if (k === 'cred') advCredits(); else if (k === 'ob') advOutbreakApp(); else if (k === 'friends') advFriendsApp(); else if (k === 'board') advRankApp(); else if (k === 'gift') advGiftApp(); else if (k === 'radar') advRadarApp(); else if (k === 'ranked') advRklOpen(); }
+  else if (k === 'save') advSaveApp(); else if (k === 'maps') advMapsMenu(); else if (k === 'exit') { advPanelClose(); advExit(); } else if (k === 'vip') advVipApp(); else if (k === 'set') advSettings(); else if (k === 'cred') advCredits(); else if (k === 'ob') advOutbreakApp(); else if (k === 'friends') advFriendsApp(); else if (k === 'board') advRankApp(); else if (k === 'fb') advFbApp(); else if (k === 'gift') advGiftApp(); else if (k === 'radar') advRadarApp(); else if (k === 'ranked') advRklOpen(); }
 function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.inPhone = true; const S = ADV.S, c = advDexCount(), h = ADV_HEROES.find(x => x.k === S.hero), m = ADV.m;
-  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'gift', 'friends', 'board', 'vip', 'save', 'tips', 'set', 'cred', ...(ADV_BETA ? [] : ['maps', 'exit'])];
+  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'set', 'cred', ...(ADV_BETA ? [] : ['maps', 'exit'])];
   { const av = new Set([...dock, ...more]), ord = advAppOrder().filter(k => av.has(k)); dock = ord.slice(0, 4); more = ord.slice(4); }   /* the player's own arrangement (hold an icon, drag it onto another to swap) */
   const icon = k => { const [i, n, col] = ADV_APPS[k]; return `<button class="rp-app" data-p="${k}"><span style="--c:${col}">${i}</span><em>${n}</em></button>`; };
   const where = m.rest ? 'Ground Floor' : m.floor > 0 ? `Floor ${m.floor}` : m.name, sub = m.floor > 0 ? m.name : m.rest ? m.name : '';
@@ -41694,7 +41953,7 @@ function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.i
     advAppDrag(B, pg);
     let sx = null; pg.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') sx = e.clientX; }); pg.addEventListener('pointerup', e => { if (sx == null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) pg.scrollBy({ left:dx < 0 ? pg.clientWidth : -pg.clientWidth, behavior:'smooth' }); });   /* mouse drag also swipes */
     B.onclick = e => { const sm = e.target.closest('[data-sum]'); if (sm) { SFX.click(); ADV.inPhone = true; return advSummary(+sm.dataset.sum); } const b = e.target.closest('[data-p]'); if (!b) { if (e.target === B) advPanelClose(); return; } SFX.click(); advPhoneOpen(b.dataset.p); }; }); }
-const ADV_APP_DEF = ['dex', 'party', 'bag', 'map', 'radar', 'pc', 'lift', 'goals', 'card', 'gift', 'friends', 'board', 'vip', 'save', 'tips', 'set', 'cred', 'maps', 'exit'];
+const ADV_APP_DEF = ['dex', 'party', 'bag', 'map', 'radar', 'pc', 'lift', 'goals', 'card', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'set', 'cred', 'maps', 'exit'];
 function advAppOrder() { const o = (ADV.S.appOrder || []).filter(k => ADV_APPS[k]); for (const k of ADV_APP_DEF) if (!o.includes(k)) o.push(k); return o; }
 function advAppSwap(a, b) { const o = advAppOrder(), i = o.indexOf(a), j = o.indexOf(b); if (i < 0 || j < 0) return; o[i] = b; o[j] = a; ADV.S.appOrder = o; advSave(); }
 /* hold an app icon ~0.4 s, drag it onto another icon (dock, quick row or app page) and let go: they swap places */
@@ -41753,7 +42012,7 @@ function advTipsApp() { const T = ADV.S.tips || {}, list = Object.values(T).filt
   advPanel(`<h3>💡 Tips</h3>${list.length ? list.map(t => `<div class="arow"><div class="grow" style="font-size:13px">${esc(t)}</div></div>`).join('') : '<p>No tips yet.</p>'}<div class="acts"><button class="ab go" data-x="1">Back</button></div>`, B => B.onclick = e => { if (e.target.dataset.x) advPhone(); }); }
 /* ---------- shortcut apps: up to 5 Rotom apps shown as buttons beside the Rotom button (Rotom → Settings → Shortcut apps) ---------- */
 const ADV_SC_MAX = 5;
-function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'gift', 'friends', 'board', 'vip', 'save', 'tips', 'set', 'cred', ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
+function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'set', 'cred', ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
 function advShortcuts() { const S = ADV.S; if (!S) return []; const av = new Set(advAvailApps()), L = Array.isArray(S.shortcuts) ? S.shortcuts : ['bag', 'dex']; return L.filter((k, i, a) => av.has(k) && a.indexOf(k) === i).slice(0, ADV_SC_MAX); }
 function advShortcutsApp() { const S = ADV.S; ADV.inPhone = true; const cur = Array.isArray(S.shortcuts) ? S.shortcuts.filter(k => ADV_APPS[k]).slice(0, ADV_SC_MAX) : ['bag', 'dex'], av = advAvailApps();
   advPanel(`<h3>⭐ Shortcut apps</h3><p style="margin:0 0 8px;font-size:12px;opacity:.8">Pick up to ${ADV_SC_MAX} apps. They appear as buttons next to Rotom. ${cur.length}/${ADV_SC_MAX} chosen.</p>
