@@ -37273,7 +37273,7 @@ function showResult() {
   else res = p.hp > 0 && f.hp <= 0 ? 'win' : p.hp <= 0 && f.hp <= 0 ? 'draw' : 'lose';
   const M = game.match;
   if (M && M.adv) { game.mode = 'over'; advRoundEnd(res); return; }
-  if (M && M.size > 1 && !surv.active) {
+  if (M && M.size > 1 && !surv.active && !M.rkl) {   /* Ranked Ladder (rkl) is one team battle: the reserves already came in during the fight, so the final KO decides it */
     const pLost = res !== 'win', oLost = res !== 'lose';
     if (pLost) M.yi++; if (oLost) M.oi++;
     if (M.yi < M.size && M.oi < M.size) {
@@ -41301,11 +41301,49 @@ const giftHeldOk = k => { try { if (/^mega:/.test(k)) { const p = k.split(':'); 
 const giftOkItem = k => typeof k === 'string' && /^[a-z0-9:_-]{1,40}$/.test(k) && (k === 'cash' || !!(ADV_ITEMS[k] || (typeof ITEMS !== 'undefined' && ITEMS[k])) || giftHeldOk(k));
 const giftLabel = (k, n) => k === 'cash' ? '₽' + (n * 1000).toLocaleString() : (giftHeldOk(k) ? advHeldName(k) : advItemName(k)) + (n > 1 ? ' ×' + n : '');   /* 'cash' counts in thousands */
 function giftGive(items) {   /* adds to the Tower bag (also when the Tower isn't open: edits the saved game) — returns the list of what was added, or null if there is no Tower save yet */
-  const live = !!ADV.S, S = ADV.S || advLoadSave(); if (!S) return null; S.bag = S.bag || {}; const got = [];
-  for (const it of items || []) { const k = it && it[0], n = Math.max(1, Math.min(999, (it && it[1]) | 0)); if (!giftOkItem(k)) continue; if (k === 'cash') S.money = Math.max(0, S.money || 0) + n * 1000; else S.bag[k] = (S.bag[k] || 0) + n; got.push(giftLabel(k, n)); }
+  const live = !!ADV.S, S = ADV.S || advLoadSave(); if (!S) return null; S.bag = S.bag || {}; const got = [], raw = []; got.raw = raw;
+  for (const it of items || []) { const k = it && it[0], n = Math.max(1, Math.min(999, (it && it[1]) | 0)); if (!giftOkItem(k)) continue; if (k === 'cash') S.money = Math.max(0, S.money || 0) + n * 1000; else S.bag[k] = (S.bag[k] || 0) + n; got.push(giftLabel(k, n)); raw.push([k, n]); }
   if (got.length) { if (live) advSave(); else try { localStorage.setItem('ebAdvSave', JSON.stringify(S)); } catch (e) {} }
   return got; }
-function giftAnnounce(got, msg, title) { try { SFX.win(); } catch (e) {} toast('🎁 ' + (title ? title + ': ' : 'Gift from the GM: ') + got.join(', ')); if (msg) setTimeout(() => toast('💬 ' + msg), 3300); }
+function giftAnnounce(got, msg, title) { try { SFX.win(); } catch (e) {} if (got && got.raw && got.raw.length) { giftPopup(title || 'Gift from the GM', msg, got.raw); return; } toast('🎁 ' + (title ? title + ': ' : 'Gift from the GM: ') + got.join(', ')); if (msg) setTimeout(() => toast('💬 ' + msg), 3300); }
+/* ===== Item previews: a gift shows each item as a picture tile with how many you get (×n). Used in the Mailbox and in the popup after you collect. ===== */
+(function () { const s = document.createElement('style'); s.textContent = `
+.gtls{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.gtl{position:relative;display:flex;flex-direction:column;align-items:center;width:78px;padding:10px 4px 6px;border-radius:11px;background:#0b0e18aa;border:1px solid #ffffff30;box-sizing:border-box}
+.gtl .gic{width:52px;height:46px;display:flex;align-items:center;justify-content:center}
+.gtl .gic>span{transform:scale(1.9);transform-origin:center}
+.gtl .gnm{font:600 11px/1.15 system-ui;text-align:center;margin-top:4px;max-width:100%;overflow-wrap:anywhere;color:#fff}
+.gtl .gq{position:absolute;top:3px;right:5px;font:800 13px system-ui;color:#ffd76a;text-shadow:0 1px 2px #000,0 0 3px #000}
+.gtls.sm{gap:5px;margin-top:6px}.gtls.sm .gtl{width:64px;padding:8px 3px 5px}.gtls.sm .gic{width:44px;height:38px}.gtls.sm .gic>span{transform:scale(1.55)}.gtls.sm .gnm{font-size:10px}.gtls.sm .gq{font-size:12px}
+.gtl.gtx{width:auto;padding:6px 10px;font:600 12px system-ui;color:#fff}
+#gpOv{position:fixed;inset:0;z-index:100000;display:none;align-items:center;justify-content:center;padding:14px;background:rgba(5,7,16,.66);-webkit-tap-highlight-color:transparent}
+#gpOv.on{display:flex}
+#gpOv .gpc{width:min(360px,100%);max-height:86vh;overflow:auto;touch-action:pan-y;box-sizing:border-box;text-align:center;color:#fff;font:600 13px system-ui,sans-serif;padding:16px 14px 14px;border-radius:16px;border:2px solid #ffd76a88;background:linear-gradient(165deg,#1d2447,#11152a);box-shadow:0 14px 40px #000b;animation:gpIn .22s ease-out}
+@keyframes gpIn{from{transform:scale(.88);opacity:0}to{transform:none;opacity:1}}
+#gpOv .gph{font-size:30px;line-height:1}
+#gpOv .gpt{display:block;font:800 17px system-ui;margin:4px 0 2px;color:#ffd76a}
+#gpOv .gpm{font-size:12.5px;color:#cfd6e8;margin:2px 0 4px}
+#gpOv .gtls{justify-content:center;margin:10px 0 12px}
+#gpOv .gpb{width:100%;padding:11px;border:0;border-radius:11px;background:#4f7bff;color:#fff;font:800 15px system-ui;cursor:pointer}
+`; document.head.appendChild(s); })();
+const giftNameMap = (() => { let M = null; return () => { if (M) return M; M = {}; try { for (const k of Object.keys(ADV_ITEMS)) M[advItemName(k)] = k; } catch (e) {} try { for (const k of Object.keys(ITEMS)) M[ITEMS[k].name] = k; } catch (e) {} try { for (const id in MEGA) for (const v in MEGA[id]) M[MEGA[id][v].stone] = 'mega:' + id + ':' + v; } catch (e) {} try { for (const ty in ZCRYS) M[ZCRYS[ty]] = 'z:' + ty; } catch (e) {} return M; }; })();
+function giftNorm(x) {   /* a [key, amount] pair, or an older saved label such as "Rare Candy ×3" */
+  if (Array.isArray(x)) return { k:x[0], n:Math.max(1, x[1] | 0) };
+  const s = String(x); if (/^₽/.test(s)) { const v = parseInt(s.replace(/\D/g, ''), 10) || 0; return { k:'cash', n:Math.max(1, Math.round(v / 1000)) }; }
+  const m = /^(.*?)(?: ×(\d+))?$/.exec(s), k = giftNameMap()[m[1]]; return k ? { k, n:Math.max(1, +m[2] || 1) } : { txt:s }; }
+function giftTile(x) {
+  const o = giftNorm(x); if (o.txt) return `<span class="gtl gtx">${esc(o.txt)}</span>`;
+  let ic, nm, q;
+  if (o.k === 'cash') { ic = '<span style="font-size:24px;width:24px;text-align:center">💰</span>'; nm = 'Poké Dollars'; q = '₽' + (o.n * 1000).toLocaleString(); }
+  else { let ok = true; try { ic = advIcon(o.k); nm = giftHeldOk(o.k) ? advHeldName(o.k) : advItemName(o.k); } catch (e) { ok = false; } if (!ok || !nm) nm = String(o.k); if (!ic) ic = '<span style="font-size:22px;width:24px;text-align:center">🎁</span>'; q = '×' + o.n; }
+  return `<span class="gtl" title="${esc(nm)}"><span class="gic">${ic}</span><span class="gnm">${esc(nm)}</span><b class="gq">${esc(q)}</b></span>`; }
+const giftTiles = (its, cls) => (its || []).length ? `<span class="gtls${cls ? ' ' + cls : ''}">${its.map(giftTile).join('')}</span>` : '';
+const giftMerge = L => { const M = {}, out = []; for (const it of L || []) { const o = giftNorm(it); if (!o.k) continue; if (M[o.k]) M[o.k][1] += o.n; else { M[o.k] = [o.k, o.n]; out.push(M[o.k]); } } return out; };
+let gpEl = null;
+function giftPopup(title, msg, items) {   /* the "you received" card: a picture + ×amount for every item */
+  const its = giftMerge((items && items.raw) || items); if (!its.length && !msg) return;
+  if (!gpEl) { gpEl = document.createElement('div'); gpEl.id = 'gpOv'; document.body.appendChild(gpEl); ['pointerdown', 'mousedown', 'touchstart'].forEach(ev => gpEl.addEventListener(ev, e => e.stopPropagation())); gpEl.addEventListener('click', e => { e.stopPropagation(); if (e.target === gpEl || e.target.closest('[data-gp]')) { try { SFX.click(); } catch (er) {} gpEl.classList.remove('on'); } }); }
+  gpEl.innerHTML = `<div class="gpc"><div class="gph">🎁</div><b class="gpt">${esc(title || 'Gift')}</b>${msg ? `<div class="gpm">${esc(msg)}</div>` : ''}${giftTiles(its)}<button class="gpb" data-gp>OK</button></div>`; gpEl.classList.add('on'); }
 /* ===== Mailbox: gifts from the GM (incl. invite / season rewards), gift codes, friends' gifts, GM replies and game notices. Waiting gifts stay on the hub until you press Collect; everything you received is kept here as a record (saved in your game). ===== */
 const MAIL = { pend:[], seen:new Set(), busy:false, draw:null };
 const MAIL_ICON = { gift:'🎁', code:'🔑', gm:'🛡️', player:'🤝', ref:'📣', rank:'🏆', system:'📢' };
@@ -41314,7 +41352,7 @@ const mailPut = S => { if (ADV.S === S) advSave(); else try { localStorage.setIt
 const mailUnread = () => { const S = ADV.S; return ((S && S.mail) || []).filter(m => !m.rd).length + MAIL.pend.length; };
 function mailBadge() { try { const n = mailUnread(), b = document.querySelector('#adv [data-a=menu]'); if (b) { b.classList.toggle('mbd', n > 0); b.dataset.mn = n > 99 ? '99+' : String(n); } const t = document.querySelector('.rp-app[data-p=mail]'); if (t) { let m = t.querySelector('.mb'); if (n > 0) { if (!m) { m = document.createElement('b'); m.className = 'mb'; t.insertBefore(m, t.querySelector('em')); } m.textContent = n > 99 ? '99+' : n; } else if (m) m.remove(); } } catch (e) {} }
 function mailAdd(k, ti, tx, items, id, go, rd) { const S = mailS(); if (!S) return false; S.mail = S.mail || []; if (id && S.mail.some(m => m.id === id)) return false;
-  S.mail.unshift({ id:id || 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t:Date.now(), k, ti:String(ti || '').slice(0, 60), tx:String(tx || '').slice(0, 300), it:(items || []).slice(0, 20), go:go || '', rd:rd ? 1 : 0 });
+  S.mail.unshift({ id:id || 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t:Date.now(), k, ti:String(ti || '').slice(0, 60), tx:String(tx || '').slice(0, 300), it:((items && items.raw) || items || []).slice(0, 20), go:go || '', rd:rd ? 1 : 0 });
   if (S.mail.length > 100) S.mail.length = 100; mailPut(S); mailBadge(); try { if (MAIL.draw) MAIL.draw(); } catch (e) {} return true; }
 const mailKind = t => /invite|friend/i.test(t || '') ? 'ref' : /season|rank/i.test(t || '') ? 'rank' : 'gift';
 const mailAgo = t => { const m = Math.max(0, (Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? Math.floor(m) + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'; };
@@ -41328,19 +41366,19 @@ async function giftPoll(manual) {
     { const wg = list.find(g => g.id === 'welcome' || /^welcome/i.test(g.title || '')), S1 = ADV.S;   /* a new player gets the starter gift offered straight away, not just a badge */
       if (wg && S1 && !S1.welcomeAsk && !(ADV.msg || ADV.panel || ADV.B || ADV.catch || ADV.fx) && ADV.onMap) { S1.welcomeAsk = 1; advSave(); setTimeout(() => { try { advAsk('🎁 Welcome to Tower of Gods! A starter gift is waiting for you. Collect it now?', ['Collect', 'Later'], i => { if (i === 0) mailCollect(wg.id); else toast('📬 It is waiting in Rotom Phone → Mailbox'); }); } catch (e) {} }, 300); } }
     mailBadge(); if (MAIL.draw) MAIL.draw(); } catch (e) {} finally { GIFTS.busy = false; } }
-async function mailCollect(id) {
+async function mailCollect(id, quiet) { let res = null;
   const g = MAIL.pend.find(x => x.id === id); if (!g) return;
   try { const r = await giftCall('/gift/claim', { pid:advHubPid(), id });
-    if (r && r.ok) { const got = giftGive(r.items) || [], ti = r.title || g.title || ((g.items || []).length ? 'Gift from the GM' : 'Message from the GM'); mailAdd((g.items || []).length ? mailKind(ti) : 'gm', ti, r.msg || g.msg || '', got, 'g' + id, '', 1); MAIL.pend = MAIL.pend.filter(x => x.id !== id); try { SFX.win(); } catch (e) {} if (got.length) toast('🎁 ' + got.join(', ')); }
+    if (r && r.ok) { const got = giftGive(r.items) || [], ti = r.title || g.title || ((g.items || []).length ? 'Gift from the GM' : 'Message from the GM'); mailAdd((g.items || []).length ? mailKind(ti) : 'gm', ti, r.msg || g.msg || '', got, 'g' + id, '', 1); MAIL.pend = MAIL.pend.filter(x => x.id !== id); res = got; try { SFX.win(); } catch (e) {} if (got.length && !quiet) giftPopup(ti, r.msg || g.msg || '', got); else if (!got.length && !quiet && (r.msg || g.msg)) giftPopup(ti, r.msg || g.msg || '', []); }
     else if (r && ['used', 'expired', 'bad', 'no'].includes(r.why)) { MAIL.pend = MAIL.pend.filter(x => x.id !== id); toast(r.why === 'expired' ? 'That mail has expired' : 'That mail was already taken'); }
     else toast('Could not collect it — try again'); } catch (e) { toast('Could not reach the hub — try again'); }
-  mailBadge(); if (MAIL.draw) MAIL.draw(); }
+  mailBadge(); if (MAIL.draw) MAIL.draw(); return res; }
 function mailDraw(B) {
   const box = B.querySelector('#mbBox'); if (!box) return; const S = ADV.S, hist = (S && S.mail) || [], P = MAIL.pend, items = its => (its || []).map(it => Array.isArray(it) ? giftLabel(it[0], it[1]) : it);
   let h = '';
   if (P.length > 1 && P.some(g => (g.items || []).length)) h += `<button class="ab go" data-m="all" style="width:100%;margin:0 0 6px">🎁 Collect all (${P.length})</button>`;
-  h += P.map(g => { const its = items(g.items), msgOnly = !its.length; return `<div class="mbm pd"><b>${msgOnly ? '✉️' : '🎁'} ${esc(g.title || (msgOnly ? 'Message from the GM' : 'Gift from the GM'))}</b>${g.t ? `<small>${mailAgo(g.t)}</small>` : ''}${g.msg ? `<div>${esc(g.msg)}</div>` : ''}${its.length ? `<span class="it">${its.map(esc).join(' · ')}</span>` : ''}<div class="row"><button class="ab go" data-m="col" data-id="${esc(g.id)}">${msgOnly ? 'OK' : 'Collect'}</button></div></div>`; }).join('');
-  h += hist.map((m, i) => `<button class="mbm${m.rd ? '' : ' un'}" data-m="tog" data-i="${i}"><b>${MAIL_ICON[m.k] || '📢'} ${esc(m.ti)}${m.rd ? '' : ' <span style="color:#ff8fa8">●</span>'}</b><small>${mailAgo(m.t)}</small>${m.tx ? `<div>${esc(m.tx)}</div>` : ''}${(m.it || []).length ? `<span class="it">${m.it.map(x => esc(String(x))).join(' · ')}</span>` : ''}${m.go && ADV_APPS[m.go] ? `<span class="ab go" data-m="go" data-g="${esc(m.go)}" style="display:inline-block;margin-top:6px;padding:5px 10px;font-size:12.5px">Open ${esc(ADV_APPS[m.go][1])}</span>` : ''}</button>`).join('');
+  h += P.map(g => { const its = items(g.items), msgOnly = !its.length; return `<div class="mbm pd"><b>${msgOnly ? '✉️' : '🎁'} ${esc(g.title || (msgOnly ? 'Message from the GM' : 'Gift from the GM'))}</b>${g.t ? `<small>${mailAgo(g.t)}</small>` : ''}${g.msg ? `<div>${esc(g.msg)}</div>` : ''}${its.length ? giftTiles((g.items || []).filter(it => giftOkItem(it[0]))) : ''}<div class="row"><button class="ab go" data-m="col" data-id="${esc(g.id)}">${msgOnly ? 'OK' : 'Collect'}</button></div></div>`; }).join('');
+  h += hist.map((m, i) => `<button class="mbm${m.rd ? '' : ' un'}" data-m="tog" data-i="${i}"><b>${MAIL_ICON[m.k] || '📢'} ${esc(m.ti)}${m.rd ? '' : ' <span style="color:#ff8fa8">●</span>'}</b><small>${mailAgo(m.t)}</small>${m.tx ? `<div>${esc(m.tx)}</div>` : ''}${giftTiles(m.it)}${m.go && ADV_APPS[m.go] ? `<span class="ab go" data-m="go" data-g="${esc(m.go)}" style="display:inline-block;margin-top:6px;padding:5px 10px;font-size:12.5px">Open ${esc(ADV_APPS[m.go][1])}</span>` : ''}</button>`).join('');
   if (!P.length && !hist.length) h = '<p style="font-size:13px;color:#9ab;text-align:center;margin:16px 0">📭 No mail yet.</p>';
   box.innerHTML = h; }
 function advMailApp() {
@@ -41349,7 +41387,7 @@ function advMailApp() {
       B.onclick = e => { const t = e.target.closest('[data-m]'); if (!t) return; const m = t.dataset.m, S = ADV.S; SFX.click();
         if (m === 'x') { MAIL.draw = null; return advPhone(); }
         if (m === 'col') return mailCollect(t.dataset.id);
-        if (m === 'all') { (async () => { for (const g of [...MAIL.pend]) await mailCollect(g.id); })(); return; }
+        if (m === 'all') { (async () => { const all = []; for (const g of [...MAIL.pend]) { const got = await mailCollect(g.id, true); if (got && got.raw) all.push(...got.raw); } if (all.length) giftPopup('Collected ' + all.length + ' kind' + (all.length === 1 ? '' : 's') + ' of items', '', all); })(); return; }
         if (m === 'go') { e.stopPropagation(); MAIL.draw = null; return advPhoneOpen(t.dataset.g); }
         if (m === 'tog') { const x = S.mail[+t.dataset.i]; if (x && !x.rd) { x.rd = 1; advSave(); mailBadge(); } return mailDraw(B); }
         if (m === 'read') { (S.mail || []).forEach(x => x.rd = 1); advSave(); mailBadge(); return mailDraw(B); }
@@ -41383,8 +41421,9 @@ function questInit() { const S = ADV.S; if (!S) return null; if (S.quest) return
 const questLabel = r => r.map(([k, n]) => giftLabel(k, n)).join(' + ');
 const questClaimable = () => { const S = ADV.S, Q = S && S.quest; return Q ? QC.filter(q => !Q.c[q.id] && questVal(q, S) >= q.n).length : 0; };
 function questGrant(rw, id, ti) { const got = giftGive(rw) || []; try { ADV_HUD.sig = null; } catch (e) {} try { mailAdd('system', ti, '', got, id, '', 1); } catch (e) {} return got; }
-function questTick() { const S = ADV.S; if (!S || ADV.away || !S.top && S.top !== 0 && !S.rec) return; const Q = questInit(); if (!Q) return; let moved = false;
-  while (Q.j < QJ.length && questVal(QJ[Q.j], S) >= QJ[Q.j].n) { const q = QJ[Q.j], got = questGrant(q.r, 'qj' + Q.j, '🎯 Goal complete: ' + q.t); Q.j++; moved = true; try { SFX.win(); } catch (e) {} toast('🎯 Goal complete: ' + q.t + ' · ' + got.join(', ')); const nx = QJ[Q.j]; if (nx) setTimeout(() => toast('🎯 Next goal: ' + nx.t), 2600); else setTimeout(() => toast('🏅 Journey complete! Try the Challenges in Rotom Phone → Journey'), 2600); }
+function questTick() { const S = ADV.S; if (!S || ADV.away || !S.top && S.top !== 0 && !S.rec) return; const Q = questInit(); if (!Q) return; let moved = false; const gAll = [], gTi = [];
+  while (Q.j < QJ.length && questVal(QJ[Q.j], S) >= QJ[Q.j].n) { const q = QJ[Q.j], got = questGrant(q.r, 'qj' + Q.j, '🎯 Goal complete: ' + q.t); Q.j++; moved = true; try { SFX.win(); } catch (e) {} gAll.push(...(got.raw || [])); gTi.push(q.t); const nx = QJ[Q.j]; if (nx) setTimeout(() => toast('🎯 Next goal: ' + nx.t), 2600); else setTimeout(() => toast('🏅 Journey complete! Try the Challenges in Rotom Phone → Journey'), 2600); }
+  if (gTi.length) giftPopup(gTi.length === 1 ? '🎯 Goal complete!' : '🎯 ' + gTi.length + ' goals complete!', gTi.join(' · '), gAll);
   for (const q of QC) if (!Q.nt[q.id] && questVal(q, S) >= q.n) { Q.nt[q.id] = 1; moved = true; try { SFX.win(); } catch (e) {} setTimeout(() => toast('⚔️ Challenge complete: ' + q.t + ' — claim it in Rotom Phone → Journey'), 1200); }
   if (!Q.hi && !(ADV.msg || ADV.panel || ADV.B || ADV.catch || ADV.fx) && ADV.onMap) { Q.hi = 1; moved = true; if (Q.j === 0 && !(advRec().wins | 0)) advSay(['🎯 Welcome to Tower of Gods!', 'Your first goal: win a battle. Every goal gives you a reward!', 'Open the Rotom Phone → Journey any time to see your next goal and the Challenges.']); }
   if (moved) advSave(); }
@@ -41394,11 +41433,11 @@ function questWidget() { const S = ADV.S, Q = questInit(); if (!Q) return ''; co
 function advQuestApp() { const S = ADV.S, Q = questInit(), cur = QJ[Q.j];
   const bar = (v, n, col) => `<div style="height:7px;border-radius:4px;background:#ffffff22;margin-top:5px;overflow:hidden"><div style="height:100%;width:${100 * v / n}%;background:${col}"></div></div>`;
   advPanel(`<h3>🎯 Journey</h3>
-    ${cur ? `<div class="arow" style="border:1px solid #ffb54a;border-radius:12px;padding:9px"><div class="grow"><small style="color:#ffb54a">YOUR GOAL · step ${Q.j + 1} of ${QJ.length}</small><br><b style="font-size:15px">${esc(cur.t)}</b>${bar(questVal(cur, S), cur.n, '#ffb54a')}<small>${questVal(cur, S)} / ${cur.n}</small></div><b style="color:#ffd76a;font-size:12px;text-align:right;max-width:38%">🎁 ${esc(questLabel(cur.r))}</b></div>` : `<p style="font-size:13px;color:#9f9">🏅 Journey complete — well done! Take on the Challenges below.</p>`}
+    ${cur ? `<div class="arow" style="border:1px solid #ffb54a;border-radius:12px;padding:9px"><div class="grow"><small style="color:#ffb54a">YOUR GOAL · step ${Q.j + 1} of ${QJ.length}</small><br><b style="font-size:15px">${esc(cur.t)}</b>${bar(questVal(cur, S), cur.n, '#ffb54a')}<small>${questVal(cur, S)} / ${cur.n} · Reward</small>${giftTiles(cur.r, 'sm')}</div></div>` : `<p style="font-size:13px;color:#9f9">🏅 Journey complete — well done! Take on the Challenges below.</p>`}
     <div style="font-size:12px;color:#aaa;margin:8px 0 4px;text-align:left">${QJ.map((q, i) => `${i < Q.j ? '✅' : i === Q.j ? '🎯' : '⬜'} ${esc(q.t)}`).join(' · ')}</div>
-    <h3 style="margin:10px 0 4px">⚔️ Challenges</h3><div style="max-height:34vh;overflow:auto;text-align:left">${QC.map(q => { const v = questVal(q, S), done = v >= q.n, cl = !!Q.c[q.id]; return `<div class="arow"><div class="grow"><b>${cl ? '✅ ' : ''}${esc(q.t)}</b>${bar(v, q.n, done ? '#4ade80' : '#6ea8ff')}<small>${v} / ${q.n} · 🎁 ${esc(questLabel(q.r))}</small></div>${cl ? '' : done ? `<button class="ab go" data-q="${q.id}">Claim</button>` : ''}</div>`; }).join('')}</div>
+    <h3 style="margin:10px 0 4px">⚔️ Challenges</h3><div style="max-height:42vh;overflow:auto;text-align:left">${QC.map(q => { const v = questVal(q, S), done = v >= q.n, cl = !!Q.c[q.id]; return `<div class="arow"><div class="grow"><b>${cl ? '✅ ' : ''}${esc(q.t)}</b>${bar(v, q.n, done ? '#4ade80' : '#6ea8ff')}<small>${v} / ${q.n} · Reward</small>${giftTiles(q.r, 'sm')}</div>${cl ? '' : done ? `<button class="ab go" data-q="${q.id}">Claim</button>` : ''}</div>`; }).join('')}</div>
     <div class="acts"><button class="ab go" data-x="1">Back</button></div>`,
-    B => B.onclick = e => { if (e.target.dataset.x) { SFX.click(); return advPhone(); } const id = e.target.dataset.q; if (!id) return; const q = QC.find(x => x.id === id); if (!q || Q.c[id] || questVal(q, S) < q.n) return; Q.c[id] = 1; const got = questGrant(q.r, 'qc' + id, '⚔️ Challenge complete: ' + q.t); advSave(); try { SFX.win(); } catch (er) {} toast('⚔️ ' + got.join(', ')); advQuestApp(); }); }
+    B => B.onclick = e => { if (e.target.dataset.x) { SFX.click(); return advPhone(); } const id = e.target.dataset.q; if (!id) return; const q = QC.find(x => x.id === id); if (!q || Q.c[id] || questVal(q, S) < q.n) return; Q.c[id] = 1; const got = questGrant(q.r, 'qc' + id, '⚔️ Challenge complete: ' + q.t); advSave(); try { SFX.win(); } catch (er) {} giftPopup('⚔️ Challenge complete!', q.t, got); advQuestApp(); }); }
 setInterval(() => { try { questTick(); } catch (e) {} }, 3000);
 async function giftRedeem(code, say) {   /* say = called from the Mystery Gift app (shows the dialogue instead of a toast) */
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -41407,7 +41446,7 @@ async function giftRedeem(code, say) {   /* say = called from the Mystery Gift a
   if (!ADV_HUB_URL) return no('Gift codes need the online hub'); if (!(ADV.S || advLoadSave())) return no('Start Tower of Gods once first, then redeem your code');
   try { const r = await giftCall('/gift/redeem', { pid:advHubPid(), code, name:String((typeof prof !== 'undefined' && prof.name) || 'Trainer').slice(0, 16) });
     if (r && r.ok && r.ref) { try { SFX.win(); } catch (e) {} try { mailAdd('ref', 'Invite accepted', 'You joined ' + (r.inviter || 'your friend') + '\'s team. When you reach Floor ' + (r.floor || 5) + ', they get a reward.', [], 'r' + Date.now(), '', 1); } catch (e) {} const m = `Invite accepted! You joined ${r.inviter || 'your friend'}'s team. When you reach Floor ${r.floor || 5}, they get a reward.`; if (say) { try { advPanelClose(); } catch (e) {} advSay(['📣 ' + m]); } else toast('📣 ' + m); return; }
-    if (r && r.ok) { const got = giftGive(r.items); if (got && got.length) { try { mailAdd('code', r.title || 'Gift code', r.msg || '', got, 'c' + Date.now(), '', 1); } catch (e) {} if (say) { try { SFX.win(); } catch (e) {} try { ADV_HUD.sig = null; } catch (e) {} advPanelClose(); advSay(['🎁 ' + (r.title || 'Gift code') + '!', 'You received: ' + got.join(', ') + '.'].concat(r.msg ? ['💬 ' + r.msg] : [])); } else giftAnnounce(got, r.msg, r.title || 'Gift code'); } else no('That gift has nothing this version can give'); return; }
+    if (r && r.ok) { const got = giftGive(r.items); if (got && got.length) { try { mailAdd('code', r.title || 'Gift code', r.msg || '', got, 'c' + Date.now(), '', 1); } catch (e) {} if (say) { try { SFX.win(); } catch (e) {} try { ADV_HUD.sig = null; } catch (e) {} advPanelClose(); giftPopup(r.title || 'Gift code', r.msg || '', got); } else giftAnnounce(got, r.msg, r.title || 'Gift code'); } else no('That gift has nothing this version can give'); return; }
     no({ self:'That is your own invite code!', refd:'You have already used an invite code', bad:'Hmm… that code doesn\'t seem to work. Check the spelling and try again!', expired:'That code has expired', early:'That code is not active yet — check back on its start date', used:'You\'ve already received this gift!', full:'That code has been fully claimed', wait:'Too many wrong tries — wait 10 minutes', no:'That gift is not for you' }[r && r.why] || 'Could not redeem that code'); }
   catch (e) { no('Could not reach the hub — try again in a moment'); } }
 
@@ -44076,9 +44115,14 @@ function playComic(done) {
   function ghostOpp(row) {
     if (!row || !Array.isArray(row.def) || row.def.length !== 3) return null; const team = row.def.map(cleanSnap); if (team.some(x => !x) || new Set(team.map(x => x.id)).size !== 3) return null;
     const rank = rankOf(row.pts | 0); return { kind:'ghost', pid:String(row.pid || ''), name:String(row.name || 'Trainer').slice(0, 16), av:String(row.av || 'red').slice(0, 40), rank, diff:DIFFS[tierIdx(rank)] === 'easy' ? 'normal' : DIFFS[tierIdx(rank)], team }; }
+  /* An opponent you already wiped out is "done": a player's defence team is not offered again until they change it, and the same team never comes twice in a row. */
+  const oppKey = o => (o.kind === 'ghost' ? 'g' + o.pid + '#' + o.team.map(s => s.id + ':' + s.nat + ':' + s.iv.join('.')).sort().join('|') : 'b#' + o.team.map(s => s.id).sort().join('|'));
+  const RECENT = [];   /* the last few opponents offered this session (won, lost or skipped) */
   async function findOpp() {   /* ~60% a real player's defence team (when the hub has one near you), otherwise a bot */
-    const R = R_(); if (Math.random() < 0.6) { try { const d = await call(`/ladder/opp?pid=${encodeURIComponent(me())}&pts=${R.pts | 0}`), c = ((d && d.rows) || []).map(ghostOpp).filter(Boolean); if (c.length) return pick(c); } catch (e) {} }
-    return botOpp(rankOf(R.pts)); }
+    const R = R_(); R.beat = R.beat || {}; const used = k => !!R.beat[k] || RECENT.includes(k); let opp = null;
+    if (Math.random() < 0.6) { try { const d = await call(`/ladder/opp?pid=${encodeURIComponent(me())}&pts=${R.pts | 0}`), c = ((d && d.rows) || []).map(ghostOpp).filter(Boolean).filter(o => !used(oppKey(o))); if (c.length) opp = pick(c); } catch (e) {} }
+    if (!opp) for (let i = 0; i < 12; i++) { opp = botOpp(rankOf(R.pts)); if (!used(oppKey(opp))) break; }
+    RECENT.push(oppKey(opp)); if (RECENT.length > 6) RECENT.shift(); return opp; }
 
   /* ---------- styles ---------- */
   const css = document.createElement('style');
@@ -44192,10 +44236,11 @@ function playComic(done) {
   /* every send-out: Lv 50 stats from the trainer's own IVs / EVs / nature (and carry-over HP between rounds) */
   function apply() {
     const M = game.match; if (!M || !M.rkl || !CUR || !game.player || !game.foe) return;
-    const put1 = (F, a) => { if (!F || !a || !ROSTER[F.id]) return; const ratio = F.maxHp > 0 ? F.hp / F.maxHp : 1, st = advStats({ id:F.id, lv:50, iv:a.iv, ev:a.ev, nat:a.nat });
+    const put1 = (F, a) => { if (!F || !a || !ROSTER[F.id] || F._rk || F.hp <= 0 || F.state === 'faint') return; F._rk = 1; const ratio = F.maxHp > 0 ? F.hp / F.maxHp : 1, st = advStats({ id:F.id, lv:50, iv:a.iv, ev:a.ev, nat:a.nat });
       F.stats = st; F.advLv = 50; F.advG = a.g; F.maxHp = Math.max(1, Math.round(st.hp * HP_MULT[game.len])); F.hp = Math.max(1, Math.round(F.maxHp * ratio)); F.advLock = advLocks(F.moves, a.lv); };
     put1(game.player, CUR.mine[game.player.id]); put1(game.foe, CUR.theirs[game.foe.id]); }
   { const _bm = window.beginMatch; if (typeof _bm === 'function' && !_bm.__rkl) { const w = function () { const r = _bm.apply(this, arguments); try { apply(); } catch (e) { console.warn('ranked apply', e); } return r; }; w.__rkl = 1; window.beginMatch = w; } }
+  setInterval(() => { try { apply(); } catch (e) {} }, 150);   /* reserves that come in after a faint get the same Lv 50 stats (each fighter is set once) */
   /* leaving the match (Title screen etc.) goes back to the Tower; clean the battle screen up on the way */
   { const _nb = window.advNetBack; if (typeof _nb === 'function' && !_nb.__rkl) { const w = function () { const was = ADV.ext === 'rkl'; if (was) { try { showScreen('online'); } catch (e) {} CUR = null; try { game.match = null; } catch (e) {} }
       const r = _nb.apply(this, arguments); if (was) { try { const o = $('#online'); if (o) o.hidden = true; } catch (e) {} } return r; }; w.__rkl = 1; window.advNetBack = w; } }
@@ -44207,7 +44252,7 @@ function playComic(done) {
   window.rklResult = function (res) {
     try {
       const C = CUR, opp = C ? C.opp : null; if (!opp) throw new Error('no ranked match'); CUR = null;
-      const r = book(res, opp.rank, false); game.mode = 'over'; if (res === 'win') { try { SFX.win(); } catch (e) {} }
+      const r = book(res, opp.rank, false); game.mode = 'over'; if (res === 'win' && opp.kind === 'ghost') { try { const R = R_(); R.beat = R.beat || {}; R.beat[oppKey(opp)] = Date.now(); const ks = Object.keys(R.beat); if (ks.length > 150) ks.sort((a, b) => R.beat[a] - R.beat[b]).slice(0, ks.length - 150).forEach(k => delete R.beat[k]); advSave(); } catch (e) {} } if (res === 'win') { try { SFX.win(); } catch (e) {} }
       if (opp.kind === 'ghost' && opp.pid) call('/ladder/res', { pid:me(), opp:opp.pid, win:res === 'win' }).catch(() => {});
       const T = TIERS[tierIdx(rankOf(r.to))], up = tierIdx(rankOf(r.to)) > tierIdx(rankOf(r.from)), down = tierIdx(rankOf(r.to)) < tierIdx(rankOf(r.from));
       $('#overTitle').textContent = res === 'win' ? 'You win!' : res === 'lose' ? 'You lose' : 'Draw';
