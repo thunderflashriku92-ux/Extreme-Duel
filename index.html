@@ -22066,7 +22066,7 @@ const fxBlend = () => FX_STYLE === 'solid' ? THREE.NormalBlending : THREE.Additi
    BUILD: 'full' = the normal game, 'prototype' = test build (Story locked, everything unlocked, own save + own leaderboard).
    LEADERBOARD_URL: leave '' when the game is hosted on Cloudflare Pages with _worker.js; or put the Cloudflare address, e.g. 'https://pokemon-duel.pages.dev'. */
 const BUILD = 'full';
-const LEADERBOARD_URL = '';
+const LEADERBOARD_URL = 'https://tog-hub.thunderflashriku92.workers.dev';   /* the hub also serves the ranked ladder + leaderboards (/api) */
 const GAMEJOLT = { gameId:'', privateKey:'', tableId:'' };   /* Game Jolt login removed */
 const IS_PROTO = BUILD === 'prototype';
 const LB_BOARD = 'rumble';   /* leaderboard / online counter board, separate from Extreme Duel */
@@ -31993,10 +31993,10 @@ const LB = {
   },
   async hello(gtoken) {
     try {
-      const d = await this.call('/hello', { id:prof.lbId || '', key:prof.lbKey || '', name:prof.name || 'Trainer', av:prof.avatar || 'red', gtoken:gtoken || undefined });
+      const R0 = rankState(), d = await this.call('/hello', { id:prof.lbId || '', key:prof.lbKey || '', name:prof.name || 'Trainer', av:prof.avatar || 'red', gtoken:gtoken || undefined, pid:prof.pid || (typeof socState === 'function' ? socState().pid : ''), seed:{ pts:R0.pts, w:R0.w, l:R0.l }, team:((prof.teams && prof.teams.ranked && prof.teams.ranked.mons) || []).filter(id => typeof id === 'string').slice(0, 6) });   /* seed = your old local ladder, only used (and capped) the first time this device connects */
       prof.lbId = d.id; prof.lbKey = d.key; this.ok = true; if (d.google) prof.gLinked = true;
       if (d.isNew) { const R = rankState(); if ((R.w + R.l) && !d.pts) { /* fresh server account: start from 0 like everyone else */ } }
-      this.sync(d); return d;
+      this.sync(d); if (d.season) this.season = { n:d.season, end:d.seasonEnd }; return d;
     } catch (e) { this.ok = false; return null; }
   },
   auth() { return { id:prof.lbId, key:prof.lbKey }; },
@@ -32323,9 +32323,10 @@ function openRanked() {
     cancel.onclick = () => cancelRankedFindUI();
   }
   (async () => {
-    if (LB.ok === null || !prof.lbId) await LB.hello();
+    if (LB.ok === null || !prof.lbId || !LB._h) { await LB.hello(); LB._h = 1; }   /* also tells the hub your friend code, so season rewards can reach you */
     let d = null, why = '';
-    try { d = await LB.top(); LB.ok = true; } catch (e) { LB.ok = false; why = String(e && e.message || ''); }
+    try { if (LB.ok && prof.lbId) { try { await LB.call('/team', Object.assign(LB.auth(), { team:((prof.teams.ranked && prof.teams.ranked.mons) || []).filter(id => typeof id === 'string').slice(0, 6) })); } catch (e) {} }   /* show your current ranked team on the board */
+      d = await LB.top(); LB.ok = true; } catch (e) { LB.ok = false; why = String(e && e.message || ''); }
     if (!d) {
       d = { top: [], total: 0, me: null, offline: true };
       if (sub) sub.textContent = (IS_PROTO ? 'Prototype season' : 'Season 1') + ' · offline';
@@ -32336,7 +32337,7 @@ function openRanked() {
     renderRankedMe(d);
     if (sub) sub.textContent = d.offline
       ? ((IS_PROTO ? 'Prototype season' : 'Season 1') + ' · offline')
-      : `${IS_PROTO ? 'Prototype season' : 'Season 1'} · ${d.total || top.length} trainers`;
+      : `${IS_PROTO ? 'Prototype season' : 'Season ' + (d.season || 1)} · ${d.total || top.length} trainers` + (d.seasonEnd ? ' · ' + (() => { const ms = d.seasonEnd - Date.now(); return ms <= 0 ? 'ending now' : ms >= 864e5 ? Math.ceil(ms / 864e5) + ' days left' : Math.max(1, Math.ceil(ms / 36e5)) + ' h left'; })() + ' · rewards at the end' : '');
     renderRankedSide();
   })();
 }
@@ -41070,6 +41071,9 @@ const ROTOM_FACE = `<span class="rotf"><i></i><i></i></span>`;
 .rd-ivs{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;margin:3px 0}.rd-ivs span{text-align:center;font:700 12px system-ui;background:#0003;border-radius:6px;padding:1px 0}.rd-ivs small{display:block;font-size:9px;font-weight:500;opacity:.7}.rd-ivs .mx{color:#ffd23f}.rd-ivs .hi{color:#4ade80}.rd-ivs .lo{color:#f87171}
 .rd-bar{position:relative;height:14px;background:#0004;border-radius:7px;overflow:hidden}.rd-bar i{position:absolute;left:0;top:0;bottom:0}.rd-bar small{position:relative;font-size:10px;padding-left:6px;line-height:14px}.rd-side{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:11px;white-space:nowrap}.rd-side .ab{padding:4px 8px;font-size:12px}.rp-app:active span{transform:scale(.92)}
 .rp-dots{display:flex;justify-content:center;gap:6px;padding:4px}.rp-dots i{width:7px;height:7px;border-radius:50%;background:#ffffff55;cursor:pointer}.rp-dots i.on{background:#fff}
+.rp-app{position:relative}.rp-app .mb{position:absolute;top:-3px;right:2px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#ff3b5c;color:#fff;font:800 11px/18px system-ui;text-align:center;box-shadow:0 0 0 2px #0007}
+#adv [data-a=menu]{position:relative}#adv [data-a=menu].mbd::after{content:attr(data-mn);position:absolute;top:-4px;right:-4px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#ff3b5c;color:#fff;font:800 10px/17px system-ui;text-align:center;box-shadow:0 0 0 2px #0008;animation:mbp 1.6s ease-in-out infinite}@keyframes mbp{50%{transform:scale(1.18)}}
+.mbx{max-height:44vh;overflow:auto;text-align:left;margin:0 0 8px}.mbm{display:block;width:100%;text-align:left;background:#ffffff12;border:1px solid #fff2;border-radius:12px;padding:8px 10px;margin:0 0 6px;color:#fff;font:13px/1.35 system-ui}.mbm.un{border-color:#ff8fa8;background:#ff3b5c1f}.mbm.pd{border-color:#ffd76a;background:#ffd76a1c}.mbm b{font-size:13.5px}.mbm small{display:block;opacity:.7;font-size:11px;margin-top:2px}.mbm .it{display:block;margin-top:3px;color:#9ff0c4;font-size:12.5px}.mbm .row{display:flex;gap:6px;margin-top:6px}.mbm .row button{flex:1;padding:6px 4px;font-size:12.5px}
 .rp-dock{display:grid;grid-template-columns:repeat(4,1fr);margin:4px 10px 6px;padding:10px 4px 8px;background:#ffffff26;backdrop-filter:blur(8px);border-radius:24px}.rp-dock .rp-app em{display:none}
 @media (orientation:portrait) and (max-width:520px){.rphone{width:100vw;border-radius:26px;padding:4px;border-width:2px}.rphone .scr{height:calc(100dvh - 20px);min-height:0;border-radius:22px}
   .rp-w{padding:9px 12px;margin-bottom:8px;border-radius:16px}.rp-clock b[data-clk=t]{font-size:32px}.rp-big{font-size:24px}.rp-quick{margin-top:8px}.rp-grid{gap:10px 4px}.rp-app span{width:48px;height:48px;font-size:24px}.rp-dock{margin:2px 8px 4px;padding:8px 4px 6px}}
@@ -41302,20 +41306,109 @@ function giftGive(items) {   /* adds to the Tower bag (also when the Tower isn't
   if (got.length) { if (live) advSave(); else try { localStorage.setItem('ebAdvSave', JSON.stringify(S)); } catch (e) {} }
   return got; }
 function giftAnnounce(got, msg, title) { try { SFX.win(); } catch (e) {} toast('🎁 ' + (title ? title + ': ' : 'Gift from the GM: ') + got.join(', ')); if (msg) setTimeout(() => toast('💬 ' + msg), 3300); }
-async function giftPoll() {
+/* ===== Mailbox: gifts from the GM (incl. invite / season rewards), gift codes, friends' gifts, GM replies and game notices. Waiting gifts stay on the hub until you press Collect; everything you received is kept here as a record (saved in your game). ===== */
+const MAIL = { pend:[], seen:new Set(), busy:false, draw:null };
+const MAIL_ICON = { gift:'🎁', code:'🔑', gm:'🛡️', player:'🤝', ref:'📣', rank:'🏆', system:'📢' };
+const mailS = () => ADV.S || (typeof advLoadSave === 'function' ? advLoadSave() : null);
+const mailPut = S => { if (ADV.S === S) advSave(); else try { localStorage.setItem('ebAdvSave', JSON.stringify(S)); } catch (e) {} };
+const mailUnread = () => { const S = ADV.S; return ((S && S.mail) || []).filter(m => !m.rd).length + MAIL.pend.length; };
+function mailBadge() { try { const n = mailUnread(), b = document.querySelector('#adv [data-a=menu]'); if (b) { b.classList.toggle('mbd', n > 0); b.dataset.mn = n > 99 ? '99+' : String(n); } const t = document.querySelector('.rp-app[data-p=mail]'); if (t) { let m = t.querySelector('.mb'); if (n > 0) { if (!m) { m = document.createElement('b'); m.className = 'mb'; t.insertBefore(m, t.querySelector('em')); } m.textContent = n > 99 ? '99+' : n; } else if (m) m.remove(); } } catch (e) {} }
+function mailAdd(k, ti, tx, items, id, go, rd) { const S = mailS(); if (!S) return false; S.mail = S.mail || []; if (id && S.mail.some(m => m.id === id)) return false;
+  S.mail.unshift({ id:id || 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), t:Date.now(), k, ti:String(ti || '').slice(0, 60), tx:String(tx || '').slice(0, 300), it:(items || []).slice(0, 20), go:go || '', rd:rd ? 1 : 0 });
+  if (S.mail.length > 100) S.mail.length = 100; mailPut(S); mailBadge(); try { if (MAIL.draw) MAIL.draw(); } catch (e) {} return true; }
+const mailKind = t => /invite|friend/i.test(t || '') ? 'ref' : /season|rank/i.test(t || '') ? 'rank' : 'gift';
+const mailAgo = t => { const m = Math.max(0, (Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? Math.floor(m) + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'; };
+async function giftPoll(manual) {
   if (GIFTS.busy || !ADV_HUB_URL || typeof advLoadSave !== 'function' || !(ADV.S || advLoadSave())) return; GIFTS.busy = true;
-  try { const pid = advHubPid(), top = (ADV.S || advLoadSave() || {}).top | 0, d = await giftCall('/gift/inbox?pid=' + encodeURIComponent(pid) + '&top=' + top);   /* the floor tells the hub when an invited friend has qualified */
-    for (const g of (d && d.gifts) || []) { if (!(g.items || []).some(it => giftOkItem(it[0]))) continue;
-      const r = await giftCall('/gift/claim', { pid, id:g.id }); if (r && r.ok) { const got = giftGive(r.items); if (got && got.length) giftAnnounce(got, r.msg, r.title); } } } catch (e) {} finally { GIFTS.busy = false; } }
+  try { const S0 = mailS(); if (S0 && !S0.mail) mailAdd('system', 'Welcome to your Mailbox!', 'Gifts from the GM, gift codes, friends\' gifts and game messages arrive here. A red 📬 number on the menu and the Mailbox app tells you when something new comes in.', [], 'mail-welcome');
+    const pid = advHubPid(), top = (ADV.S || advLoadSave() || {}).top | 0, d = await giftCall('/gift/inbox?pid=' + encodeURIComponent(pid) + '&top=' + top);   /* the floor tells the hub when an invited friend has qualified */
+    const list = ((d && d.gifts) || []).filter(g => (g.items || []).some(it => giftOkItem(it[0])) || (!(g.items || []).length && (g.msg || g.title))); MAIL.pend = list;
+    const fresh = list.filter(g => !MAIL.seen.has(g.id)); fresh.forEach(g => MAIL.seen.add(g.id));
+    if (fresh.length) { try { SFX.win(); advVibe([60, 40, 60]); } catch (e) {} toast(fresh.length === 1 ? '📬 New mail: ' + (fresh[0].title || (fresh[0].items || []).length ? (fresh[0].title || 'Gift from the GM') : 'Message from the GM') : '📬 You have ' + fresh.length + ' new mails — open Rotom Phone → Mailbox'); }
+    { const wg = list.find(g => g.id === 'welcome' || /^welcome/i.test(g.title || '')), S1 = ADV.S;   /* a new player gets the starter gift offered straight away, not just a badge */
+      if (wg && S1 && !S1.welcomeAsk && !(ADV.msg || ADV.panel || ADV.B || ADV.catch || ADV.fx) && ADV.onMap) { S1.welcomeAsk = 1; advSave(); setTimeout(() => { try { advAsk('🎁 Welcome to Tower of Gods! A starter gift is waiting for you. Collect it now?', ['Collect', 'Later'], i => { if (i === 0) mailCollect(wg.id); else toast('📬 It is waiting in Rotom Phone → Mailbox'); }); } catch (e) {} }, 300); } }
+    mailBadge(); if (MAIL.draw) MAIL.draw(); } catch (e) {} finally { GIFTS.busy = false; } }
+async function mailCollect(id) {
+  const g = MAIL.pend.find(x => x.id === id); if (!g) return;
+  try { const r = await giftCall('/gift/claim', { pid:advHubPid(), id });
+    if (r && r.ok) { const got = giftGive(r.items) || [], ti = r.title || g.title || ((g.items || []).length ? 'Gift from the GM' : 'Message from the GM'); mailAdd((g.items || []).length ? mailKind(ti) : 'gm', ti, r.msg || g.msg || '', got, 'g' + id, '', 1); MAIL.pend = MAIL.pend.filter(x => x.id !== id); try { SFX.win(); } catch (e) {} if (got.length) toast('🎁 ' + got.join(', ')); }
+    else if (r && ['used', 'expired', 'bad', 'no'].includes(r.why)) { MAIL.pend = MAIL.pend.filter(x => x.id !== id); toast(r.why === 'expired' ? 'That mail has expired' : 'That mail was already taken'); }
+    else toast('Could not collect it — try again'); } catch (e) { toast('Could not reach the hub — try again'); }
+  mailBadge(); if (MAIL.draw) MAIL.draw(); }
+function mailDraw(B) {
+  const box = B.querySelector('#mbBox'); if (!box) return; const S = ADV.S, hist = (S && S.mail) || [], P = MAIL.pend, items = its => (its || []).map(it => Array.isArray(it) ? giftLabel(it[0], it[1]) : it);
+  let h = '';
+  if (P.length > 1 && P.some(g => (g.items || []).length)) h += `<button class="ab go" data-m="all" style="width:100%;margin:0 0 6px">🎁 Collect all (${P.length})</button>`;
+  h += P.map(g => { const its = items(g.items), msgOnly = !its.length; return `<div class="mbm pd"><b>${msgOnly ? '✉️' : '🎁'} ${esc(g.title || (msgOnly ? 'Message from the GM' : 'Gift from the GM'))}</b>${g.t ? `<small>${mailAgo(g.t)}</small>` : ''}${g.msg ? `<div>${esc(g.msg)}</div>` : ''}${its.length ? `<span class="it">${its.map(esc).join(' · ')}</span>` : ''}<div class="row"><button class="ab go" data-m="col" data-id="${esc(g.id)}">${msgOnly ? 'OK' : 'Collect'}</button></div></div>`; }).join('');
+  h += hist.map((m, i) => `<button class="mbm${m.rd ? '' : ' un'}" data-m="tog" data-i="${i}"><b>${MAIL_ICON[m.k] || '📢'} ${esc(m.ti)}${m.rd ? '' : ' <span style="color:#ff8fa8">●</span>'}</b><small>${mailAgo(m.t)}</small>${m.tx ? `<div>${esc(m.tx)}</div>` : ''}${(m.it || []).length ? `<span class="it">${m.it.map(x => esc(String(x))).join(' · ')}</span>` : ''}${m.go && ADV_APPS[m.go] ? `<span class="ab go" data-m="go" data-g="${esc(m.go)}" style="display:inline-block;margin-top:6px;padding:5px 10px;font-size:12.5px">Open ${esc(ADV_APPS[m.go][1])}</span>` : ''}</button>`).join('');
+  if (!P.length && !hist.length) h = '<p style="font-size:13px;color:#9ab;text-align:center;margin:16px 0">📭 No mail yet.</p>';
+  box.innerHTML = h; }
+function advMailApp() {
+  advPanel(`<h3>📬 Mailbox</h3><p style="font-size:12px;color:#9ab;margin:0 0 8px">Gifts and messages from the GM, gift codes, friends and the game.</p><div class="mbx" id="mbBox"></div><div class="acts"><button class="ab" data-m="x">Back</button><button class="ab" data-m="read">Mark all read</button><button class="ab" data-m="clear">Clear read</button></div>`,
+    B => { MAIL.draw = () => { if (B.isConnected && B.querySelector('#mbBox')) mailDraw(B); else MAIL.draw = null; }; mailDraw(B); giftPoll(true);
+      B.onclick = e => { const t = e.target.closest('[data-m]'); if (!t) return; const m = t.dataset.m, S = ADV.S; SFX.click();
+        if (m === 'x') { MAIL.draw = null; return advPhone(); }
+        if (m === 'col') return mailCollect(t.dataset.id);
+        if (m === 'all') { (async () => { for (const g of [...MAIL.pend]) await mailCollect(g.id); })(); return; }
+        if (m === 'go') { e.stopPropagation(); MAIL.draw = null; return advPhoneOpen(t.dataset.g); }
+        if (m === 'tog') { const x = S.mail[+t.dataset.i]; if (x && !x.rd) { x.rd = 1; advSave(); mailBadge(); } return mailDraw(B); }
+        if (m === 'read') { (S.mail || []).forEach(x => x.rd = 1); advSave(); mailBadge(); return mailDraw(B); }
+        if (m === 'clear') { S.mail = (S.mail || []).filter(x => !x.rd); advSave(); mailBadge(); return mailDraw(B); } }; }); }
+setInterval(() => { try { if (ADV.S) mailBadge(); } catch (e) {} }, 4000);
+/* ===== Journey: a clear next goal for new players + optional Challenges. Progress comes from the game's own records; Journey rewards are paid out automatically, Challenges are claimed by hand. ===== */
+const QJ = [   /* 'cash' = x1000 Poké Dollars */
+  { t:'Win your first battle', n:1, g:(S, R) => R.wins, r:[['cash', 1], ['potion', 3]] },
+  { t:'Catch your first Pokémon', n:1, g:(S, R) => R.caught, r:[['greatball', 5]] },
+  { t:'Reach Floor 3', n:3, g:S => S.top | 0, r:[['revive', 2], ['cash', 2]] },
+  { t:'Beat 3 trainers', n:3, g:(S, R) => R.trainers, r:[['superpotion', 5], ['cash', 2]] },
+  { t:'Reach Floor 5', n:5, g:S => S.top | 0, r:[['rarecandy', 3], ['cash', 3]] },
+  { t:'Catch 5 Pokémon', n:5, g:(S, R) => R.caught, r:[['ultraball', 5]] },
+  { t:'Reach Floor 10', n:10, g:S => S.top | 0, r:[['rarecandy', 5], ['cash', 5], ['leftovers', 1]] },
+  { t:'Reach Floor 15', n:15, g:S => S.top | 0, r:[['bottlecap', 1], ['cash', 5]] } ];
+const QC = [
+  { id:'c1', t:'Win 10 battles', n:10, g:(S, R) => R.wins, r:[['cash', 3], ['greatball', 5]] },
+  { id:'c2', t:'Beat 10 trainers', n:10, g:(S, R) => R.trainers, r:[['rarecandy', 2]] },
+  { id:'c3', t:'Catch 15 Pokémon', n:15, g:(S, R) => R.caught, r:[['ultraball', 10]] },
+  { id:'c4', t:'Register 20 Pokémon in the Pokédex', n:20, g:() => advDexCount().caught, r:[['cash', 5], ['rarecandy', 2]] },
+  { id:'c5', t:'Complete 5 daily goals', n:5, g:(S, R) => R.goals, r:[['hyperpotion', 5], ['cash', 3]] },
+  { id:'c6', t:'Reach Floor 20', n:20, g:S => S.top | 0, r:[['rarecandy', 5], ['cash', 5]] },
+  { id:'c7', t:'Catch a Legendary Pokémon', n:1, g:(S, R) => R.legends, r:[['bottlecap', 1]] },
+  { id:'c8', t:'Reach Floor 30', n:30, g:S => S.top | 0, r:[['bottlecap', 1], ['cash', 10]] },
+  { id:'c9', t:'Win 100 battles', n:100, g:(S, R) => R.wins, r:[['rarecandy', 5], ['cash', 5]] },
+  { id:'c10', t:'Reach Floor 50', n:50, g:S => S.top | 0, r:[['bottlecap', 2], ['cash', 20]] } ];
+const questVal = (q, S) => { try { return Math.max(0, Math.min(q.n, q.g(S, advRec()) | 0)); } catch (e) { return 0; } };
+function questInit() { const S = ADV.S; if (!S) return null; if (S.quest) return S.quest; S.quest = { j:0, c:{}, nt:{}, hi:0 };
+  while (S.quest.j < QJ.length && questVal(QJ[S.quest.j], S) >= QJ[S.quest.j].n) S.quest.j++;   /* what you already did before this update counts as done, without a payout */
+  for (const q of QC) if (questVal(q, S) >= q.n) S.quest.nt[q.id] = 1; return S.quest; }
+const questLabel = r => r.map(([k, n]) => giftLabel(k, n)).join(' + ');
+const questClaimable = () => { const S = ADV.S, Q = S && S.quest; return Q ? QC.filter(q => !Q.c[q.id] && questVal(q, S) >= q.n).length : 0; };
+function questGrant(rw, id, ti) { const got = giftGive(rw) || []; try { ADV_HUD.sig = null; } catch (e) {} try { mailAdd('system', ti, '', got, id, '', 1); } catch (e) {} return got; }
+function questTick() { const S = ADV.S; if (!S || ADV.away || !S.top && S.top !== 0 && !S.rec) return; const Q = questInit(); if (!Q) return; let moved = false;
+  while (Q.j < QJ.length && questVal(QJ[Q.j], S) >= QJ[Q.j].n) { const q = QJ[Q.j], got = questGrant(q.r, 'qj' + Q.j, '🎯 Goal complete: ' + q.t); Q.j++; moved = true; try { SFX.win(); } catch (e) {} toast('🎯 Goal complete: ' + q.t + ' · ' + got.join(', ')); const nx = QJ[Q.j]; if (nx) setTimeout(() => toast('🎯 Next goal: ' + nx.t), 2600); else setTimeout(() => toast('🏅 Journey complete! Try the Challenges in Rotom Phone → Journey'), 2600); }
+  for (const q of QC) if (!Q.nt[q.id] && questVal(q, S) >= q.n) { Q.nt[q.id] = 1; moved = true; try { SFX.win(); } catch (e) {} setTimeout(() => toast('⚔️ Challenge complete: ' + q.t + ' — claim it in Rotom Phone → Journey'), 1200); }
+  if (!Q.hi && !(ADV.msg || ADV.panel || ADV.B || ADV.catch || ADV.fx) && ADV.onMap) { Q.hi = 1; moved = true; if (Q.j === 0 && !(advRec().wins | 0)) advSay(['🎯 Welcome to Tower of Gods!', 'Your first goal: win a battle. Every goal gives you a reward!', 'Open the Rotom Phone → Journey any time to see your next goal and the Challenges.']); }
+  if (moved) advSave(); }
+function questWidget() { const S = ADV.S, Q = questInit(); if (!Q) return ''; const q = QJ[Q.j];
+  if (!q) { const c = questClaimable(); return `<div class="rp-w rp-tap" data-p="quest"><small class="rp-wt">🏅 JOURNEY COMPLETE</small><div style="font-weight:700;margin-top:2px">${c ? c + ' challenge' + (c > 1 ? 's' : '') + ' ready to claim!' : 'Try the Challenges for bigger rewards'}</div></div>`; }
+  const v = questVal(q, S); return `<div class="rp-w rp-tap" data-p="quest"><small class="rp-wt">🎯 YOUR GOAL · step ${Q.j + 1}/${QJ.length}</small><div style="font-weight:800;font-size:15px;margin:2px 0 5px">${esc(q.t)}</div><div class="rp-bars"><i><b style="width:${100 * v / q.n}%"></b></i></div><small>${v} / ${q.n} · Reward: ${esc(questLabel(q.r))}</small></div>`; }
+function advQuestApp() { const S = ADV.S, Q = questInit(), cur = QJ[Q.j];
+  const bar = (v, n, col) => `<div style="height:7px;border-radius:4px;background:#ffffff22;margin-top:5px;overflow:hidden"><div style="height:100%;width:${100 * v / n}%;background:${col}"></div></div>`;
+  advPanel(`<h3>🎯 Journey</h3>
+    ${cur ? `<div class="arow" style="border:1px solid #ffb54a;border-radius:12px;padding:9px"><div class="grow"><small style="color:#ffb54a">YOUR GOAL · step ${Q.j + 1} of ${QJ.length}</small><br><b style="font-size:15px">${esc(cur.t)}</b>${bar(questVal(cur, S), cur.n, '#ffb54a')}<small>${questVal(cur, S)} / ${cur.n}</small></div><b style="color:#ffd76a;font-size:12px;text-align:right;max-width:38%">🎁 ${esc(questLabel(cur.r))}</b></div>` : `<p style="font-size:13px;color:#9f9">🏅 Journey complete — well done! Take on the Challenges below.</p>`}
+    <div style="font-size:12px;color:#aaa;margin:8px 0 4px;text-align:left">${QJ.map((q, i) => `${i < Q.j ? '✅' : i === Q.j ? '🎯' : '⬜'} ${esc(q.t)}`).join(' · ')}</div>
+    <h3 style="margin:10px 0 4px">⚔️ Challenges</h3><div style="max-height:34vh;overflow:auto;text-align:left">${QC.map(q => { const v = questVal(q, S), done = v >= q.n, cl = !!Q.c[q.id]; return `<div class="arow"><div class="grow"><b>${cl ? '✅ ' : ''}${esc(q.t)}</b>${bar(v, q.n, done ? '#4ade80' : '#6ea8ff')}<small>${v} / ${q.n} · 🎁 ${esc(questLabel(q.r))}</small></div>${cl ? '' : done ? `<button class="ab go" data-q="${q.id}">Claim</button>` : ''}</div>`; }).join('')}</div>
+    <div class="acts"><button class="ab go" data-x="1">Back</button></div>`,
+    B => B.onclick = e => { if (e.target.dataset.x) { SFX.click(); return advPhone(); } const id = e.target.dataset.q; if (!id) return; const q = QC.find(x => x.id === id); if (!q || Q.c[id] || questVal(q, S) < q.n) return; Q.c[id] = 1; const got = questGrant(q.r, 'qc' + id, '⚔️ Challenge complete: ' + q.t); advSave(); try { SFX.win(); } catch (er) {} toast('⚔️ ' + got.join(', ')); advQuestApp(); }); }
+setInterval(() => { try { questTick(); } catch (e) {} }, 3000);
 async function giftRedeem(code, say) {   /* say = called from the Mystery Gift app (shows the dialogue instead of a toast) */
   code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const no = m => { if (say) { try { SFX.deny(); } catch (e) {} advSay([m]); } else toast(m); };
   if (code.length < 6) return no(say ? 'Hmm… that code doesn\'t seem to work. Check the spelling and try again!' : 'Type the gift code first');
   if (!ADV_HUB_URL) return no('Gift codes need the online hub'); if (!(ADV.S || advLoadSave())) return no('Start Tower of Gods once first, then redeem your code');
   try { const r = await giftCall('/gift/redeem', { pid:advHubPid(), code, name:String((typeof prof !== 'undefined' && prof.name) || 'Trainer').slice(0, 16) });
-    if (r && r.ok && r.ref) { try { SFX.win(); } catch (e) {} const m = `Invite accepted! You joined ${r.inviter || 'your friend'}'s team. When you reach Floor ${r.floor || 5}, they get a reward.`; if (say) { try { advPanelClose(); } catch (e) {} advSay(['📣 ' + m]); } else toast('📣 ' + m); return; }
-    if (r && r.ok) { const got = giftGive(r.items); if (got && got.length) { if (say) { try { SFX.win(); } catch (e) {} try { ADV_HUD.sig = null; } catch (e) {} advPanelClose(); advSay(['🎁 ' + (r.title || 'Gift code') + '!', 'You received: ' + got.join(', ') + '.'].concat(r.msg ? ['💬 ' + r.msg] : [])); } else giftAnnounce(got, r.msg, r.title || 'Gift code'); } else no('That gift has nothing this version can give'); return; }
-    no({ self:'That is your own invite code!', refd:'You have already used an invite code', bad:'Hmm… that code doesn\'t seem to work. Check the spelling and try again!', expired:'That code has expired', used:'You\'ve already received this gift!', full:'That code has been fully claimed', wait:'Too many wrong tries — wait 10 minutes', no:'That gift is not for you' }[r && r.why] || 'Could not redeem that code'); }
+    if (r && r.ok && r.ref) { try { SFX.win(); } catch (e) {} try { mailAdd('ref', 'Invite accepted', 'You joined ' + (r.inviter || 'your friend') + '\'s team. When you reach Floor ' + (r.floor || 5) + ', they get a reward.', [], 'r' + Date.now(), '', 1); } catch (e) {} const m = `Invite accepted! You joined ${r.inviter || 'your friend'}'s team. When you reach Floor ${r.floor || 5}, they get a reward.`; if (say) { try { advPanelClose(); } catch (e) {} advSay(['📣 ' + m]); } else toast('📣 ' + m); return; }
+    if (r && r.ok) { const got = giftGive(r.items); if (got && got.length) { try { mailAdd('code', r.title || 'Gift code', r.msg || '', got, 'c' + Date.now(), '', 1); } catch (e) {} if (say) { try { SFX.win(); } catch (e) {} try { ADV_HUD.sig = null; } catch (e) {} advPanelClose(); advSay(['🎁 ' + (r.title || 'Gift code') + '!', 'You received: ' + got.join(', ') + '.'].concat(r.msg ? ['💬 ' + r.msg] : [])); } else giftAnnounce(got, r.msg, r.title || 'Gift code'); } else no('That gift has nothing this version can give'); return; }
+    no({ self:'That is your own invite code!', refd:'You have already used an invite code', bad:'Hmm… that code doesn\'t seem to work. Check the spelling and try again!', expired:'That code has expired', early:'That code is not active yet — check back on its start date', used:'You\'ve already received this gift!', full:'That code has been fully claimed', wait:'Too many wrong tries — wait 10 minutes', no:'That gift is not for you' }[r && r.why] || 'Could not redeem that code'); }
   catch (e) { no('Could not reach the hub — try again in a moment'); } }
 
 /* ===== Invite friends (referrals): your friend code is your invite code. A friend types it in Mystery Gift (or Friends -> Gift code). When they reach the target floor you get rewards. ===== */
@@ -41353,7 +41446,7 @@ function advFbApp() {
         t.disabled = true; try { const r = await giftCall('/fb/send', { pid:advHubPid(), name:String(ADV.S.name || (typeof prof !== 'undefined' && prof.name) || 'Trainer').slice(0, 16), kind:FBK.kind, text, ctx:fbCtx() });
           if (r && r.ok) { tx.value = ''; try { SFX.win(); } catch (er) {} toast('Sent to the GM ✓'); fbLoad(B); } else toast(r && r.why === 'wait' ? 'Slow down a little — try again in a few minutes' : r && r.why === 'short' ? 'Write a little more first' : 'Could not send — try again'); }
         catch (er) { toast('Could not reach the hub — try again'); } t.disabled = false; }; }); }
-async function fbPoll() { if (!ADV_HUB_URL || typeof advLoadSave !== 'function' || !(ADV.S || advLoadSave())) return; try { const d = await giftCall('/fb/unread?pid=' + encodeURIComponent(advHubPid())); if (d && d.n > 0 && d.n !== FBK.seen) { FBK.seen = d.n; try { SFX.win(); } catch (e) {} toast('💬 The GM replied! Open Rotom Phone → Bug / Feedback'); } else if (d && d.n === 0) FBK.seen = 0; } catch (e) {} }
+async function fbPoll() { if (!ADV_HUB_URL || typeof advLoadSave !== 'function' || !(ADV.S || advLoadSave())) return; try { const d = await giftCall('/fb/unread?pid=' + encodeURIComponent(advHubPid())); if (d && d.n > 0 && d.n !== FBK.seen) { FBK.seen = d.n; try { SFX.win(); } catch (e) {} toast('💬 The GM replied! Open Rotom Phone → Mailbox'); try { mailAdd('gm', 'The GM replied', 'There is a new reply in your Bug / Feedback chat.', [], 'fb' + Date.now(), 'fb'); } catch (e) {} } else if (d && d.n === 0) FBK.seen = 0; } catch (e) {} }
 setTimeout(fbPoll, 9000); setInterval(fbPoll, 90000);
 function advHubTick(dt) { const want = !!ADV_HUB_URL && advInCity() && !advSim(), now = performance.now();
   if (want && !HUB.ws && now > HUB.nextT) advHubOpen(); if (!want && HUB.ws) advHubClose();
@@ -41468,7 +41561,7 @@ function advTradeMsg(d, P) { const S = ADV.S, from = d.from;
     const GI = HUB.giftIn = { from, k, n, name:d.name, t:setTimeout(() => { if (HUB.giftIn === GI) { HUB.giftIn = null; if (ADV.msg && ADV.msg.gift === from) advMsgClose(); advHubSend({ t:'gfa', to:from, ok:false, k, n, why:'timeout' }); } }, 20000) };
     try { advSnd('spot') || SFX.click(); advVibe([60, 40, 60]); } catch (e) {}
     advAsk(`🎁 ${d.name} wants to give you ${n}× ${advItemName(k)}. Accept it?`, ['Accept', 'No thanks'], i => { if (HUB.giftIn !== GI) return; clearTimeout(GI.t); HUB.giftIn = null; const yes = i === 0;
-      if (yes) { S.bag[k] = (S.bag[k] || 0) + n; advSave(); try { SFX.win(); } catch (e) {} toast(`🎁 You got ${n}× ${advItemName(k)} from ${d.name}!`); } else toast(`You declined ${d.name}'s gift`);
+      if (yes) { S.bag[k] = (S.bag[k] || 0) + n; advSave(); try { SFX.win(); } catch (e) {} toast(`🎁 You got ${n}× ${advItemName(k)} from ${d.name}!`); try { mailAdd('player', 'Gift from ' + d.name, '', [n + '× ' + advItemName(k)], 'p' + Date.now(), '', 1); } catch (e) {} } else toast(`You declined ${d.name}'s gift`);
       advHubSend({ t:'gfa', to:from, ok:yes, k, n, why:yes ? '' : 'declined' }); });
     if (ADV.msg) ADV.msg.gift = from; return; }
   if (d.t === 'gfa') { const G = HUB.gift; if (!G || G.sid !== from) return; clearTimeout(G.t); HUB.gift = null; if (!d.ok) return toast(d.why === 'declined' ? `${G.name} declined the gift — nothing was taken` : d.why === 'busy' ? `${G.name} is busy right now — nothing was taken` : d.why === 'timeout' ? `${G.name} didn't answer — nothing was taken` : `${G.name} couldn't take that gift — nothing was taken`);
@@ -41919,19 +42012,20 @@ function advRadarDraw(ctx, scr, sz, W, H) { const p = advTgtPos(); if (!p || ADV
   ctx.restore(); }
 const ADV_APPS = { dex:['📖', 'Pokédex', '#e8473c'], party:['<svg viewBox="0 0 32 32" width="32" height="32"><path d="M2 16a14 14 0 0 1 28 0z" fill="#ee2b2b"/><path d="M2 16a14 14 0 0 0 28 0z" fill="#fff"/><circle cx="16" cy="16" r="14" fill="none" stroke="#222" stroke-width="2"/><path d="M2 16h28" stroke="#222" stroke-width="2.5"/><circle cx="16" cy="16" r="4.5" fill="#fff" stroke="#222" stroke-width="2"/></svg>', 'Pokémon', '#f05a4f'], radar:['📡', 'PokéRadar', '#16a37a'], bag:['🎒', 'Bag', '#d9752b'], map:['🗺️', 'Map', '#2f9e6b'], pc:['💻', 'PC', '#4f6ad9'], lift:['🛗', 'Elevator', '#3a8fd6'],
   goals:['📅', 'Daily Goals', '#e0a024'], card:['🪪', 'Trainer Card', '#3d7fd1'], vip:['👑', 'VIP', '#a55be0'], tips:['💡', 'Tips', '#e8c13a'], set:['⚙️', 'Settings', '#6b7385'], save:['💾', 'Save', '#5560a8'],
-  cred:['📜', 'Credits', '#b5824a'], maps:['📂', 'Load maps', '#d0a03a'], exit:['🏟️', 'Lobby', '#7b5cc4'], friends:['👥', 'Friends', '#2bb3a3'], fb:['🐞', 'Bug / Feedback', '#e0573b'], gift:['🎁', 'Mystery Gift', '#e0457b'], board:['🏆', 'Rankings', '#e0a024'] };
+  cred:['📜', 'Credits', '#b5824a'], maps:['📂', 'Load maps', '#d0a03a'], exit:['🏟️', 'Lobby', '#7b5cc4'], friends:['👥', 'Friends', '#2bb3a3'], fb:['🐞', 'Bug / Feedback', '#e0573b'], mail:['📬', 'Mailbox', '#e8a33c'], quest:['🎯', 'Journey', '#e0457b'], gift:['🎁', 'Mystery Gift', '#e0457b'], board:['🏆', 'Rankings', '#e0a024'] };
 function advPhoneOpen(k) { ADV.inPhone = true; if (ADV_APP_TIPS[k]) setTimeout(() => { try { advTip('app_' + k, ADV_APP_TIPS[k]); } catch (e) {} }, 400); if (ADV_APPS[k] && !['maps', 'exit'].includes(k)) { ADV.recent = [k, ...(ADV.recent || []).filter(x => x !== k)].slice(0, 6); } if (k === 'x') advPanelClose(); else if (k === 'dex') advPokedex(); else if (k === 'party') advParty(); else if (k === 'bag') advBag(); else if (k === 'map') advMapApp(); else if (k === 'pc') advPC(true); else if (k === 'lift') advElevator(); else if (k === 'card') advCard(); else if (k === 'goals') advGoalsApp(); else if (k === 'tips') advTipsApp();
-  else if (k === 'save') advSaveApp(); else if (k === 'maps') advMapsMenu(); else if (k === 'exit') { advPanelClose(); advExit(); } else if (k === 'vip') advVipApp(); else if (k === 'set') advSettings(); else if (k === 'cred') advCredits(); else if (k === 'ob') advOutbreakApp(); else if (k === 'friends') advFriendsApp(); else if (k === 'board') advRankApp(); else if (k === 'fb') advFbApp(); else if (k === 'gift') advGiftApp(); else if (k === 'radar') advRadarApp(); else if (k === 'ranked') advRklOpen(); }
+  else if (k === 'save') advSaveApp(); else if (k === 'maps') advMapsMenu(); else if (k === 'exit') { advPanelClose(); advExit(); } else if (k === 'vip') advVipApp(); else if (k === 'set') advSettings(); else if (k === 'cred') advCredits(); else if (k === 'ob') advOutbreakApp(); else if (k === 'friends') advFriendsApp(); else if (k === 'board') advRankApp(); else if (k === 'quest') advQuestApp(); else if (k === 'mail') advMailApp(); else if (k === 'fb') advFbApp(); else if (k === 'gift') advGiftApp(); else if (k === 'radar') advRadarApp(); else if (k === 'ranked') advRklOpen(); }
 function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.inPhone = true; const S = ADV.S, c = advDexCount(), h = ADV_HEROES.find(x => x.k === S.hero), m = ADV.m;
-  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'set', 'cred', ...(ADV_BETA ? [] : ['maps', 'exit'])];
+  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'set', 'cred', ...(ADV_BETA ? [] : ['maps', 'exit'])];
   { const av = new Set([...dock, ...more]), ord = advAppOrder().filter(k => av.has(k)); dock = ord.slice(0, 4); more = ord.slice(4); }   /* the player's own arrangement (hold an icon, drag it onto another to swap) */
-  const icon = k => { const [i, n, col] = ADV_APPS[k]; return `<button class="rp-app" data-p="${k}"><span style="--c:${col}">${i}</span><em>${n}</em></button>`; };
+  const icon = k => { const [i, n, col] = ADV_APPS[k], mu = k === 'mail' ? mailUnread() : k === 'quest' ? questClaimable() : 0; return `<button class="rp-app" data-p="${k}"><span style="--c:${col}">${i}</span>${mu ? `<b class="mb">${mu > 99 ? '99+' : mu}</b>` : ''}<em>${n}</em></button>`; };
   const where = m.rest ? 'Ground Floor' : m.floor > 0 ? `Floor ${m.floor}` : m.name, sub = m.floor > 0 ? m.name : m.rest ? m.name : '';
   const bi = ADV_BIOMES[advBiome(m)], G = advGoals(), gd = G.list.filter(g => g.done).length, R = S.ride || {};
   const party = S.party.map(p => { const hp = Math.max(0, Math.min(1, p.hp)), col = hp > 0.5 ? '#4ade80' : hp > 0.2 ? '#facc15' : '#ef4444'; return `<div class="rp-pm${hp <= 0 ? ' ko' : ''}" data-sum="${S.party.indexOf(p)}">${advHudPort(p.id)}<i><b style="width:${hp * 100}%;background:${col}"></b></i></div>`; }).join('');
   const home = `<div class="rp-pg rp-hm">
       <div class="rp-w rp-clock"><div><b data-clk="t"></b><small data-clk="d"></small></div><div class="rp-loc">${bi ? bi.ic : '📍'}<span><b>${esc(where)}</b><small>${esc(sub)}</small></span></div></div>
       ${(() => { const OB = advOutbreak(); if (!OB) return ''; const B2 = ADV_BIOMES[OB.bio]; return `<div class="rp-w rp-tap rp-ob" data-p="ob"><small class="rp-wt">🔥 WEEKLY OUTBREAK · ends in ${advObLeft()}</small><div style="display:flex;align-items:center;gap:10px"><div style="width:44px;height:44px">${advPort(OB.id).replace('<img', '<img style="width:100%;height:100%;border-radius:12px"')}</div><div><b>${esc(ROSTER[OB.id].name)}</b><small style="display:block;opacity:.85">${B2.ic} ${esc(B2.n)} floors · ${advObState().n} knocked out</small></div></div></div>`; })()}
+      ${(() => { try { return questWidget(); } catch (e) { return ''; } })()}
       <div class="rp-w rp-tap" data-p="party"><small class="rp-wt">MY TEAM · tap one for its summary</small><div class="rp-party">${party}</div></div>
       <div class="rp-row2">
         <div class="rp-w rp-tap" data-p="goals"><small class="rp-wt">DAILY GOALS</small><div class="rp-big">${gd}<small>/3</small></div><div class="rp-bars">${G.list.map(g => `<i><b style="width:${100 * g.c / g.n}%"></b></i>`).join('')}</div></div>
@@ -41953,7 +42047,7 @@ function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.i
     advAppDrag(B, pg);
     let sx = null; pg.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') sx = e.clientX; }); pg.addEventListener('pointerup', e => { if (sx == null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) pg.scrollBy({ left:dx < 0 ? pg.clientWidth : -pg.clientWidth, behavior:'smooth' }); });   /* mouse drag also swipes */
     B.onclick = e => { const sm = e.target.closest('[data-sum]'); if (sm) { SFX.click(); ADV.inPhone = true; return advSummary(+sm.dataset.sum); } const b = e.target.closest('[data-p]'); if (!b) { if (e.target === B) advPanelClose(); return; } SFX.click(); advPhoneOpen(b.dataset.p); }; }); }
-const ADV_APP_DEF = ['dex', 'party', 'bag', 'map', 'radar', 'pc', 'lift', 'goals', 'card', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'set', 'cred', 'maps', 'exit'];
+const ADV_APP_DEF = ['dex', 'party', 'bag', 'map', 'radar', 'pc', 'lift', 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'set', 'cred', 'maps', 'exit'];
 function advAppOrder() { const o = (ADV.S.appOrder || []).filter(k => ADV_APPS[k]); for (const k of ADV_APP_DEF) if (!o.includes(k)) o.push(k); return o; }
 function advAppSwap(a, b) { const o = advAppOrder(), i = o.indexOf(a), j = o.indexOf(b); if (i < 0 || j < 0) return; o[i] = b; o[j] = a; ADV.S.appOrder = o; advSave(); }
 /* hold an app icon ~0.4 s, drag it onto another icon (dock, quick row or app page) and let go: they swap places */
@@ -42012,7 +42106,7 @@ function advTipsApp() { const T = ADV.S.tips || {}, list = Object.values(T).filt
   advPanel(`<h3>💡 Tips</h3>${list.length ? list.map(t => `<div class="arow"><div class="grow" style="font-size:13px">${esc(t)}</div></div>`).join('') : '<p>No tips yet.</p>'}<div class="acts"><button class="ab go" data-x="1">Back</button></div>`, B => B.onclick = e => { if (e.target.dataset.x) advPhone(); }); }
 /* ---------- shortcut apps: up to 5 Rotom apps shown as buttons beside the Rotom button (Rotom → Settings → Shortcut apps) ---------- */
 const ADV_SC_MAX = 5;
-function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'set', 'cred', ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
+function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'set', 'cred', ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
 function advShortcuts() { const S = ADV.S; if (!S) return []; const av = new Set(advAvailApps()), L = Array.isArray(S.shortcuts) ? S.shortcuts : ['bag', 'dex']; return L.filter((k, i, a) => av.has(k) && a.indexOf(k) === i).slice(0, ADV_SC_MAX); }
 function advShortcutsApp() { const S = ADV.S; ADV.inPhone = true; const cur = Array.isArray(S.shortcuts) ? S.shortcuts.filter(k => ADV_APPS[k]).slice(0, ADV_SC_MAX) : ['bag', 'dex'], av = advAvailApps();
   advPanel(`<h3>⭐ Shortcut apps</h3><p style="margin:0 0 8px;font-size:12px;opacity:.8">Pick up to ${ADV_SC_MAX} apps. They appear as buttons next to Rotom. ${cur.length}/${ADV_SC_MAX} chosen.</p>
