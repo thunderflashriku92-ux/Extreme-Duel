@@ -41047,13 +41047,15 @@ function advVipTag(ctx, dpr, x, y, txt, sub) {   /* the VIP name plate: a light 
   if (sub) { ctx.textAlign = 'center'; ctx.font = `600 ${sfs}px system-ui`; ctx.fillStyle = '#ffd98a'; ctx.fillText(sub, x, l1 + fs / 2 + sfs / 2 + 3 * dpr); }
   advStar(ctx, lx + 3 * dpr, top + 2 * dpr, 4.5 * dpr * (0.6 + 0.4 * Math.sin(t * 5)), 0.9, '#ffffff'); advStar(ctx, lx + w - 3 * dpr, top + h - 2 * dpr, 4 * dpr * (0.6 + 0.4 * Math.sin(t * 4 + 2)), 0.9, '#ffe9a0');
   ctx.restore(); }
-function advVipAura(ctx, scr, px, py, dpr) {   /* golden glow round the sprite, two spinning rings on the ground and sparkles rising from the feet */
-  const t = performance.now() / 1000, f = scr(px + 0.5, 0.04, py + 0.55), b = scr(px + 0.5, 0.75, py + 0.55), e = scr(px + 1.5, 0.04, py + 0.55), T = Math.max(12 * dpr, Math.abs(e.x - f.x));
+function advVipAura(ctx, scr, px, py, dpr) {   /* just golden particles drifting up from the ground: a soft glow with a bright star in the middle, swaying gently and fading in and out */
+  const t = performance.now() / 1000, f = scr(px + 0.5, 0.04, py + 0.55), e = scr(px + 1.5, 0.04, py + 0.55), T = Math.max(12 * dpr, Math.abs(e.x - f.x)), N = 16;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
-  const R = T * 0.95 * (1 + 0.06 * Math.sin(t * 2.6)), g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, R); g.addColorStop(0, 'rgba(255,210,90,.22)'); g.addColorStop(0.6, 'rgba(255,170,60,.10)'); g.addColorStop(1, 'rgba(255,170,60,0)'); ctx.fillStyle = g; ctx.fillRect(b.x - R, b.y - R, R * 2, R * 2);
-  [[0.62, 1.2, 0.75], [0.84, -0.8, 0.42]].forEach(([rad, sp, a]) => { ctx.strokeStyle = 'rgba(255,214,102,' + a + ')'; ctx.lineWidth = Math.max(1.5, T * 0.04); ctx.setLineDash([T * 0.16, T * 0.1]); ctx.lineDashOffset = t * sp * T * 0.5; ctx.beginPath(); ctx.ellipse(f.x, f.y, T * rad, T * rad * 0.42, 0, 0, 7); ctx.stroke(); });
-  ctx.setLineDash([]);
-  for (let i = 0; i < 9; i++) { const ph = (t * 0.45 + i / 9) % 1, an = i * 2.4 + t * 0.8; advStar(ctx, f.x + Math.cos(an) * T * (0.45 + 0.15 * Math.sin(i * 1.7)), f.y - ph * T * 1.5, Math.max(1.5, T * 0.07 * (0.6 + 0.4 * Math.sin(t * 6 + i))), Math.sin(ph * Math.PI), i % 3 === 0 ? '#ffffff' : '#ffd666'); }
+  for (let i = 0; i < N; i++) {
+    const sp = 0.26 + (i % 5) * 0.035, ph = (t * sp + i * 0.618) % 1, k = Math.sin(ph * Math.PI), sway = Math.sin(t * 1.6 + i * 2.1) * T * 0.07,
+      x = f.x + Math.cos(i * 2.399) * T * (0.12 + 0.34 * ((i * 37 % 11) / 11)) + sway, y = f.y - ph * T * 1.55 + T * 0.04, r = T * (0.045 + 0.04 * ((i * 53 % 7) / 7)) * (0.55 + 0.45 * k),
+      c = i % 4 === 0 ? '255,255,255' : i % 4 === 1 ? '255,226,140' : i % 4 === 2 ? '255,196,70' : '255,170,215';
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4.2); g.addColorStop(0, 'rgba(' + c + ',' + (0.55 * k) + ')'); g.addColorStop(0.35, 'rgba(' + c + ',' + (0.2 * k) + ')'); g.addColorStop(1, 'rgba(' + c + ',0)'); ctx.fillStyle = g; ctx.fillRect(x - r * 4.2, y - r * 4.2, r * 8.4, r * 8.4);
+    advStar(ctx, x, y, Math.max(1.4, r * 1.6), Math.min(1, k * 1.4), i % 3 === 0 ? '#ffffff' : '#ffe9a8'); }
   ctx.restore(); }
 function advVipSelf(ctx, scr, dpr) {   /* your own aura (anywhere in the Tower) and your own name plate (in Tower City) */
   if (!advVip() || ADV.B || !ADV.S) return; advVipAura(ctx, scr, ADV.px, ADV.py, dpr);
