@@ -41745,8 +41745,89 @@ function advTradeTry() { const T = HUB.tr, S = ADV.S; if (!T || !T.myOk || !T.th
   if (!got || !ref) return advTradeEnd('Something went wrong — trade cancelled');
   let i = S.party.indexOf(ref); if (i >= 0) { if (S.party.length < 2) return advTradeEnd('You need at least one Pokémon with you'); S.party.splice(i, 1); } else { i = S.box.indexOf(ref); if (i < 0) return advTradeEnd('That Pokémon is gone — trade cancelled'); S.box.splice(i, 1); }
   if (ref.item) { S.bag[ref.item] = (S.bag[ref.item] || 0) + 1; delete ref.item; }   /* its held item comes back to your bag */
-  const nm = T.name; advAddMon(got); advSave(); clearTimeout(T.t); HUB.tr = null; ADV.inTrade = false; advPanelClose(); try { SFX.win(); } catch (e) {}
-  advSay([`Trade complete! You sent ${ROSTER[ref.id].name} and received ${got.sh ? '✨ ' : ''}${ROSTER[got.id].name} from ${nm}!`, 'Take good care of it!']); }
+  const nm = T.name; advAddMon(got); advSave(); clearTimeout(T.t); HUB.tr = null; ADV.inTrade = false; advPanelClose();
+  const tmsg = [`Trade complete! You sent ${ROSTER[ref.id].name} and received ${got.sh ? '✨ ' : ''}${ROSTER[got.id].name} from ${nm}!`, 'Take good care of it!'], tend = () => { try { SFX.win(); } catch (e) {} advSay(tmsg); };
+  try { advTradeAnim(ref, got, nm, tend); } catch (e) { console.warn(e); tend(); } }
+/* ---------- TRADE ANIMATION: balls drop, both say bye-bye, turn to light, are absorbed by the machine, the balls fly to the new owners, burst, and everyone says hello ---------- */
+function advTradeAnim(mine, got, partner, done) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms)), pn = id => (ROSTER[id] && ROSTER[id].name) || id, src = id => { try { return pmdPortraitURL(id, 'Normal'); } catch (e) { return portraitURL(id); } };
+  const a = { id:mine.id, name:pn(mine.id) }, b = { id:got.id, name:pn(got.id) };
+  if (!document.getElementById('tdCss')) { const st = document.createElement('style'); st.id = 'tdCss'; st.textContent = `
+  .tdOv{position:fixed;inset:0;z-index:100000;background:radial-gradient(ellipse at 50% 30%,#2a1f55 0%,#0b0a1e 70%);opacity:0;transition:opacity .45s;touch-action:none;user-select:none;overflow:hidden;font-family:system-ui,sans-serif}
+  .tdOv.on{opacity:1}
+  .tdTitle{position:absolute;top:calc(10px + env(safe-area-inset-top,0px));left:0;right:0;text-align:center;color:#cfe8ff;font:800 15px system-ui;letter-spacing:2px;text-shadow:0 0 12px #6cf}
+  .tdCols{position:absolute;inset:0;display:flex}
+  .tdCol{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:16vh;position:relative}
+  .tdCol+.tdCol{border-left:1px solid #9fd3ff33}
+  .tdWho{color:#fff;font:800 14px system-ui;background:#ffffff1a;border:1px solid #fff4;padding:3px 12px;border-radius:99px;margin-bottom:10px;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tdSl{position:relative;width:min(34vw,150px);height:min(34vw,150px);margin-bottom:calc(min(34vw,150px) * -0.1);display:flex;align-items:flex-end;justify-content:center}
+  .tdSp{width:100%;height:100%;object-fit:contain;image-rendering:pixelated;opacity:0;transform-origin:50% 100%}
+  .tdMc{position:relative;width:min(40vw,180px);height:44px;border-radius:50%;background:radial-gradient(ellipse,#9fe8ff 0%,#3b78d8 45%,#162a66 75%);box-shadow:0 0 22px #6cf9,inset 0 0 14px #fff6;border:2px solid #cfe8ff88}
+  .tdMc::after{content:'';position:absolute;inset:-9px -14px;border-radius:50%;border:2px solid #9fe8ff66}
+  .tdBub{position:absolute;left:50%;transform:translateX(-50%) scale(.6);top:calc(50% - min(34vw,150px) - 90px);background:#fff;color:#223;font:800 14px system-ui;padding:8px 13px;border-radius:14px;opacity:0;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis;box-shadow:0 4px 14px #0008;pointer-events:none}
+  .tdBub::after{content:'';position:absolute;left:50%;bottom:-7px;width:12px;height:12px;background:#fff;transform:translateX(-50%) rotate(45deg)}
+  .tdBall{position:absolute;width:48px;height:48px;margin:-24px 0 0 -24px;border-radius:50%;border:3px solid #1b1b24;background:linear-gradient(#e8303a 0 44%,#1b1b24 44% 56%,#f4f4f4 56%);box-shadow:0 0 18px #fff8,0 0 30px #6cf8;z-index:3;opacity:0}
+  .tdBall::after{content:'';position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;border:3px solid #1b1b24}
+  .tdCv{position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none}
+  .tdFl{position:absolute;border-radius:50%;background:radial-gradient(circle,#fff,#9fe8ff88 45%,#0000 70%);pointer-events:none;z-index:5;opacity:0;transform:translate(-50%,-50%)}
+  .tdSkip{position:absolute;z-index:6;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(14px + env(safe-area-inset-bottom,0px));padding:9px 16px;border-radius:999px;border:2px solid #fff6;background:#1d1b38cc;color:#fff;font:800 14px system-ui;cursor:pointer}`; document.head.appendChild(st); }
+  const ov = document.createElement('div'); ov.className = 'tdOv';
+  const mkCol = (who, id) => `<div class="tdCol"><div class="tdBub"></div><div class="tdWho"></div><div class="tdSl"><img class="tdSp" alt="" src="${src(id)}"></div><div class="tdMc"></div></div>`;
+  ov.innerHTML = `<div class="tdTitle">🔄 POKÉMON TRADE</div><div class="tdCols">${mkCol('', a.id)}${mkCol('', b.id)}</div><canvas class="tdCv"></canvas>`;
+  const cols = [...ov.querySelectorAll('.tdCol')], sp = cols.map(c => c.querySelector('.tdSp')), mc = cols.map(c => c.querySelector('.tdMc')), bub = cols.map(c => c.querySelector('.tdBub'));
+  cols[0].querySelector('.tdWho').textContent = 'You'; cols[1].querySelector('.tdWho').textContent = partner || 'Trainer';
+  sp[1].onerror = sp[0].onerror = function () { this.onerror = null; try { this.src = portraitURL(this.dataset.id); } catch (e) {} }; sp[0].dataset.id = a.id; sp[1].dataset.id = b.id;
+  document.body.appendChild(ov);
+  const skip = document.createElement('button'); skip.className = 'tdSkip'; skip.type = 'button'; skip.textContent = 'Skip ▸▸'; ov.appendChild(skip);
+  let alive = true, fin = false, raf = 0; const cv = ov.querySelector('.tdCv'), cx = cv.getContext('2d'), P = []; let lt = performance.now();
+  const rs = () => { cv.width = innerWidth; cv.height = innerHeight; }; rs(); addEventListener('resize', rs);
+  const finish = () => { if (fin) return; fin = true; alive = false; cancelAnimationFrame(raf); removeEventListener('resize', rs); ov.style.opacity = 0; setTimeout(() => { try { ov.remove(); } catch (e) {} try { done && done(); } catch (e) { console.warn(e); } }, 320); };
+  skip.onclick = e => { e.stopPropagation(); finish(); };
+  const wait = async ms => { const t0 = performance.now(); while (alive && performance.now() - t0 < ms) await sleep(30); return alive; };
+  const COL = ['#ffffff', '#9fe8ff', '#ffe58a', '#c9a8ff'];
+  const rect = el => { const r = el.getBoundingClientRect(); return { x:r.left + r.width / 2, y:r.top + r.height / 2, w:r.width, h:r.height, t:r.top, b:r.bottom, l:r.left, r:r.right }; };
+  const toward = (x, y, tx, ty, dur, delay, sz) => P.push({ k:0, x, y, tx, ty, dur, d:delay || 0, t:0, sz:sz || 3.2, sw:(Math.random() - 0.5) * 90, c:COL[(Math.random() * COL.length) | 0] });
+  const out = (x, y, sp0, dur, sz) => { const an = Math.random() * 6.283, s = sp0 * (0.4 + Math.random() * 0.8); P.push({ k:1, x, y, vx:Math.cos(an) * s, vy:Math.sin(an) * s, dur, d:0, t:0, sz:sz || 3, c:COL[(Math.random() * COL.length) | 0] }); };
+  const tick = now => { if (!alive) return; const dt = Math.min(0.05, (now - lt) / 1000); lt = now; cx.clearRect(0, 0, cv.width, cv.height); cx.globalCompositeOperation = 'lighter';
+    for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; p.t += dt; const u = (p.t - p.d) / p.dur; if (u < 0) continue; if (u >= 1) { P.splice(i, 1); continue; }
+      let x, y; if (p.k === 0) { const e = u * u * (3 - 2 * u), w = Math.sin(e * Math.PI) * p.sw; x = p.x + (p.tx - p.x) * e + w; y = p.y + (p.ty - p.y) * e - w * 0.5; } else { x = p.x + p.vx * u; y = p.y + p.vy * u + 60 * u * u; }
+      const al = p.k === 0 ? Math.min(1, u * 5) * (1 - u * 0.4) : 1 - u, r = p.sz * (p.k === 0 ? 1 - u * 0.5 : 1 - u * 0.6); cx.globalAlpha = al; cx.fillStyle = p.c; cx.beginPath(); cx.arc(x, y, Math.max(0.5, r), 0, 6.283); cx.fill(); cx.globalAlpha = al * 0.35; cx.beginPath(); cx.arc(x, y, Math.max(1, r * 2.6), 0, 6.283); cx.fill(); }
+    raf = requestAnimationFrame(tick); };
+  raf = requestAnimationFrame(tick);
+  const flash = (x, y, size, ms) => { const f = document.createElement('div'); f.className = 'tdFl'; f.style.cssText = `left:${x}px;top:${y}px;width:${size}px;height:${size}px`; ov.appendChild(f); f.animate([{ opacity:0, transform:'translate(-50%,-50%) scale(.2)' }, { opacity:1, offset:.25 }, { opacity:0, transform:'translate(-50%,-50%) scale(1.3)' }], { duration:ms || 500, easing:'ease-out' }).onfinish = () => f.remove(); };
+  const mkBall = (x, y) => { const e = document.createElement('div'); e.className = 'tdBall'; e.style.left = x + 'px'; e.style.top = y + 'px'; ov.appendChild(e); return e; };
+  const say = (i, txt, ms) => { bub[i].textContent = txt; bub[i].animate([{ opacity:0, transform:'translateX(-50%) scale(.6)' }, { opacity:1, transform:'translateX(-50%) scale(1)', offset:.15 }, { opacity:1, transform:'translateX(-50%) scale(1)', offset:.85 }, { opacity:0, transform:'translateX(-50%) scale(.9)' }], { duration:ms, fill:'forwards' }); };
+  const sfx = n => { try { SFX[n] && SFX[n](); } catch (e) {} };
+  const pop = (i, secs) => { const r = rect(sp[i]); flash(r.x, r.y, r.w * 2.2, 600); for (let k = 0; k < 26; k++) out(r.x, r.y, 160, 0.7 + Math.random() * 0.4); sp[i].animate([{ opacity:0, transform:'scale(.1)', filter:'brightness(4)' }, { opacity:1, transform:'scale(1.15)', filter:'brightness(2)', offset:.55 }, { opacity:1, transform:'scale(1)', filter:'brightness(1)' }], { duration:520, easing:'ease-out', fill:'forwards' }); };
+  (async () => {
+    try {
+      requestAnimationFrame(() => ov.classList.add('on')); if (!await wait(550)) return;
+      /* 1. a ball falls from above into each column and bursts open */
+      sfx('whoosh'); const balls = [0, 1].map(i => { const m = rect(mc[i]); const e = mkBall(m.x, m.y - 6); e.style.opacity = 1; e.animate([{ transform:`translateY(${-(m.y + 80)}px) rotate(0deg)` }, { transform:'translateY(0) rotate(540deg)', offset:.8, easing:'ease-in' }, { transform:'translateY(-18px) rotate(560deg)', offset:.9 }, { transform:'translateY(0) rotate(580deg)' }], { duration:900, easing:'cubic-bezier(.5,0,.9,.6)', fill:'forwards' }); return e; });
+      if (!await wait(950)) return; sfx('click'); balls.forEach(e => { e.animate([{ opacity:1, transform:'translateY(0) scale(1)' }, { opacity:0, transform:'translateY(0) scale(1.9)' }], { duration:260, fill:'forwards' }); e.remove && setTimeout(() => e.remove(), 300); }); pop(0); pop(1); sfx('summon');
+      if (!await wait(900)) return;
+      /* 2. both say bye-bye */
+      say(0, `Bye-bye, ${a.name}!`, 1700); say(1, `Bye-bye, ${b.name}!`, 1700); if (!await wait(1800)) return;
+      /* 3. wrapped in light -> light particles -> absorbed by the machine */
+      sfx('megaRise'); [0, 1].forEach(i => { const r = rect(sp[i]); flash(r.x, r.y, r.w * 2.4, 1100); sp[i].animate([{ filter:'brightness(1) saturate(1)' }, { filter:'brightness(3) saturate(0) drop-shadow(0 0 14px #9fe8ff)', offset:.7 }, { filter:'brightness(6) saturate(0) drop-shadow(0 0 22px #fff)', opacity:1 }], { duration:1100, fill:'forwards', easing:'ease-in' }); });
+      if (!await wait(1100)) return;
+      [0, 1].forEach(i => { const r = rect(sp[i]), m = rect(mc[i]); for (let k = 0; k < 90; k++) toward(r.l + Math.random() * r.w, r.t + Math.random() * r.h, m.x, m.y, 0.8 + Math.random() * 0.5, Math.random() * 0.5, 2.4 + Math.random() * 2); sp[i].animate([{ opacity:1, transform:'scale(1)', filter:'brightness(6) saturate(0)' }, { opacity:0, transform:'scale(.15) translateY(30px)', filter:'brightness(8) saturate(0)' }], { duration:1100, easing:'ease-in', fill:'forwards' }); });
+      if (!await wait(1500)) return; sfx('click'); [0, 1].forEach(i => { const m = rect(mc[i]); flash(m.x, m.y, 170, 700); mc[i].animate([{ boxShadow:'0 0 22px #6cf9' }, { boxShadow:'0 0 60px #fff', offset:.4 }, { boxShadow:'0 0 22px #6cf9' }], { duration:800 }); });
+      /* 4. the machine makes a ball for each; the balls fly across to the new owners, arcing up and over */
+      const fly = [0, 1].map(i => { const m = rect(mc[i]), o = rect(mc[1 - i]), e = mkBall(m.x, m.y - 6); e.animate([{ opacity:0, transform:'scale(.2)' }, { opacity:1, transform:'scale(1)' }], { duration:380, fill:'forwards' }); return { e, dx:o.x - m.x, up:Math.min(innerHeight * 0.55, m.y - 50), x0:m.x, y0:m.y }; });
+      if (!await wait(650)) return; sfx('whoosh'); const T0 = performance.now(), D = 1500;
+      const an = fly.map(F => F.e.animate([{ transform:'translate(0,0) rotate(0deg) scale(1)' }, { transform:`translate(${F.dx * 0.5}px,${-F.up}px) rotate(540deg) scale(1.25)`, offset:.5 }, { transform:`translate(${F.dx}px,0) rotate(1080deg) scale(1)` }], { duration:D, easing:'cubic-bezier(.4,0,.5,1)', fill:'forwards' }));
+      await new Promise(res => { const lp = () => { if (!alive) return res(); const u = Math.min(1, (performance.now() - T0) / D); fly.forEach(F => { const r = rect(F.e); if (Math.random() < 0.9) out(r.x, r.y, 26, 0.45, 3 + Math.random() * 2); }); if (u >= 1) res(); else setTimeout(lp, 28); }; lp(); }); if (!alive) return;
+      /* 5. burst: the new Pokémon appears with each owner */
+      sfx('click'); fly.forEach(F => { const m = rect(mc[0]); F.e.animate([{ opacity:1, transform:`translate(${F.dx}px,0) scale(1)` }, { opacity:0, transform:`translate(${F.dx}px,0) scale(2.2)` }], { duration:300, fill:'forwards' }); setTimeout(() => F.e.remove(), 320); });
+      sp[0].src = src(b.id); sp[1].src = src(a.id); sp[0].dataset.id = b.id; sp[1].dataset.id = a.id; sp[0].style.filter = sp[1].style.filter = '';
+      pop(0); pop(1); sfx('summon'); sfx('megaBurst'); if (!await wait(800)) return;
+      /* 6. hello! */
+      say(0, `Hello, ${b.name}!`, 1800); say(1, `Hello, ${a.name}!`, 1800); if (!await wait(2000)) return;
+    } catch (e) { console.warn('trade anim', e); }
+    finish(); })();
+}
+
 function advGiftPick(P) { const S = ADV.S, d = advToday(); S.gift = S.gift && S.gift.d === d ? S.gift : { d, n:0 }; if (S.gift.n >= ADV_GIFT_DAY) return advSay([`You've sent ${ADV_GIFT_DAY} gifts today. Try again tomorrow!`]);
   const ks = Object.keys(S.bag).filter(k => S.bag[k] > 0 && !/^(tm|hm)\d/.test(k) && !advIsHeld(k) && advPocketOf(k) !== 'key' && k !== 'masterball');
   advPanel(`<h3>🎁 Gift to ${esc(P.name)}</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">${ADV_GIFT_DAY - S.gift.n} gifts left today. TMs and key items can't be gifted.</p><div style="max-height:52vh;overflow:auto">${ks.map(k => `<div class="arow">${advIcon(k)}<div class="grow"><b>${esc(advItemName(k))}</b> <small>×${S.bag[k]}</small></div>${[1, 5, 10].filter(n => n <= S.bag[k]).map(n => `<button class="ab" data-k="${k}" data-n="${n}">Give ${n}</button>`).join('')}</div>`).join('') || '<small>Nothing to give.</small>'}</div><div class="acts"><button class="ab go" data-x="1">Close</button></div>`,
