@@ -40374,7 +40374,7 @@ function a2Draw(ctx, W, H) { const m = ADV.m; if (A2.m !== m || !A2.low) a2Build
     const fade = k > 1 && p.y + 1 > ADV.py + 0.5 && meX > X + pw * 0.1 && meX < X + pw * 0.9 && meY > Y - ph && meY < Y - T * 0.5;   /* you're behind it: see-through */
     L.push({ y:p.y + 0.5, draw:() => { if (fade) ctx.globalAlpha = 0.45; ctx.drawImage(p.c, X, Y - ph, pw, ph); ctx.globalAlpha = 1; } }); }
   const add = (s2, native) => { if (!s2) return; const c = a2Card(ctx, s2.g, s2.mesh, native, s2.sc || 1); if (c) L.push(c); };
-  add(A3.me, true); for (const [, sp] of A3.npc || []) add(sp, !sp.item && sp.t != null && sp.i != null); for (const [, sp] of A3.peer || []) add(sp, true); for (const [, M] of A3.mons || []) { const c = M && a2Card(ctx, M.g, M.mesh, false, advSizeK() === 'real' ? 4 / 3 * advRealH(M.id) / advMonH(M.id) : 4 / 3); if (c) L.push(c); }   /* true size: same scale as the people (GBA trainers are drawn 4/3 bigger than in 3D), no cap — a Wailord is a Wailord */
+  add(A3.me, true); for (const [, sp] of A3.npc || []) add(sp, !sp.item && sp.t != null && sp.i != null); for (const [, sp] of A3.peer || []) add(sp, true); for (const [, M] of A3.mons || []) { const c = M && a2Card(ctx, M.g, M.mesh, false, advSizeK() === 'real' ? 4 / 3 * advRealH(M.id) / advMonH(M.id) : 4 / 3); if (c) { if (M.mfx) L.push(advMfxDraw(ctx, c, M.mfx, T, M.born || 0)); L.push(c); } }   /* true size: same scale as the people (GBA trainers are drawn 4/3 bigger than in 3D), no cap — a Wailord is a Wailord */
   for (const o of ADV.objs) if (o.e.t === 'portal') { const X = (o.px + 0.5) * T + A2.ox, Y = (o.py + 1) * T + A2.oy, t = ADV.time || 0, mem = o.key === 'memstone';   /* portals are drawn in the top-down view too: the Memory Stone, or a pillar of light */
     L.push({ y:o.py + 0.5, draw:() => { ctx.save(); const g = ctx.createRadialGradient(X, Y - T * 0.9, 0, X, Y - T * 0.9, T * 1.6); g.addColorStop(0, mem ? 'rgba(190,140,255,.55)' : 'rgba(255,240,180,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.globalAlpha = 0.75 + Math.sin(t * 2.4) * 0.25; ctx.fillRect(X - T * 1.6, Y - T * 2.5, T * 3.2, T * 3.2); ctx.globalAlpha = 1;
       if (mem) { ctx.fillStyle = '#3b3550'; ctx.fillRect(X - T * 0.42, Y - T * 0.32, T * 0.84, T * 0.3); ctx.fillStyle = '#56507a'; ctx.fillRect(X - T * 0.34, Y - T * 0.5, T * 0.68, T * 0.2);   /* pedestal */
@@ -40663,10 +40663,10 @@ function a3Frame(dt) { const m = ADV.m; if (A3.m !== m) a3Build(m); a3WaterTick(
   /* Pokémon: follower, roaming wild ones, the fainted one waiting to be caught */
   const want = new Map(); const lead = ADV.S.party[0], F = ADV.fol;
   if ((advRiding() && advMountReady() && !A3.surfing) || advSeaRide()) want.set('mount', { id:A3.surfing ? 'lapras' : ADV.S.ride.on, x:ADV.px, y:ADV.py, dir:ADV.dir, mv:ADV.moving, big:ADV_MOUNT_K, hy:A3.surfing ? -0.22 + Math.sin((ADV.time || 0) * 2) * 0.03 : 0 });
-  if (lead && !A3.surfing && !(advRiding() && advMountReady()) && !(F.x === ADV.x && F.y === ADV.y && !ADV.moving)) want.set('fol', { id:lead.id, x:F.px, y:F.py, dir:F.dir, mv:ADV.moving, sh:!!lead.sh, big:lead.al ? ADV_ALPHA_K : 1 });
+  if (lead && !A3.surfing && !(advRiding() && advMountReady()) && !(F.x === ADV.x && F.y === ADV.y && !ADV.moving)) { const fv = advFolForm(lead); want.set('fol', { id:advFolResolve(lead.id, fv, !!lead.sh), x:F.px, y:F.py, dir:F.dir, mv:ADV.moving, sh:!!lead.sh, big:lead.al ? ADV_ALPHA_K : 1, mfx:fv ? advFormFx(lead.id, fv) : null, aura:!!fv && !advIs2D() }); }   /* holding its Mega Stone / signature item: it shows its special form */
   { const T = advTotem(m); if (T) { const d = Math.abs(T.x - ADV.x) + Math.abs(T.y - ADV.y); if (d < 9 && !T.seen) { T.seen = 1; advSave(); toast(`🛡️ You sense a powerful aura… a Totem ${ROSTER[T.id].name}!`); } want.set('totem', { id:T.id, x:T.x, y:T.y, dir:ADV.y > T.y ? 'd' : ADV.y < T.y ? 'u' : ADV.x < T.x ? 'l' : 'r', mv:false, big:ADV_TOTEM_K, aura:true }); } }
   if (advInCity()) for (const P of HUB.peers.values()) if (P.r && P.rm && !advBlocked(P.pid) && typeof real !== 'undefined' && real[P.rm] && (ROSTER[P.rm] || ADV_MOUNT_X[P.rm])) want.set('pm:' + P.sid, { id:P.rm, x:P.px, y:P.py, dir:P.d || 'd', mv:!!P.walk, big:ADV_MOUNT_K });
-  if (advInCity()) for (const P of HUB.peers.values()) if (P.fol && ROSTER[P.fol] && !advBlocked(P.pid) && !(P.r && P.rm && typeof real !== 'undefined' && real[P.rm]) && !(Math.round(P.fpx) === P.x && Math.round(P.fpy) === P.y && !P.walk)) want.set('peer:' + P.sid, { id:P.fol, x:P.fpx, y:P.fpy, dir:P.fdir || P.d || 'd', mv:!!P.fwalk, sh:!!P.fsh });
+  if (advInCity()) for (const P of HUB.peers.values()) if (P.fol && ROSTER[P.fol] && !advBlocked(P.pid) && !(P.r && P.rm && typeof real !== 'undefined' && real[P.rm]) && !(Math.round(P.fpx) === P.x && Math.round(P.fpy) === P.y && !P.walk)) { const pv = typeof P.fm === 'string' && P.fm && MEGA[P.fol] && MEGA[P.fol][P.fm] ? P.fm : ''; want.set('peer:' + P.sid, { id:advFolResolve(P.fol, pv, !!P.fsh), x:P.fpx, y:P.fpy, dir:P.fdir || P.d || 'd', mv:!!P.fwalk, sh:!!P.fsh, mfx:pv ? advFormFx(P.fol, pv) : null, aura:!!pv && !advIs2D() }); }
   for (const q of ADV.roam) want.set(q, { id:q.id, x:q.px, y:q.py, dir:q.dir, mv:!!q.mv, a:q.born, sh:q.sh, al:q.al, big:q.al ? ADV_ALPHA_K : 1, hy:advSwimY(m, q) });
   if (ADV.amb && ADV.ambM === m) for (const q of ADV.amb) if (q.a > 0.02) want.set(q, { id:q.id, x:q.x - 0.5 + 0.5, y:q.y, dir:q.dir || 'd', mv:q.k === 'sky' || !!q.mv, a:q.a, hy:q.k === 'sky' ? q.h + Math.sin(q.ph) * 0.15 : q.k === 'water' ? -0.15 : q.h || 0 });
   for (const o of ADV.objs) if (o.e.t === 'mon' && ROSTER[o.e.mon]) want.set(o, { id:o.e.form && typeof real !== 'undefined' && real[o.e.mon + '_mega_' + megaVar(o.e.form)] ? o.e.mon + '_mega_' + megaVar(o.e.form) : o.e.mon, x:o.px, y:o.py, dir:o.face, mv:!!o.wmv });
@@ -40674,9 +40674,9 @@ function a3Frame(dt) { const m = ADV.m; if (A3.m !== m) a3Build(m); a3WaterTick(
   for (const o of ADV.objs) if (o.e.t === 'legend' && !(ADV.catch && ADV.catch.legend && ADV.catch.legend.o === o)) want.set(o, { id:o.e.form && typeof real !== 'undefined' && real[o.e.mon + '_mega_' + megaVar(o.e.form)] ? o.e.mon + '_mega_' + megaVar(o.e.form) : o.e.mon, x:o.px, y:o.py, dir:o.face, mv:false, aura:true, big:m.floor >= 91 && m.floor <= 100 ? 1.5 : 1 });   /* the last bosses tower over you */
   if (ADV.flee) { const F = ADV.flee, [dx, dy] = ADV_DIRS[F.dir], k = Math.max(0, F.t - 0.25) * 10; want.set('flee', { id:F.id, x:F.x + dx * k, y:F.y + dy * k, dir:F.dir, mv:F.t > 0.25, a:Math.max(0, Math.min(1, (1.1 - F.t) / 0.35)), sh:F.sh, big:F.big }); }
   const C = ADV.catch; if (C && !(C.anim && C.anim.ok && C.anim.t > 0.55)) want.set('catch', { id:C.id, x:C.x, y:C.y, dir:'d', mv:false, a:0.85, lie:true, sh:!!(C.mon && C.mon.sh), big:C.mon && C.mon.al ? ADV_ALPHA_K : 1 });
-  for (const [key, w] of want) { let M = A3.mons.get(key); if (M && M.id !== w.id) { a3Dispose(M.g); A3.world.remove(M.g); M = null; } if (!M) { M = a3Mon(w.id); A3.mons.set(key, M); if (ROSTER[w.id]) try { ensureSprite(w.id); } catch (e) {} else advMountLoad(w.id); }
-    M.idleOK = key === 'mount' || (typeof key === 'string' && key.startsWith('pm:')); if (!!w.sh !== !!M.sh) { M.sh = !!w.sh; if (M.sh) try { ensureShiny(w.id); } catch (e) {} } M.g.position.set(w.x + 0.5, w.hy || 0, w.y + 0.5); M.g.scale.setScalar(w.big || 1); a3Twinkle(M, M.sh); if (w.al && !w.aura) a3Aura(M, w.id, '#ff3030'); a3MonUpdate(M, w.dir, w.mv, ADV.time + (typeof key === 'object' ? key.x || 0 : 0), w.a, w.lie);
-    if (w.aura) a3Aura(M, ROSTER[w.id] ? w.id : w.id.split('_')[0]); }
+  for (const [key, w] of want) { let M = A3.mons.get(key); if (M && M.id !== w.id) { a3Dispose(M.g); A3.world.remove(M.g); M = null; } if (!M) { M = a3Mon(w.id); M.born = ADV.time || 0; A3.mons.set(key, M); if (ROSTER[w.id]) try { ensureSprite(w.id); } catch (e) {} else advMountLoad(w.id); }
+    M.mfx = w.mfx || null; M.idleOK = key === 'mount' || (typeof key === 'string' && key.startsWith('pm:')); if (!!w.sh !== !!M.sh) { M.sh = !!w.sh; if (M.sh) try { ensureShiny(w.id); } catch (e) {} } M.g.position.set(w.x + 0.5, w.hy || 0, w.y + 0.5); M.g.scale.setScalar(w.big || 1); a3Twinkle(M, M.sh); if (w.al && !w.aura) a3Aura(M, w.id, '#ff3030'); a3MonUpdate(M, w.dir, w.mv, ADV.time + (typeof key === 'object' ? key.x || 0 : 0), w.a, w.lie);
+    if (w.aura) a3Aura(M, ROSTER[w.id] ? w.id : w.id.split('_')[0], w.mfx && w.mfx !== 'rainbow' ? w.mfx : undefined); }
   for (const [key, M] of A3.mons) if (!want.has(key)) { a3Dispose(M.g); A3.world.remove(M.g); A3.mons.delete(key); }
   /* limited vision: trainers, items and Pokémon you can't see stay hidden (your follower is always with you) */
   if (ADV_FOG_DARK && A3.fog && !ADV.B) { for (const [o, sp] of A3.npc) sp.g.visible = a3InSight(o.px, o.py); for (const [key, M] of A3.mons) M.g.visible = key === 'fol' || key === 'catch' || a3InSight(M.g.position.x - 0.5, M.g.position.z - 0.5); }
@@ -41275,7 +41275,35 @@ setInterval(() => { try { if (ADV.S && !document.hidden && (ADV.onMap || ADV.B |
 function advHubProf() { const S = ADV.S; if (S.pubOff) return null; const all = [...S.party, ...S.box], c = advDexCount(); let pts = 0; try { pts = rankState().pts || 0; } catch (e) {}
   return { top:S.top || 0, dex:c.caught, shiny:all.filter(m => m.sh).length, alpha:all.filter(m => m.al).length, pts, play:Math.floor(advRec().play || 0), mon:Math.max(0, Math.floor(S.money || 0)) }; }   /* your team is shared with friends only, on request */
 function advHubSend(o) { try { if (HUB.ws && HUB.ws.readyState === 1) HUB.ws.send(JSON.stringify(o)); } catch (e) {} }
-const advHubFol = () => { const L = ADV.S.party[0]; return L ? { fol:L.id, fsh:!!L.sh } : { fol:'', fsh:false }; };
+/* ================= FOLLOWER SHOWS ITS SPECIAL FORM =================
+   The first Pokémon in your party walks behind you. If it holds its own Mega Stone or signature item (Meteorite, Red / Blue Orb, Rusted Sword / Shield,
+   Adamant Crystal, Lustrous Globe, Griseous Core, Ultranecrozium Z ... = every species in the MEGA table) it walks around in that form: Mega Rayquaza,
+   Primal Groudon, Origin Giratina ... with a glow so everyone can see it. Other players in the plaza see it too (the hub passes on "fm").
+   The special sprite is the battle one (<id>_mega_<variant>); the normal sprite stays until it has downloaded, and if a form has no sprite the follower keeps its
+   normal look but still glows. */
+const ADV_FM_TRY = {};
+function advFolForm(m) {   /* the form this Pokémon should show: 'm', 'x', 'primal', 'origin' ... or '' */
+  try { if (!m) return ''; const it = String(m.item || ''), v = megaVar(it); if (!v || !/^[a-z0-9]{1,12}$/.test(v)) return ''; const p = it.split(':'); if (p.length >= 3 && p[1] !== m.id) return '';
+    const M = MEGA[m.id] && MEGA[m.id][v]; return M && M.form ? v : ''; } catch (e) { return ''; } }
+function advFolResolve(id, v, sh) {   /* the sprite key to use right now: the special form once its sprite is loaded, otherwise the normal one */
+  if (!v || !/^[a-z0-9]{1,12}$/.test(String(v)) || !MEGA[id] || !MEGA[id][v] || !MEGA[id][v].form) return id;
+  const key = id + '_mega_' + v, now = Date.now(), st = typeof spriteState !== 'undefined' ? spriteState[key] : '';
+  if (typeof real !== 'undefined' && real[key]) {
+    if (sh && !real[key + '_s'] && spriteState[key + '_s'] !== 'loading' && now - (ADV_FM_TRY[key + '_s'] || 0) > (spriteState[key + '_s'] === 'none' ? 300000 : 20000)) { ADV_FM_TRY[key + '_s'] = now; try { ensureShinyMega(id, v); } catch (e) {} }
+    return key; }
+  if (st !== 'loading' && now - (ADV_FM_TRY[key] || 0) > (st === 'none' ? 300000 : 20000)) { ADV_FM_TRY[key] = now; try { ensureMega(id, v); } catch (e) {} }   /* a missing sprite is retried every 5 min, not every frame */
+  return id; }
+function advFormFx(id, v) {   /* the glow colour: Mega = rainbow shimmer, others by kind */
+  try { const M = MEGA[id][v], l = M.label || ''; if (/Primal/.test(l)) return id === 'groudon' ? '#ff6a3d' : '#4aa3ff'; if (/Ultra/.test(l)) return '#ffd84a'; if (/Crowned/.test(l)) return '#ffd24a'; if (/Origin/.test(l)) return '#caa8ff'; } catch (e) {}
+  return 'rainbow'; }
+function advMfxDraw(ctx, c, col, T, born) {   /* 2D view: a soft pulsing glow behind the follower, a few orbiting sparkles, and a bigger burst right after it changes form */
+  return { y:c.y - 0.02, draw:() => { const t = ADV.time || 0, k = Math.max(0, 1 - (t - born) / 1.3), X = c.X, Y = c.Y - T * 0.75, r = T * (1.1 + 0.1 * Math.sin(t * 3) + 0.9 * k), rb = col === 'rainbow', hue = (t * 70) % 360;
+    const rgba = a => rb ? 'hsla(' + hue + ',95%,66%,' + a + ')' : (/^#[0-9a-f]{6}$/i.test(col) ? 'rgba(' + parseInt(col.slice(1, 3), 16) + ',' + parseInt(col.slice(3, 5), 16) + ',' + parseInt(col.slice(5, 7), 16) + ',' + a + ')' : 'rgba(255,255,255,' + a + ')');
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(X, Y, 0, X, Y, r); g.addColorStop(0, rgba(0.5 + 0.3 * k)); g.addColorStop(0.55, rgba(0.2)); g.addColorStop(1, rgba(0)); ctx.fillStyle = g; ctx.fillRect(X - r, Y - r, r * 2, r * 2);
+    const px = Math.max(1, Math.round(T / 12)); for (let i = 0; i < 6; i++) { const a = t * 1.7 + i * 1.047, rr = r * (0.75 + 0.2 * Math.sin(t * 2.3 + i)); ctx.fillStyle = i % 2 ? '#ffffff' : rgba(1); ctx.fillRect(Math.round(X + Math.cos(a) * rr), Math.round(Y + Math.sin(a) * rr * 0.55 - T * 0.15 * Math.sin(t * 3 + i)), px, px); }
+    ctx.restore(); } }; }
+
+const advHubFol = () => { const L = ADV.S.party[0]; return L ? { fol:L.id, fsh:!!L.sh, fm:advFolForm(L) } : { fol:'', fsh:false, fm:'' }; };
 function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), bo:advBoothPub(), t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, r:advRiding() ? 1 : 0, rm:advRiding() ? (S.ride.on || '') : '', dnd:!!S.dnd, prof:advHubProf() }); }
 function advHubPf() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
 function advHubOpen() { let ws; try { ws = new WebSocket(ADV_HUB_URL.replace(/\/$/, '') + '/plaza/' + HUB.ch); } catch (e) { HUB.nextT = performance.now() + 30000; return; } HUB.ws = ws;
@@ -41284,7 +41312,7 @@ function advHubOpen() { let ws; try { ws = new WebSocket(ADV_HUB_URL.replace(/\/
   ws.onclose = () => { if (HUB.ws === ws) { HUB.ws = null; HUB.in = false; HUB.peers.clear(); HUB.nextT = performance.now() + HUB.back; HUB.back = Math.min(30000, HUB.back * 2); } }; }
 function advHubClose() { const ws = HUB.ws; HUB.ws = null; HUB.in = false; HUB.peers.clear(); HUB.req = null; try { ws && ws.close(); } catch (e) {} }
 const advBlocked = pid => !!(ADV.S.blocked && ADV.S.blocked[pid]);
-function advHubAdd(p) { if (!p || p.sid === HUB.sid) return; const old = HUB.peers.get(p.sid); HUB.peers.set(p.sid, Object.assign(old || { px:p.x, py:p.y, stepT:0, emT:0, fx:p.x, fy:p.y + 1, fpx:p.x, fpy:p.y + 1, fdir:'d' }, p)); if (p.fol && ROSTER[p.fol]) try { ensureSprite(p.fol); if (p.fsh) ensureShiny(p.fol); } catch (e) {} }
+function advHubAdd(p) { if (!p || p.sid === HUB.sid) return; const old = HUB.peers.get(p.sid); HUB.peers.set(p.sid, Object.assign(old || { px:p.x, py:p.y, stepT:0, emT:0, fx:p.x, fy:p.y + 1, fpx:p.x, fpy:p.y + 1, fdir:'d' }, p)); if (p.fol && ROSTER[p.fol]) try { ensureSprite(p.fol); if (p.fsh) ensureShiny(p.fol); } catch (e) {}   if (p.fol && p.fm && typeof p.fm === 'string') try { advFolResolve(p.fol, p.fm, !!p.fsh); } catch (e) {} }
 function advHubMsg(d) {
   if (d.t === 'full') { HUB.ch = HUB.ch >= 20 ? 1 : HUB.ch + 1; HUB.nextT = 0; return; }
   if (d.t === 'you') { HUB.sid = d.sid; HUB.in = true; advHubHi(); return; }
