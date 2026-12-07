@@ -43768,7 +43768,7 @@ function playComic(done) {
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(st.th)); } catch (e) {} };
   const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
   const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
-  const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const hhmm = t => { const d = new Date(t), n = new Date(), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); return d.toDateString() === n.toDateString() ? hm : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm; };   /* older messages (kept 24 h) also show the day */
   const E = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
   const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
   const own = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
@@ -44076,7 +44076,7 @@ function playComic(done) {
 
   /* ---------- data ---------- */
   function thread(pid, name) { const T = st.th[pid] || (st.th[pid] = { name: clean(name, 20) || 'Trainer', msgs: [], un: 0, at: Date.now() }); if (name) T.name = clean(name, 20) || T.name; return T; }
-  function addWorld(m) { st.world.push(m); if (st.world.length > 80) st.world.shift(); if (!(st.open && st.tab === 'w')) { if (!m.me && !m.sys) st.unW++; } }
+  function addWorld(m) { st.world.push(m); if (st.world.length > 150) st.world.shift(); if (!(st.open && st.tab === 'w')) { if (!m.me && !m.sys) st.unW++; } }
   function addPm(pid, name, m) { const T = thread(pid, name); T.msgs.push(m); if (T.msgs.length > KEEP) T.msgs.shift(); T.at = Date.now();
     if (!m.me && !m.sys && !(st.open && st.tab === 'p' && st.cur === pid)) T.un = (T.un || 0) + 1; save(); }
 
@@ -44108,15 +44108,25 @@ function playComic(done) {
     const me = G.me(), pid = clean(d.pid, 16), name = clean(d.name, 20) || 'Trainer', rawT = d.text == null ? '' : String(d.text);
     const sh = parseShare(rawT.slice(0, 200)), x = sh ? sh.label : clean(d.text, MAXLEN);
     if (!x || !pid || pid === me.pid || G.blocked(pid)) return;
-    const t = Date.now(), extra = sh ? { raw: rawT.slice(0, 200) } : {};
-    if (d.t === 'cw') { addWorld(Object.assign({ x, t, name, pid }, extra)); }
+    if (d.t === 'cw' && d.i) { st.wi = st.wi || new Set(); if (st.wi.has(d.i)) return; st.wi.add(d.i); }
+    const t = (d.t === 'cw' && +d.ts) || Date.now(), extra = sh ? { raw: rawT.slice(0, 200) } : {};
+    if (d.t === 'cw') { addWorld(Object.assign({ x, t, name, pid }, d.i ? { i: d.i } : {}, extra)); }
     else { addPm(pid, name, Object.assign({ x, t }, extra)); if (!G.dnd() && !(st.open && st.tab === 'p' && st.cur === pid)) G.toast('💬 ' + name + ': ' + x); }
     if (st.open && !st.pick) render(); else badges();
   }
 
+  /* World chat history: the hub keeps the last 24 hours and sends it when you join, so people who log in later still see it */
+  function onHist(d) {
+    const me = G.me(), L = Array.isArray(d.list) ? d.list.slice(-150) : [], H = []; st.wi = new Set();
+    for (const e of L) { if (!e || typeof e !== 'object') continue; const pid = clean(e.pid, 16), rawT = e.text == null ? '' : String(e.text), sh = parseShare(rawT.slice(0, 200)), x = sh ? sh.label : clean(e.text, MAXLEN), mine = pid === me.pid;
+      if (!x || !pid || (!mine && G.blocked(pid)) || (e.i && st.wi.has(e.i))) continue; if (e.i) st.wi.add(e.i);
+      H.push(Object.assign({ x, t: +e.ts || Date.now(), name: clean(e.name, 20) || 'Trainer', pid }, e.i ? { i: e.i } : {}, mine ? { me: 1 } : {}, sh ? { raw: rawT.slice(0, 200) } : {})); }
+    st.world = H.concat(st.world.filter(m => m.sys)).sort((a, b) => (a.t || 0) - (b.t || 0)).slice(-150);   /* the hub's list replaces earlier world messages (it includes your own); system lines stay */
+    if (st.open && !st.pick) render(); }
+
   /* intercept the hub's incoming messages: chat is ours, everything else goes on to the game */
   try { const orig = window.advHubMsg;
-    if (typeof orig === 'function' && !orig.__tc) { const w = function (d) { if (d && (d.t === 'cw' || d.t === 'cp')) { try { onMsg(d); } catch (e) { console.warn('chat', e); } return; } return orig.apply(this, arguments); }; w.__tc = 1; window.advHubMsg = w; }
+    if (typeof orig === 'function' && !orig.__tc) { const w = function (d) { if (d && (d.t === 'cw' || d.t === 'cp' || d.t === 'cwh')) { try { d.t === 'cwh' ? onHist(d) : onMsg(d); } catch (e) { console.warn('chat', e); } return; } return orig.apply(this, arguments); }; w.__tc = 1; window.advHubMsg = w; }
   } catch (e) { console.warn('chat hook', e); }
 
   /* ---------- the popup card ---------- */
