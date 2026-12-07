@@ -3468,6 +3468,7 @@ function applyHit(att, def, m, o = {}) {
   if (def.item === 'sitrus' && def.hp > 0 && def.hp < def.maxHp * 0.5) { const h = Math.round(def.maxHp * 0.25); def.hp = Math.min(def.maxHp, def.hp + h); def.item = null; itemPop(def, 'Sitrus Berry'); floatText(def.center(), '+' + h, 'heal'); }
   if (att.item === 'lifeorb' && (!o.light || o.tickIndex === 1) && att.state !== 'faint' && m.fx !== 'ult') { const r = Math.max(1, Math.round(att.maxHp * 0.06)); att.hp = Math.max(0, att.hp - r); floatText(att.center(), String(r), 'dot'); koCheck(att); }
   if (def.item === 'rockyhelmet' && !guarding && (m.kind === 'melee' || m.kind === 'dash') && att.state !== 'faint') { const r = Math.max(1, Math.round(att.maxHp / 12)); att.hp = Math.max(0, att.hp - r); floatText(att.center(), String(r), 'dot'); koCheck(att); }
+  if (att.item === 'shellbell' && !guarding && final > 0 && att.hp > 0 && att.state !== 'faint' && att.hp < att.maxHp && (game.clock || 0) >= (att._sbT || 0) && (att._sbTot || 0) < att.maxHp * 0.2) { const hl = Math.max(1, Math.min(Math.round(final / 8), Math.round(att.maxHp * 0.02), Math.round(att.maxHp * 0.2 - (att._sbTot || 0)))); att.hp = Math.min(att.maxHp, att.hp + hl); att._sbTot = (att._sbTot || 0) + hl; att._sbT = (game.clock || 0) + 2; floatText(att.center(), '+' + hl, 'heal'); }   /* Shell Bell: 1/8 of damage dealt, but at most 2% max HP per heal, one heal per 2 s, 20% max HP per battle */
   if (m.drain && !guarding) { if (m.drainFx) { try { drainStream(att, def, Math.round(final * m.drain)); } catch (e) { att.hp = Math.min(att.maxHp, att.hp + Math.round(final * m.drain)); } } else att.hp = Math.min(att.maxHp, att.hp + Math.round(final * m.drain)); }
   if (!guarding && (!o.light || o.tickIndex === 1)) { att.combo = att.comboT > 0 ? att.combo + 1 : 1; att.comboT = 1.8; if (att.isPlayer) showCombo(att.combo); }
   else if (!guarding) att.comboT = Math.max(att.comboT, 0.6);
@@ -28227,7 +28228,7 @@ function endUlt() {
 /* [section moved to move-anim.js] */
 function itemName(id, key) { if (!key) return 'No item'; if (key.startsWith('mega:')) return (MEGA[id] && MEGA[id][key.slice(5)] || {}).stone || 'Mega Stone'; if (key.startsWith('z:')) { const zt=key.slice(2); if (typeof SIG_Z!=='undefined'&&SIG_Z[zt]) return SIG_Z[zt].name; return ZCRYS[zt]; } return (ITEMS[key] || {}).name || key; }
 function itemColor(key) { if (!key) return 'transparent'; if (key.startsWith('mega:')) return 'conic-gradient(#ff5a5a,#ffe14a,#5fd47a,#4fc3ff,#b36cff,#ff5a5a)'; if (key.startsWith('z:')) { const zt = key.slice(2); if (zt === 'pikashunium') return TYPE_COLOR.electric || '#f8d030'; if (zt === 'greninjium') return TYPE_COLOR.water || '#6890f0'; if (zt === 'eeveenium') return '#e0a060'; return TYPE_COLOR[zt] || '#888'; } return (ITEMS[key] || {}).col || '#888'; }
-const REGULAR = ['focussash','leftovers','lifeorb','choiceband','choicespecs','choicescarf','expertbelt','assaultvest','rockyhelmet','sitrus','lum','metalcoat','lightclay','bigroot'];
+const REGULAR = ['focussash','leftovers','lifeorb','choiceband','choicespecs','choicescarf','expertbelt','assaultvest','rockyhelmet','sitrus','lum','metalcoat','lightclay','bigroot','shellbell'];
 const ITEMS = {
   focussash:{ name:'Focus Sash', col:'#e8e0d0' },
   leftovers:{ name:'Leftovers', col:'#90c070' },
@@ -28243,6 +28244,7 @@ const ITEMS = {
   metalcoat:{ name:'Metal Coat', col:'#a8b0c0' },
   lightclay:{ name:'Light Clay', col:'#c8a878' },
   bigroot:{ name:'Big Root', col:'#8a6a3a' },
+  shellbell:{ name:'Shell Bell', col:'#f0b8c8' },
   dmax:{ name:'Dynamax Band', col:'#c02060' }
 };
 
@@ -35849,7 +35851,7 @@ function bpShopItems() {
     { cat:'Z-Crystals', items:BP_EXCL_Z.map(k => ({ k, p:1000 })) },
     ...(BPS_AV.length ? [{ cat:'Premium Avatars', items:BPS_AV.map(a => ({ k:'av:' + a, p:300 })) }] : []),
     { cat:'Powerful TMs', items:['dracometeor', 'closecombat', 'bravebird', 'flareblitz', 'focusblast', 'gunkshot', 'leafstorm', 'superpower', 'overheat', 'hyperbeam', 'gigaimpact', 'boomburst'].filter(k => MOVES[k]).map(k => ({ k:'tm:' + k, p:200 })) },
-    { cat:'Held Items', items:['lifeorb', 'choiceband', 'choicespecs', 'choicescarf', 'assaultvest', 'leftovers', 'focussash', 'expertbelt'].filter(k => ITEMS[k]).map(k => ({ k, p:150 })) }
+    { cat:'Held Items', items:['lifeorb', 'choiceband', 'choicespecs', 'choicescarf', 'assaultvest', 'leftovers', 'focussash', 'expertbelt', 'shellbell'].filter(k => ITEMS[k]).map(k => ({ k, p:150 })) }
   ].filter(g => g.items.length);
 }
 const bpOwned = k => k.startsWith('ep:') ? epOwned(k.slice(3)) : k.startsWith('pe:') ? emoOwned(k) : k.startsWith('pk:') ? owned(k.slice(3)) : k.startsWith('sh:') ? shinyOwned(k.slice(3)) : k.startsWith('av:') ? ownedAvatars().includes(k.slice(3)) : KEY_ITEM(k) && qty(k) > 0;
@@ -36991,11 +36993,11 @@ const TM_LEARN_SRC = {
 };
 const TM_LEARN = {}; for (const [id, s] of Object.entries(TM_LEARN_SRC)) TM_LEARN[id] = new Set(s.split(' ').filter(Boolean));
 const TM_NO = {}; TM_LIST.forEach((k, i) => { TM_NO[k] = 'TM' + String(i + 1).padStart(2, '0'); });
-const PRICE = { focussash:3000, leftovers:4000, lifeorb:6000, choiceband:6000, choicespecs:6000, choicescarf:6000, expertbelt:4000, assaultvest:5000, rockyhelmet:4000, sitrus:1000, lum:1000, metalcoat:3000, lightclay:3000, bigroot:3000, dmax:20000, mega:12000, megaLegend:30000, z:8000 };
+const PRICE = { focussash:3000, leftovers:4000, lifeorb:6000, choiceband:6000, choicespecs:6000, choicescarf:6000, expertbelt:4000, assaultvest:5000, rockyhelmet:4000, sitrus:1000, lum:1000, metalcoat:3000, lightclay:3000, bigroot:3000, shellbell:4000, dmax:20000, mega:12000, megaLegend:30000, z:8000 };
 const tmPrice = k => { if (MOVES[k].ohko) return 15000; const p = MOVES[k].power; if (MOVES[k].cat === 'status') return MOVES[k].hpCost || k === 'shellsmash' ? 8000 : 4000; return p <= 60 ? 2000 : p <= 80 ? 3000 : p <= 95 ? 5000 : p <= 110 ? 7000 : 10000; };
 const KEY_ITEM = k => isDmax(k) || k.startsWith('mega:') || k.startsWith('z:') || k.startsWith('tm:');
 
-const ITEM_IMG = { focussash:'focus-sash', leftovers:'leftovers', lifeorb:'life-orb', choiceband:'choice-band', choicespecs:'choice-specs', choicescarf:'choice-scarf', expertbelt:'expert-belt', assaultvest:'assault-vest', rockyhelmet:'rocky-helmet', sitrus:'sitrus-berry', lum:'lum-berry' };
+const ITEM_IMG = { focussash:'focus-sash', leftovers:'leftovers', lifeorb:'life-orb', choiceband:'choice-band', choicespecs:'choice-specs', choicescarf:'choice-scarf', expertbelt:'expert-belt', assaultvest:'assault-vest', rockyhelmet:'rocky-helmet', sitrus:'sitrus-berry', lum:'lum-berry', shellbell:'shell-bell' };
 const ITEM_SPR = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/';
 /* bag keys: regular item id, 'dmax', 'mega:<pokemon>:<variant>', 'z:<type>', 'tm:<move>' */
 function bag() { storyState(); if (!prof.bag) prof.bag = {}; if (!prof.held) prof.held = {}; if (!prof.sets) prof.sets = {}; return prof.bag; }
@@ -38683,7 +38685,7 @@ function advScatterItems() {
     const x = 1 + Math.floor(rnd() * (m.w - 2)), y = 1 + Math.floor(rnd() * (m.h - 2)), ps = x + ':' + y;
     let r = rnd() * tot, it = pool[0]; for (const q of pool) { r -= q[1]; if (r <= 0) { it = q; break; } }
     const amt = 1 + Math.floor(rnd() * it[3]);   /* the roll above happens for every try so the layout never shifts when you pick something up */
-    const ct = advColl(m, x, y); if ((ct !== 'walk' && ct !== 'grass') || used.has(ps) || (Math.abs(x - ADV.x) + Math.abs(y - ADV.y) < 2)) continue;
+    const ct = advColl(m, x, y); if ((ct !== 'walk' && ct !== 'grass') || used.has(ps)) continue;   /* FIX: the layout must not depend on where you stand - skipping spots near the player made items pop in / vanish after every pick-up */
     used.add(ps); placed++; const key = m.id + ':' + x + ':' + y; if (S.items[key]) continue;
     ADV.objs.push({ e:{ t:'item', x, y, item:it[0], n:amt, scat:1 }, key, x, y, px:x, py:y, hx:x, hy:y, face:'d', lookT:1, wT:1 }); } }
 /* a key character's sprite (titled in the Map Builder) is theirs alone: any other trainer / NPC wearing it gets its class sprite instead */
@@ -40041,7 +40043,7 @@ function advParty(useItem) { const S = ADV.S;
         if (ok) { S.bag[k]--; advSave(); toast(`${ROSTER[p.id].name} was healed`); advParty(S.bag[k] > 0 ? k : null); } else toast('It won\'t have any effect'); } }); }
 /* Bag: FireRed / Emerald style pockets — ◀ pocket ▶ tabs, item list with ×count, description box for the selected item */
 const ADV_POCKETS = [['medicine', 'MEDICINE'], ['items', 'ITEMS'], ['balls', 'POKé BALLS'], ['tms', 'TMs & HMs'], ['held', 'HELD ITEMS'], ['berries', 'BERRIES'], ['key', 'KEY ITEMS']];
-const ADV_IDESC = { abilitycapsule:'Switches a Pokémon between its two normal abilities. It can\'t give a hidden ability — you\'ll have to hunt for that one.', pokeball:'A Ball for catching wild Pokémon.', greatball:'A good Ball with a higher catch rate than a Poké Ball.', ultraball:'A better Ball with a higher catch rate than a Great Ball.', masterball:'The best Ball. It catches a wild Pokémon without fail.',
+const ADV_IDESC = { shellbell:'After a hit, the holder recovers 1/8 of the damage dealt — at most 2% of its max HP, once every 2 seconds, and 20% of its max HP in total per battle.', abilitycapsule:'Switches a Pokémon between its two normal abilities. It can\'t give a hidden ability — you\'ll have to hunt for that one.', pokeball:'A Ball for catching wild Pokémon.', greatball:'A good Ball with a higher catch rate than a Poké Ball.', ultraball:'A better Ball with a higher catch rate than a Great Ball.', masterball:'The best Ball. It catches a wild Pokémon without fail.',
   potion:'Restores the HP of one Pokémon by 20%.', superpotion:'Restores the HP of one Pokémon by 40%.', hyperpotion:'Restores the HP of one Pokémon by 60%.', maxpotion:'Fully restores the HP of one Pokémon.', fullrestore:'Fully restores HP and heals any status problem.',
   revive:'Revives a fainted Pokémon with half its HP.', maxrevive:'Revives a fainted Pokémon with all its HP.', antidote:'Heals a poisoned Pokémon.', paralyzeheal:'Heals a paralysed Pokémon.', awakening:'Wakes up a sleeping Pokémon.', burnheal:'Heals a burned Pokémon.', iceheal:'Thaws a frozen Pokémon.', fullheal:'Heals any status problem.',
   repel:'Keeps weak wild Pokémon away for a while.', superrepel:'Keeps weak wild Pokémon away longer than a Repel.', maxrepel:'Keeps weak wild Pokémon away longer than a Super Repel.', escaperope:'Takes you straight back to the Ground Floor of the Tower.', rarecandy:'Raises the level of a Pokémon by one.',
@@ -40635,7 +40637,7 @@ function a3Frame(dt) { const m = ADV.m; if (A3.m !== m) a3Build(m); a3WaterTick(
     else if (me.rideOn) { me.rideOn = false; me.t.repeat.y = 1 / n; me.mesh.scale.setScalar(ADV_OW_K); me.mesh.rotation.z = 0; for (const c of me.g.children) c.visible = true; } }
   /* NPCs / trainers */
   const liveO = new Set(); for (const o of ADV.objs) { if (o.e.t === 'sign') { liveO.add(o); let s = A3.npc.get(o); if (!s) { const g = new THREE.Group(), mesh = new THREE.Mesh(a3SignGeo(), new THREE.MeshBasicMaterial({ map:a3SignTex(), transparent:true, alphaTest:0.4 })); mesh.rotation.x = -0.35; g.add(mesh); a3Shadow(g, 0.3); s = { g, mesh, item:true }; A3.npc.set(o, s); A3.world.add(s.g); } s.g.position.set(o.x + 0.5, 0, o.y + 0.6); continue; }   /* signposts you can see */
-    if (o.e.t === 'legend' || o.e.t === 'evdummy' || o.e.t === 'mon' || o.e.av) continue; liveO.add(o); let s = A3.npc.get(o); if (o.e.t === 'item') { if (!s) { s = a3ItemBall(); A3.npc.set(o, s); A3.world.add(s.g); } s.g.position.set(o.px + 0.5, 0, o.py + 0.6); continue; }
+    if (o.e.t === 'legend' || o.e.t === 'evdummy' || o.e.t === 'mon' || o.e.av) continue; liveO.add(o); let s = A3.npc.get(o); if (o.e.t === 'item') { if (!s) { s = a3ItemBall(); A3.npc.set(o, s); A3.world.add(s.g); } s.g.position.set(o.px + 0.5, 0, o.py + (A3.grassAt && A3.grassAt.has(o.y * m.w + o.x) ? 1.0 : 0.6)); continue; }   /* FIX: on a grass tile the ball stood behind the 3D grass blades (z+0.8) and was hidden: stand it in front of them */
     if (o.e.t === 'portal') { if (!s) { s = a3Portal(); A3.npc.set(o, s); A3.world.add(s.g); } s.g.position.set(o.px + 0.5, 0, o.py + 0.5); s.g.children[0].rotation.y += 0.02; continue; } if (!s) { s = a3Ow(o.e.spr != null ? o.e.spr : 2); A3.npc.set(o, s); if (o.e.chal) a3Star(s.g); }
     a3OwFrame(s, o.face, o.mv && o.mt < 0.11 ? (o.stepN % 2 ? 0 : 2) : o.wmv && o.wmv.t < 0.18 ? ((o.x + o.y) % 2 ? 0 : 2) : null); s.g.position.set(o.px + 0.5, 0, o.py + 0.55); }
   for (const [o, s] of A3.npc) if (!liveO.has(o)) { a3Dispose(s.g); A3.world.remove(s.g); A3.npc.delete(o); }
