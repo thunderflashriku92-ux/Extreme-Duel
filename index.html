@@ -41050,7 +41050,7 @@ function advVipTag(ctx, dpr, x, y, txt, sub) {   /* the VIP name plate: a light 
 /* ===== VIP sprite effects. Gold is free for every VIP; the others are bought once in ✨ Effects (Rotom → VIP) and can be switched any time. ===== */
 const ADV_VFX = {
   gold:  { n:'Golden Sparkle', ic:'✨', price:0,      d:'The classic VIP glow: golden sparkles rising from the ground. Free for every VIP.' },
-  black: { n:'Black Sparks',   ic:'🖤', price:150000, d:'Dark lightning crackles around your whole body, with black embers drifting up.' },
+  black: { n:'Shadow Thunder', ic:'🖤', price:150000, d:'A dark-purple aura flares around you while jagged black lightning arcs out of your whole body, with a pulsing ground ring and violet sparks.' },
   petal: { n:'Flowers & Petals', ic:'🌸', price:80000, d:'Blossoms and soft petals swirl down around you.' },
   music: { n:'Music Notes',    ic:'🎵', price:80000,  d:'Colourful notes float up and dance around you.' } };
 const advVipFx = () => { try { if (!advVip()) return 'gold'; const id = prof.vfxOn; return ADV_VFX[id] && (id === 'gold' || (prof.vfx || []).includes(id)) ? id : 'gold'; } catch (e) { return 'gold'; } };
@@ -41063,19 +41063,39 @@ function advFxGold(ctx, c) {   /* golden particles drifting up from the ground: 
       col = i % 4 === 0 ? '255,255,255' : i % 4 === 1 ? '255,226,140' : i % 4 === 2 ? '255,196,70' : '255,170,215';
     const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4.2); g.addColorStop(0, 'rgba(' + col + ',' + (0.55 * k) + ')'); g.addColorStop(0.35, 'rgba(' + col + ',' + (0.2 * k) + ')'); g.addColorStop(1, 'rgba(' + col + ',0)'); ctx.fillStyle = g; ctx.fillRect(x - r * 4.2, y - r * 4.2, r * 8.4, r * 8.4);
     advStar(ctx, x, y, Math.max(1.4, r * 1.6), Math.min(1, k * 1.4), i % 3 === 0 ? '#ffffff' : '#ffe9a8'); } }
-function advFxBlack(ctx, c) {   /* short black lightning bolts flicker around the whole body (violet + red halo so they read on any floor), plus black embers rising */
-  const { t, f, h, T } = c; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  for (let i = 0; i < 15; i++) {
-    const slot = Math.floor(t * (7 + (i % 4)) + i * 3.1); if (advFxRnd(i * 9.7 + slot) < 0.3) continue;   /* each bolt flashes on and off */
-    const u = advFxRnd(i * 1.3 + slot * 0.37), ang = i * 2.399 + t * (0.9 + 0.3 * (i % 3)), rad = T * (0.34 + 0.2 * advFxRnd(i * 5.1)),
-      cx = f.x + Math.cos(ang) * rad, cy = f.y + (h.y - f.y) * (0.12 + 0.88 * u) + Math.sin(ang) * rad * 0.28, dir = ang + Math.PI / 2 + (advFxRnd(i + slot) - 0.5) * 1.6, len = T * (0.14 + 0.16 * advFxRnd(i * 3.3 + slot));
-    let x = cx, y = cy; const pts = [[x, y]]; for (let k = 0; k < 3; k++) { const a2 = dir + (advFxRnd(i * 7 + k + slot) - 0.5) * 1.5; x += Math.cos(a2) * len / 3; y += Math.sin(a2) * len / 3 * 0.9; pts.push([x, y]); }
-    const path = () => { ctx.beginPath(); pts.forEach((q, k) => k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
-    path(); ctx.strokeStyle = 'rgba(170,60,255,.30)'; ctx.lineWidth = Math.max(3, T * 0.09); ctx.stroke();
-    path(); ctx.strokeStyle = 'rgba(255,40,90,.35)'; ctx.lineWidth = Math.max(2, T * 0.05); ctx.stroke();
-    path(); ctx.strokeStyle = '#07040f'; ctx.lineWidth = Math.max(1.6, T * 0.035); ctx.stroke(); }
-  for (let i = 0; i < 8; i++) { const ph = (t * 0.35 + i * 0.37) % 1, k = Math.sin(ph * Math.PI), x = f.x + Math.cos(i * 2.1 + t * 0.7) * T * 0.4, y = f.y - ph * T * 1.4, r = T * 0.045 * (0.5 + k);
-    ctx.fillStyle = 'rgba(150,50,230,' + (0.35 * k) + ')'; ctx.beginPath(); ctx.arc(x, y, r * 2, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(6,3,12,' + (0.9 * k) + ')'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); } }
+function advFxBlack(ctx, c) {   /* Shadow Thunder: one big flaring dark-purple aura with a near-black core, jagged forking black lightning that arcs out from the whole body (violet glow, so it reads on any floor), a pulsing ground ring and rising violet sparks */
+  const { t, f, h, T } = c, H = Math.max(T * 0.9, f.y - h.y), R = advFxRnd; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const pulse = 0.5 + 0.5 * Math.sin(t * 7), fr = Math.floor(t * 10);
+  /* 1. ground glow + two expanding shockwave rings */
+  ctx.save(); ctx.translate(f.x, f.y + T * 0.02); ctx.scale(1, 0.32);
+  let g = ctx.createRadialGradient(0, 0, 0, 0, 0, T * (1.05 + 0.12 * pulse)); g.addColorStop(0, 'rgba(170,80,255,.6)'); g.addColorStop(0.5, 'rgba(100,25,180,.34)'); g.addColorStop(1, 'rgba(40,0,90,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, T * 1.2, 0, 7); ctx.fill();
+  for (let k = 0; k < 2; k++) { const u = ((t * 0.75 + k * 0.5) % 1); ctx.globalAlpha = (1 - u) * 0.85; ctx.strokeStyle = 'rgba(200,120,255,1)'; ctx.lineWidth = Math.max(1.5, T * 0.09 * (1 - u)) * 1.6; ctx.beginPath(); ctx.arc(0, 0, T * (0.3 + 0.95 * u), 0, 7); ctx.stroke(); }
+  ctx.restore();
+  /* 2. the aura: a wide spiky flame silhouette (violet), a darker one inside it and a black core, re-rolling ~10 times a second */
+  const flame = (wd, ht, seed, fill, rim) => { const n = 6, W = T * wd, bw = 2 * W / n; ctx.beginPath(); ctx.moveTo(f.x - W, f.y);
+    for (let j = 0; j < n; j++) { const u = (j + 0.5) / n * 2 - 1, env = 1 - Math.pow(Math.abs(u), 1.6) * 0.72, hgt = H * ht * env * (0.7 + 0.55 * R(seed + j * 3.1 + fr)) * (1 + 0.07 * Math.sin(t * 11 + j * 2)), x0 = f.x - W + j * bw, px = x0 + bw / 2 + Math.sin(t * 4 + j * 1.7) * bw * 0.3 + u * bw * 0.4;
+      ctx.bezierCurveTo(x0 - bw * 0.15, f.y - hgt * 0.35, px - bw * 0.35, f.y - hgt * 0.65, px, f.y - hgt); ctx.bezierCurveTo(px + bw * 0.35, f.y - hgt * 0.6, x0 + bw * 1.15, f.y - hgt * 0.3, x0 + bw, f.y - hgt * 0.1 * env); }
+    ctx.ellipse(f.x, f.y, W, W * 0.16, 0, 0, Math.PI, false); ctx.closePath(); const gg = ctx.createLinearGradient(0, f.y, 0, f.y - H * ht); fill.forEach(q => gg.addColorStop(q[0], q[1])); ctx.fillStyle = gg; ctx.fill(); if (rim) { ctx.strokeStyle = rim; ctx.lineWidth = Math.max(1.2, T * 0.03); ctx.stroke(); } };
+  flame(1.0, 1.6, 1, [[0, 'rgba(150,60,255,.62)'], [0.55, 'rgba(105,30,200,.38)'], [1, 'rgba(70,10,150,0)']], 'rgba(210,150,255,.45)');
+  flame(0.7, 1.3, 50, [[0, 'rgba(30,6,62,.82)'], [0.7, 'rgba(45,10,95,.4)'], [1, 'rgba(40,8,90,0)']], null);
+  flame(0.4, 0.85, 90, [[0, 'rgba(5,1,12,.85)'], [1, 'rgba(10,2,22,0)']], null);
+  /* 3. lightning: sharp forking bolts shooting out of the whole body in every direction, re-rolled ~14 times a second */
+  const nB = 8;
+  for (let i = 0; i < nB; i++) {
+    const slot = Math.floor(t * 14 + i * 5.3); if (R(i * 9.7 + slot * 1.13) < 0.25) continue;
+    const bx = f.x + (R(i * 2.7 + slot * 0.41) - 0.5) * T * 0.6, by = f.y - H * (0.05 + 1.0 * R(i * 4.4 + slot * 0.77)), left = bx < f.x ? -1 : 1, up = R(i * 1.3 + slot * 0.2) < 0.55 ? -1 : 0.2,
+      ang0 = (left > 0 ? 0 : Math.PI) + (left > 0 ? 1 : -1) * up * (0.25 + 0.7 * R(i * 8.8 + slot)), len = T * (0.7 + 0.9 * R(i * 6.1 + slot * 0.3)), n = 8, pts = [[bx, by]];
+    let x = bx, y = by, a = ang0; for (let k = 1; k <= n; k++) { a += (R(i * 13 + k * 3.1 + slot) - 0.5) * 1.9; a = a * 0.8 + ang0 * 0.2; const sl = len / n * (0.7 + 0.6 * R(i * 3 + k + slot)); x += Math.cos(a) * sl; y += Math.sin(a) * sl; pts.push([x, y]); }
+    const forks = []; for (let k = 2; k < n; k++) if (R(i * 17 + k * 2.3 + slot) > 0.6) { const fp = [pts[k]]; let fx = pts[k][0], fy = pts[k][1], fa = a + (R(i + k * 7 + slot) < 0.5 ? -1 : 1) * (0.7 + 0.6 * R(i * 2 + k + slot)); for (let q = 0; q < 3; q++) { fa += (R(i * 3 + k + q * 5 + slot) - 0.5) * 1.6; const sl = T * (0.07 + 0.08 * R(i * 8 + k * 2 + q + slot)); fx += Math.cos(fa) * sl; fy += Math.sin(fa) * sl; fp.push([fx, fy]); } forks.push(fp); }
+    const stroke = (P, col, w, mn) => { ctx.beginPath(); P.forEach((q, k) => k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); ctx.strokeStyle = col; ctx.lineWidth = Math.max(mn, T * w); ctx.stroke(); };
+    for (const P of [pts, ...forks]) { const sc = P === pts ? 1 : 0.6;
+      stroke(P, 'rgba(150,60,255,.25)', 0.2 * sc, 4); stroke(P, 'rgba(200,120,255,.7)', 0.085 * sc, 2.6); stroke(P, '#05010b', 0.045 * sc, 1.6); stroke(P, 'rgba(240,215,255,.8)', 0.012 * sc, 0.8); } }
+  /* 4. a brief full-body flash every couple of seconds */
+  const fl = (t % 2.3) / 2.3; if (fl < 0.08) { const a = (1 - fl / 0.08) * 0.55; g = ctx.createRadialGradient(f.x, f.y - H * 0.55, 0, f.x, f.y - H * 0.55, H * 1.3); g.addColorStop(0, 'rgba(225,170,255,' + a + ')'); g.addColorStop(1, 'rgba(120,40,220,0)'); ctx.fillStyle = g; ctx.fillRect(f.x - H * 1.4, f.y - H * 1.9, H * 2.8, H * 2.8); }
+  /* 5. violet sparks: short glowing streaks rising fast */
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 16; i++) { const ph = (t * (0.45 + (i % 4) * 0.08) + i * 0.317) % 1, k = Math.sin(ph * Math.PI), x = f.x + Math.cos(i * 2.1 + t * 0.9) * T * (0.2 + 0.4 * R(i * 1.9)), y = f.y - ph * H * 1.9, l = T * (0.07 + 0.09 * R(i * 3.3));
+    ctx.strokeStyle = 'rgba(215,160,255,' + (0.85 * k) + ')'; ctx.lineWidth = Math.max(1.2, T * 0.03); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(t * 6 + i) * l * 0.3, y + l); ctx.stroke(); } }
 function advFxPetal(ctx, c) {   /* blossoms and petals fall in a slow swirl around the body, tumbling as they go */
   const { t, f, h, T } = c, top = f.y - (f.y - h.y) * 1.25;
   for (let i = 0; i < 18; i++) {
