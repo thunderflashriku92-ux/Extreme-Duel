@@ -41534,7 +41534,7 @@ async function mailCollect(id, quiet, pos) { let res = null;
 function mailDraw(B) {
   const box = B.querySelector('#mbBox'); if (!box) return; const S = ADV.S, hist = (S && S.mail) || [], P = MAIL.pend, items = its => (its || []).map(it => Array.isArray(it) ? giftLabel(it[0], it[1]) : it);
   let h = '';
-  if (P.length > 1) h += `<button class="ab go" data-m="all" style="width:100%;margin:0 0 6px">🎁 Claim all (${P.length})</button>`;
+  if (P.length) h += `<button class="ab go" data-m="all" style="width:100%;margin:0 0 6px;padding:11px 8px;font-size:14px">🎁 Claim all at once (${P.length})</button>`;
   h += P.map(g => { const its = items(g.items), msgOnly = !its.length; return `<div class="mbm pd"><b>${msgOnly ? '✉️' : '🎁'} ${esc(g.title || (msgOnly ? 'Message from the GM' : 'Gift from the GM'))}</b>${g.t ? `<small>${mailAgo(g.t)}</small>` : ''}${g.msg ? `<div>${esc(g.msg)}</div>` : ''}${its.length ? giftTiles((g.items || []).filter(it => giftOkItem(it[0]))) : ''}<div class="row"><button class="ab go" data-m="col" data-id="${esc(g.id)}">${msgOnly ? 'OK' : 'Claim'}</button></div></div>`; }).join('');
   h += hist.map((m, i) => `<button class="mbm${m.rd ? '' : ' un'}" data-m="tog" data-i="${i}"><b>${MAIL_ICON[m.k] || '📢'} ${esc(m.ti)}${m.rd ? '' : ' <span style="color:#ff8fa8">●</span>'}</b><small>${mailAgo(m.t)}</small>${m.tx ? `<div>${esc(m.tx)}</div>` : ''}${giftTiles(m.it)}${m.go && ADV_APPS[m.go] ? `<span class="ab go" data-m="go" data-g="${esc(m.go)}" style="display:inline-block;margin-top:6px;padding:5px 10px;font-size:12.5px">Open ${esc(ADV_APPS[m.go][1])}</span>` : ''}</button>`).join('');
   if (!P.length && !hist.length) h = '<p style="font-size:13px;color:#9ab;text-align:center;margin:16px 0">📭 No mail yet.</p>';
@@ -41545,7 +41545,9 @@ function advMailApp() {
       B.onclick = e => { const t = e.target.closest('[data-m]'); if (!t) return; const m = t.dataset.m, S = ADV.S; SFX.click();
         if (m === 'x') { MAIL.draw = null; return advPhone(); }
         if (m === 'col') { if (MAIL.busy) return; MAIL.busy = true; return mailCollect(t.dataset.id).finally(() => { MAIL.busy = false; }); }
-        if (m === 'all') { if (MAIL.busy) return; MAIL.busy = true; (async () => { try { const L = [...MAIL.pend]; let i = 0; for (const g of L) { await mailCollect(g.id, false, { i:++i, n:L.length }); } } finally { MAIL.busy = false; } })(); return; }
+        if (m === 'all') { if (MAIL.busy) return; MAIL.busy = true; (async () => { try { const L = [...MAIL.pend], raw = [], msgs = []; let ok = 0;
+            for (const g of L) { const got = await mailCollect(g.id, true); if (got) { ok++; if (got.raw) raw.push(...got.raw); const m1 = g.msg || ''; if (m1 && !(g.items || []).length) msgs.push(g.title ? g.title + ': ' + m1 : m1); } }   /* collect them all quietly... */
+            if (ok) { const items = raw.map(x => x[0]); const got = raw.map(x => giftLabel(x[0], x[1])); got.raw = raw; await giftClaimCard({ code:'', title:ok > 1 ? ok + ' gifts collected' : '', msg:msgs.join('\n'), items:got, i:1, n:1 }); } } finally { MAIL.busy = false; mailBadge(); if (MAIL.draw) MAIL.draw(); } })(); return; }
         if (m === 'go') { e.stopPropagation(); MAIL.draw = null; return advPhoneOpen(t.dataset.g); }
         if (m === 'tog') { const x = S.mail[+t.dataset.i]; if (x && !x.rd) { x.rd = 1; advSave(); mailBadge(); } return mailDraw(B); }
         if (m === 'read') { (S.mail || []).forEach(x => x.rd = 1); advSave(); mailBadge(); return mailDraw(B); }
