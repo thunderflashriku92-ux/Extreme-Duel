@@ -40283,6 +40283,7 @@ function advFrame(now) {
   const ctx = cv.getContext('2d'); ctx.clearRect(0, 0, W, H); const flat = advIs2D(); A2.dpr = dpr; if (flat) a2Draw(ctx, W, H);
   const scr = flat ? a2Scr : (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(A3.cam); return { x:(v.x + 1) / 2 * W, y:(1 - v.y) / 2 * H }; };
   if (advTwist() === 'dark') advDarkness(ctx, scr, W, H);
+  try { advVipSelf(ctx, scr, dpr); } catch (e) {}
   if (HUB.peers.size || HUB.myEmT > 0 || HUB.myQcT > 0 || HUB.boothOn) try { advHubDraw(ctx, scr, dpr); } catch (e) {}   /* your own chat bubble / emote / booth sign shows even when you're alone */
   const sz = (() => { const a = scr(ADV.px + 0.5, 0, ADV.py + 0.5), b = scr(ADV.px + 1.5, 0, ADV.py + 0.5); return Math.max(8, b.x - a.x); })(), z = sz / 16;
   try { advStairsDraw(ctx, scr, sz); } catch (e) {}
@@ -41016,8 +41017,54 @@ function advDex(id, lvl) { const S = ADV.S; if (!S || !ROSTER[id]) return; if (l
 /* ===== 👑 VIP: a one-time purchase (shared across the whole game) ===== */
 const ADV_VIP_PRICE = 250000;
 const advVip = () => typeof prof !== 'undefined' && !!prof.vip;
+/* ===== 👑 VIP STYLE: exclusive crown logo, animated gold name border (you see your own too), golden aura on the sprite, World Chat arrival announcement ===== */
+const ADV_CROWN = 'M3 18 L2 7 L7.5 12 L12 4 L16.5 12 L22 7 L21 18 Z';
+const ADV_CROWN_P = (() => { try { return new Path2D(ADV_CROWN); } catch (e) { return null; } })();
+(function () { const add = () => { if (document.getElementById('advVipDefs')) return; document.body.insertAdjacentHTML('beforeend', '<svg id="advVipDefs" width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true"><defs><linearGradient id="advVipG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3a8"/><stop offset=".45" stop-color="#ffc83a"/><stop offset="1" stop-color="#c77700"/></linearGradient></defs><symbol id="advVipCrown" viewBox="0 0 24 24"><path d="' + ADV_CROWN + '" fill="url(#advVipG)" stroke="#7a4a00" stroke-width="1.2" stroke-linejoin="round"/><rect x="3" y="18.5" width="18" height="3" rx="1" fill="url(#advVipG)" stroke="#7a4a00" stroke-width="1.2"/><circle cx="2" cy="7" r="1.7" fill="#ff5fa2"/><circle cx="12" cy="4" r="1.9" fill="#5ee7ff"/><circle cx="22" cy="7" r="1.7" fill="#ff5fa2"/></symbol></svg>'); }; if (document.body) add(); else document.addEventListener('DOMContentLoaded', add); })();
+function advVipLogo(h) { h = h || 14; return `<svg class="vipl" viewBox="0 0 24 24" width="${h}" height="${h}" role="img" aria-label="VIP" style="vertical-align:-.2em;filter:drop-shadow(0 0 2px #ffb300)"><use href="#advVipCrown"/></svg>`; }
+function advVipOfPid(pid) { try { if (!pid) return false; if (pid === advHubPid()) return advVip(); for (const P of HUB.peers.values()) if (P.pid === pid) return !!P.vip; } catch (e) {} return false; }
+function advStar(ctx, x, y, r, a, col) { if (r <= 0.3) return; ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, a)); ctx.fillStyle = col; ctx.beginPath(); for (let i = 0; i < 8; i++) { const an = i * Math.PI / 4 - Math.PI / 2, rr = i % 2 ? r * 0.28 : r; ctx.lineTo(x + Math.cos(an) * rr, y + Math.sin(an) * rr); } ctx.closePath(); ctx.fill(); ctx.restore(); }
+function advVipCrownDraw(ctx, cx, cy, s) {
+  if (!ADV_CROWN_P) return; ctx.save(); ctx.translate(cx - s / 2, cy - s / 2); ctx.scale(s / 24, s / 24);
+  const g = ctx.createLinearGradient(0, 3, 0, 22); g.addColorStop(0, '#fff3a8'); g.addColorStop(0.45, '#ffc83a'); g.addColorStop(1, '#c77700');
+  ctx.fillStyle = g; ctx.strokeStyle = '#7a4a00'; ctx.lineWidth = 1.2; ctx.lineJoin = 'round'; ctx.fill(ADV_CROWN_P); ctx.stroke(ADV_CROWN_P); ctx.fillRect(3, 18.5, 18, 3); ctx.strokeRect(3, 18.5, 18, 3);
+  [[2, 7, '#ff5fa2', 1.7], [12, 4, '#5ee7ff', 1.9], [22, 7, '#ff5fa2', 1.7]].forEach(([x, y, c, r]) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); });
+  ctx.restore(); }
+function advVipTag(ctx, dpr, x, y, txt, sub) {   /* the VIP name plate: a light sweeps round a gold border, a crown beside the name, twinkles on the corners */
+  const t = performance.now() / 1000, fs = Math.round(11 * dpr), sfs = Math.round(fs * 0.78), ic = fs * 1.5, pad = 9 * dpr;
+  ctx.save(); ctx.font = `800 ${fs}px system-ui`; const tw = ctx.measureText(txt).width, gw = tw + ic + 4 * dpr; let w = gw;
+  if (sub) { ctx.font = `600 ${sfs}px system-ui`; w = Math.max(w, ctx.measureText(sub).width); } w += pad * 2;
+  const h = fs + (sub ? sfs + 3 * dpr : 0) + 10 * dpr, top = y - h, lx = x - w / 2, r = 8 * dpr;
+  const box = (ix, iy, iw, ih, ir) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(ix, iy, iw, ih, Math.max(1, ir)); else ctx.rect(ix, iy, iw, ih); };
+  ctx.shadowColor = 'rgba(255,190,50,.9)'; ctx.shadowBlur = (7 + 3 * Math.sin(t * 3)) * dpr; ctx.fillStyle = 'rgba(16,10,34,.92)'; box(lx, top, w, h, r); ctx.fill(); ctx.shadowBlur = 0;
+  const p = (t * 0.55) % 1.5 - 0.25, gr = ctx.createLinearGradient(lx, top, lx + w, top + h), st = (o, c) => gr.addColorStop(Math.max(0, Math.min(1, o)), c);
+  st(0, '#d99100'); st(p - 0.2, '#ffb300'); st(p, '#fffbe0'); st(p + 0.2, '#ffb300'); st(1, '#d99100');
+  ctx.strokeStyle = gr; ctx.lineWidth = 2.2 * dpr; box(lx, top, w, h, r); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,110,190,.5)'; ctx.lineWidth = 0.9 * dpr; box(lx + 3 * dpr, top + 3 * dpr, w - 6 * dpr, h - 6 * dpr, r - 3 * dpr); ctx.stroke();
+  ctx.fillStyle = '#ffc83a'; ctx.beginPath(); ctx.moveTo(x - 5 * dpr, y); ctx.lineTo(x + 5 * dpr, y); ctx.lineTo(x, y + 5 * dpr); ctx.closePath(); ctx.fill();
+  const l1 = top + 5 * dpr + fs / 2, gx = x - gw / 2; advVipCrownDraw(ctx, gx + ic / 2, l1, ic);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = `800 ${fs}px system-ui`; const ng = ctx.createLinearGradient(0, top, 0, top + fs + 8 * dpr); ng.addColorStop(0, '#fff7c9'); ng.addColorStop(1, '#ffc83a'); ctx.fillStyle = ng; ctx.fillText(txt, gx + ic + 4 * dpr, l1);
+  if (sub) { ctx.textAlign = 'center'; ctx.font = `600 ${sfs}px system-ui`; ctx.fillStyle = '#ffd98a'; ctx.fillText(sub, x, l1 + fs / 2 + sfs / 2 + 3 * dpr); }
+  advStar(ctx, lx + 3 * dpr, top + 2 * dpr, 4.5 * dpr * (0.6 + 0.4 * Math.sin(t * 5)), 0.9, '#ffffff'); advStar(ctx, lx + w - 3 * dpr, top + h - 2 * dpr, 4 * dpr * (0.6 + 0.4 * Math.sin(t * 4 + 2)), 0.9, '#ffe9a0');
+  ctx.restore(); }
+function advVipAura(ctx, scr, px, py, dpr) {   /* golden glow round the sprite, two spinning rings on the ground and sparkles rising from the feet */
+  const t = performance.now() / 1000, f = scr(px + 0.5, 0.04, py + 0.55), b = scr(px + 0.5, 0.75, py + 0.55), e = scr(px + 1.5, 0.04, py + 0.55), T = Math.max(12 * dpr, Math.abs(e.x - f.x));
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  const R = T * 0.95 * (1 + 0.06 * Math.sin(t * 2.6)), g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, R); g.addColorStop(0, 'rgba(255,210,90,.22)'); g.addColorStop(0.6, 'rgba(255,170,60,.10)'); g.addColorStop(1, 'rgba(255,170,60,0)'); ctx.fillStyle = g; ctx.fillRect(b.x - R, b.y - R, R * 2, R * 2);
+  [[0.62, 1.2, 0.75], [0.84, -0.8, 0.42]].forEach(([rad, sp, a]) => { ctx.strokeStyle = 'rgba(255,214,102,' + a + ')'; ctx.lineWidth = Math.max(1.5, T * 0.04); ctx.setLineDash([T * 0.16, T * 0.1]); ctx.lineDashOffset = t * sp * T * 0.5; ctx.beginPath(); ctx.ellipse(f.x, f.y, T * rad, T * rad * 0.42, 0, 0, 7); ctx.stroke(); });
+  ctx.setLineDash([]);
+  for (let i = 0; i < 9; i++) { const ph = (t * 0.45 + i / 9) % 1, an = i * 2.4 + t * 0.8; advStar(ctx, f.x + Math.cos(an) * T * (0.45 + 0.15 * Math.sin(i * 1.7)), f.y - ph * T * 1.5, Math.max(1.5, T * 0.07 * (0.6 + 0.4 * Math.sin(t * 6 + i))), Math.sin(ph * Math.PI), i % 3 === 0 ? '#ffffff' : '#ffd666'); }
+  ctx.restore(); }
+function advVipSelf(ctx, scr, dpr) {   /* your own aura (anywhere in the Tower) and your own name plate (in Tower City) */
+  if (!advVip() || ADV.B || !ADV.S) return; advVipAura(ctx, scr, ADV.px, ADV.py, dpr);
+  if (advInCity()) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); advVipTag(ctx, dpr, q.x, q.y, ADV.S.name || prof.name || 'Trainer', '🗼 Floor ' + (ADV.S.top || 0)); } }
+const ADV_VIP_SEEN = {};
+function advVipArrive(p, self) {   /* "👑 VIP … has logged in" in World Chat (and a short toast), at most once per player per 10 minutes */
+  try { const k = self ? '_me' : p.pid, now = Date.now(); if (now - (ADV_VIP_SEEN[k] || 0) < 600000) return; ADV_VIP_SEEN[k] = now;
+    const name = String(p.name || 'A trainer').slice(0, 16); if (window.tcChatVip) window.tcChatVip(name, !!self); if (!self) toast('👑 VIP ' + name + ' has arrived in Tower City!'); } catch (e) {} }
 const advPrize = p => Math.round((p || 0) * (advVip() ? 1.5 : 1));
 const ADV_VIP_PERKS = [['⚡', 'Double EXP', 'Your whole party gets 2× EXP after every battle (the level cap still applies).'], ['💰', 'Money boost', '×1.5 prize money from every trainer.'], ['🛗', 'Teleport anywhere', 'Use the Elevator from anywhere on a floor.'],
+  ['✨', 'VIP Style', 'An exclusive crown by your name, an animated gold name border everyone (you too) can see, a golden aura on your sprite, and an announcement in World Chat when you log in.'],
   ['🎁', 'Daily gift', 'A free gift every day.'], ['🏋️', 'EV Training Room', 'A private dojo: train any stat fast, check and reset EVs.'], ['🛍️', 'VIP Shop', 'The Dynamax Band, Mega Stones for Pokémon you own, Z-Crystals for your team, ultra-rare TMs (Hydro Cannon, Draco Meteor…) and a daily stock of rare TMs'], ['🧠', 'Move Reminder', 'Coming soon'], ['✨', 'Shiny Charm', 'Shiny odds 1/1024 instead of 1/4096 (everyone earns it at Floor 100)'], ['⚔️', 'Rematches', 'Fight beaten key characters again once a day — coming soon']];
 const ADV_VIP_GIFTS = [['rarecandy', 3], ['ultraball', 10], ['maxrevive', 3], ['fullrestore', 3], ['greatball', 20], ['rarecandy', 5]];
 /* ===== 🏋️ VIP EV Training Room: a floating dojo with one training Pokémon per stat, a coach who shows / resets EVs ===== */
@@ -41045,7 +41092,7 @@ function advVipApp() { const S = ADV.S, today = new Date().toDateString(), can =
     if (t.dataset.x) return advPhone();
     if (t.dataset.ev) return advEvRoomGo();
     if (t.dataset.vs) { ADV.inPhone = true; return advMart([...advVipHeld(), ...ADV_TM_LIST.map((e, i) => [advTmKey(i), e[1]]).filter(([kk, tr]) => tr === 4 && ADV_ITEMS[kk]).map(([kk]) => kk), ...advTmStock([3], 6, 777)]); }
-    if (t.dataset.b) { if (S.money < ADV_VIP_PRICE) { SFX.deny(); toast('Not enough money'); return; } S.money -= ADV_VIP_PRICE; prof.vip = 1; try { saveProfile(); } catch (er) {} SFX.heal && SFX.heal(); toast('👑 Welcome to VIP!'); return advVipApp(); }
+    if (t.dataset.b) { if (S.money < ADV_VIP_PRICE) { SFX.deny(); toast('Not enough money'); return; } S.money -= ADV_VIP_PRICE; prof.vip = 1; try { saveProfile(); } catch (er) {} try { advHubPf(); } catch (er) {} SFX.heal && SFX.heal(); toast('👑 Welcome to VIP!'); return advVipApp(); }
     if (t.dataset.g && can) { const [it, n] = ADV_VIP_GIFTS[Math.floor(Math.random() * ADV_VIP_GIFTS.length)]; S.bag[it] = (S.bag[it] || 0) + n; prof.vipDay = today; try { saveProfile(); } catch (er) {} advSave(); toast(`🎁 You got ${advItemName(it)}${n > 1 ? ' ×' + n : ''}!`); return advVipApp(); } }); }
 function advWallet(S) { if (typeof S.money === 'number' && Object.getOwnPropertyDescriptor(S, 'money').value !== undefined) { if (!S.walletMerged) prof.money = (prof.money || 0) + S.money; delete S.money; }
   S.walletMerged = 1; Object.defineProperty(S, 'money', { get:() => prof.money || 0, set:v => { prof.money = Math.max(0, Math.round(v)); try { saveProfile(); } catch (er) {} try { if (ADV.S === S && ADV.m) advSave(); } catch (er) {} }, enumerable:false, configurable:true }); }
@@ -41304,8 +41351,8 @@ function advMfxDraw(ctx, c, col, T, born) {   /* 2D view: a soft pulsing glow be
     ctx.restore(); } }; }
 
 const advHubFol = () => { const L = ADV.S.party[0]; return L ? { fol:L.id, fsh:!!L.sh, fm:advFolForm(L) } : { fol:'', fsh:false, fm:'' }; };
-function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), bo:advBoothPub(), t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, r:advRiding() ? 1 : 0, rm:advRiding() ? (S.ride.on || '') : '', dnd:!!S.dnd, prof:advHubProf() }); }
-function advHubPf() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
+function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, bo:advBoothPub(), t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, r:advRiding() ? 1 : 0, rm:advRiding() ? (S.ride.on || '') : '', dnd:!!S.dnd, prof:advHubProf() }); }
+function advHubPf() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
 function advHubOpen() { let ws; try { ws = new WebSocket(ADV_HUB_URL.replace(/\/$/, '') + '/plaza/' + HUB.ch); } catch (e) { HUB.nextT = performance.now() + 30000; return; } HUB.ws = ws;
   ws.onopen = () => { HUB.back = 3000; };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (er) { return; } advHubMsg(d); };
@@ -41316,8 +41363,9 @@ function advHubAdd(p) { if (!p || p.sid === HUB.sid) return; const old = HUB.pee
 function advHubMsg(d) {
   if (d.t === 'full') { HUB.ch = HUB.ch >= 20 ? 1 : HUB.ch + 1; HUB.nextT = 0; return; }
   if (d.t === 'you') { HUB.sid = d.sid; HUB.in = true; advHubHi(); return; }
-  if (d.t === 'all') { HUB.peers.clear(); for (const p of d.list || []) advHubAdd(p); return; }
-  if (d.t === 'join' || d.t === 'pf') return advHubAdd(d.p);
+  if (d.t === 'all') { HUB.peers.clear(); for (const p of d.list || []) advHubAdd(p); if (advVip()) advVipArrive({ name:(ADV.S && ADV.S.name) || prof.name }, true); return; }
+  if (d.t === 'join') { advHubAdd(d.p); if (d.p && d.p.vip && !advBlocked(d.p.pid)) advVipArrive(d.p, false); return; }
+  if (d.t === 'pf') return advHubAdd(d.p);
   if (d.t === 'leave') { if (HUB.tr && HUB.tr.sid === d.sid) advTradeEnd(`${HUB.tr.name} left — trade cancelled`); return void HUB.peers.delete(d.sid); }
   const P = HUB.peers.get(d.sid || d.from);
   if (d.t === 'mv' && P) { if (d.x !== P.x || d.y !== P.y) { if (Math.abs(d.x - P.x) + Math.abs(d.y - P.y) > 2) { P.fx = d.x; P.fy = d.y + 1; P.fpx = P.fx; P.fpy = P.fy; } else { P.fdir = P.fx < P.x ? 'r' : P.fx > P.x ? 'l' : P.fy < P.y ? 'd' : 'u'; P.fx = P.x; P.fy = P.y; } }   /* their partner steps into the tile they just left */
@@ -41550,7 +41598,7 @@ function advHubTick(dt) { const want = !!ADV_HUB_URL && advInCity() && !advSim()
   if (HUB.boothOn && !advInCity()) advBoothClose('left town');
   advHubHud(want); if (typeof window.tcChatSync === 'function') window.tcChatSync(); }
 /* names and emotes over heads; remembers where each one is on screen so you can tap them */
-function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * dpr);
+function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * dpr), selfTag = advVip() && advInCity();
   const tag = (x, y, txt, col, sub) => { ctx.font = `800 ${fs}px system-ui`; const sfs = Math.round(fs * 0.78); let w = ctx.measureText(txt).width; if (sub) { ctx.font = `600 ${sfs}px system-ui`; w = Math.max(w, ctx.measureText(sub).width); } w += 14 * dpr; const h = fs + (sub ? sfs + 3 * dpr : 0) + 8 * dpr, top = y - h, r = 6 * dpr;
     ctx.fillStyle = 'rgba(12,14,34,.82)'; ctx.strokeStyle = col; ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, top, w, h, r); else ctx.rect(x - w / 2, top, w, h); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x - 4 * dpr, y); ctx.lineTo(x + 4 * dpr, y); ctx.lineTo(x, y + 4 * dpr); ctx.closePath(); ctx.fillStyle = col; ctx.fill();
@@ -41563,9 +41611,9 @@ function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * d
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#3a2208'; ctx.font = `800 ${f2}px system-ui`; ctx.fillText(txt, x, top + 4 * dpr); ctx.fillStyle = '#7a4a12'; ctx.font = `700 ${s2}px system-ui`; ctx.fillText(sub, x, top + 5 * dpr + f2); ctx.textBaseline = 'alphabetic'; };
   const bsub = it => { const n = it.filter(r => r[1] > 0).length; return n ? `${n} item${n > 1 ? 's' : ''} for sale · tap to shop` : 'Sold out'; };
   if (HUB.boothOn && ADV.S.booth) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55), b = advBoothPub(); sign(q.x, q.y - 6 * dpr, '🏪 ' + b.n, bsub(b.it)); }
-  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; tag(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.bo && P.bo.it) sign(q.x, q.y - 38 * dpr, '🏪 ' + (P.bo.n || 'Booth'), bsub(P.bo.it)); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
-  if (HUB.myQcT > 0) { HUB.myQcT -= 0.016; const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); bub(q.x, q.y - 4 * dpr, HUB.myQc); }
-  if (HUB.myEmT > 0) { const q = scr(ADV.px + 0.5, 1.75, ADV.py + 0.55); emo(q.x, q.y - 6 * dpr, HUB.myEm); } }
+  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; (P.vip ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr); advVipTag(ctx, dpr, x, y, txt, sub); }) : tag)(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.bo && P.bo.it) sign(q.x, q.y - 38 * dpr, '🏪 ' + (P.bo.n || 'Booth'), bsub(P.bo.it)); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
+  if (HUB.myQcT > 0) { HUB.myQcT -= 0.016; const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); bub(q.x, q.y - (selfTag ? (HUB.myEmT > 0 ? 62 : 34) : 4) * dpr, HUB.myQc); }
+  if (HUB.myEmT > 0) { const q = scr(ADV.px + 0.5, selfTag ? 1.3 : 1.75, ADV.py + 0.55); emo(q.x, q.y - (selfTag ? 36 : 6) * dpr, HUB.myEm); } }
 /* small Tower City bar: who's here + emote button */
 function advHubHud(on) { let el = document.getElementById('advHubB'); if (!on) { if (el) el.hidden = true; return; }
   if (!el) { el = document.createElement('div'); el.id = 'advHubB'; el.style.cssText = 'position:absolute;left:10px;top:calc(env(safe-area-inset-top,0px) + 62px);z-index:7;display:flex;gap:6px;align-items:center;font:800 12px system-ui;color:#fff';
@@ -41586,14 +41634,14 @@ function advHubTap(e) { if (!HUB.in || !HUB.peers.size || ADV.msg || ADV.panel |
   if (!best) return false; e.stopPropagation(); e.preventDefault(); best.bo ? advBoothShop(best) : advPeerMenu(best); return true; }
 function advFriendsApp() { let F = []; try { F = socState().friends; } catch (e) {} const here = new Map([...HUB.peers.values()].map(P => [P.pid, P]));
   advPanel(`<h3>👥 Friends</h3><p style="font-size:12px;color:#aaa;margin:0 0 8px">Your friend code: <b style="color:#fff;letter-spacing:.08em">${esc(prof.pid || '')}</b> · Friends can see each other's teams.</p>
-    ${F.length ? F.map(f => { const P = here.get(f.pid); return `<div style="display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;margin:4px 0;background:#ffffff0d"><img src="${avURL(f.av || 'red')}" alt="" style="width:30px;height:30px;image-rendering:pixelated;object-fit:contain"><span style="flex:1;font-weight:800">${esc(f.name || f.pid)}<br><small style="font-weight:600;color:${P ? '#4ade80' : '#888'}">${P ? '● In Tower City now' : 'Not in Tower City'}</small></span>${P ? `<button class="ab" data-f="${esc(P.sid)}">View</button>` : ''}</div>`; }).join('')
+    ${F.length ? F.map(f => { const P = here.get(f.pid); return `<div style="display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;margin:4px 0;background:#ffffff0d"><img src="${avURL(f.av || 'red')}" alt="" style="width:30px;height:30px;image-rendering:pixelated;object-fit:contain"><span style="flex:1;font-weight:800">${P && P.vip ? advVipLogo(14) + ' ' : ''}${esc(f.name || f.pid)}<br><small style="font-weight:600;color:${P ? '#4ade80' : '#888'}">${P ? '● In Tower City now' : 'Not in Tower City'}</small></span>${P ? `<button class="ab" data-f="${esc(P.sid)}">View</button>` : ''}</div>`; }).join('')
       : '<p style="color:#aaa;font-size:13px">No friends yet. Tap a trainer in Tower City and add them, or use Manage friends.</p>'}
     <div class="acts"><button class="ab" data-f="x">Back</button><button class="ab go" data-f="m">Manage friends</button></div>`,
     B => B.onclick = e => { const t = e.target.closest('[data-f]'); if (!t) return; SFX.click(); const k = t.dataset.f; if (k === 'x') return advPhone(); if (k === 'm') { advPanelClose(); return advNetGo('friends'); } const P = HUB.peers.get(k); if (P) advPeerProfile(P); }); }
 function advPeerMenu(P) { try { SFX.click(); } catch (e) {} const M = $('#advMsg'); clearInterval(ADV.msgTm); ADV.msg = { ch:true }; M.className = 'box pm'; M.style.left = M.style.top = '';
   const fr = advIsFriend(P.pid), sub = P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer', fol = P.fol && ROSTER[P.fol] ? ` · with ${P.fsh ? '✨' : ''}${esc(ROSTER[P.fol].name)}` : '';
   const A = [['p', '👤', 'Profile', '#6d8cff'], ['c', '⚔️', 'Battle', '#ff6b6b'], ['t', '🔄', 'Trade', '#3ecfb2'], ['g', '🎁', 'Gift', '#ff9ad5'], ['s', '💰', 'Sell', '#ffc94a'], ['m', '💬', 'Chat', '#a78bfa']];
-  M.innerHTML = `<div class="pmh"><img src="${avURL(P.av || 'red')}" alt=""><div class="grow"><b>${esc(P.name)}${P.dnd ? ' 🔕' : ''}</b>${fr ? '<span class="pmf">FRIEND</span>' : ''}<small>${sub}${fol}</small></div><button class="pmx" data-a="x" aria-label="Close">✕</button></div>
+  M.innerHTML = `<div class="pmh"><img src="${avURL(P.av || 'red')}" alt=""><div class="grow"><b>${P.vip ? advVipLogo(15) + ' ' : ''}${esc(P.name)}${P.dnd ? ' 🔕' : ''}</b>${fr ? '<span class="pmf">FRIEND</span>' : ''}<small>${sub}${fol}</small></div><button class="pmx" data-a="x" aria-label="Close">✕</button></div>
     <div class="pmg">${A.map(([k, i, t, c]) => `<button data-a="${k}" style="--c:${c}"><i>${i}</i>${t}</button>`).join('')}</div><button class="pmb" data-a="b">🚫 Block</button>`;
   M.classList.add('on');
   M.querySelectorAll('[data-a]').forEach(btn => btn.onclick = () => { SFX.click(); advMsgClose(); const k = btn.dataset.a;
@@ -43614,6 +43662,10 @@ function playComic(done) {
   .tcm .t{opacity:.45;font-size:10px;margin-left:6px;font-weight:600}
   .tcm .tt{display:block;text-align:right;opacity:.45;font-size:10px;margin-top:2px;font-weight:600}
   .tcsys{align-self:center;font-size:11px;color:#9aa;text-align:center;padding:2px 6px}
+  .tcsys.vipann{color:#ffe9a0;font-weight:700;padding:5px 10px;border-radius:999px;border:1px solid #ffc83a99;background:linear-gradient(90deg,#ffb30022,#ff5fa222,#ffb30022);box-shadow:0 0 10px #ffb30044}
+  .tcm .n.vipn{background:linear-gradient(90deg,#fff3a8,#ffb300,#fff3a8);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:tcvip 3s linear infinite}
+  .tcm .n.vipn svg{-webkit-text-fill-color:initial}
+  @keyframes tcvip{to{background-position:-200% 0}}
   .tcrow{display:flex;align-items:center;gap:8px;padding:8px 9px;border-radius:10px;background:#ffffff0f;cursor:pointer;border:0;color:#fff;text-align:left;font:600 13px system-ui;width:100%}
   .tcrow:active{background:#ffffff22}
   .tcrow .g{flex:1;min-width:0}.tcrow .g b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tcrow .g small{display:block;color:#9aa;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;font-weight:500}
@@ -43786,9 +43838,11 @@ function playComic(done) {
     b.appendChild(ic); b.appendChild(g); b.appendChild(el('span', 'go', '›'));
     b.onclick = e => { e.stopPropagation(); G.click(); openPop(s, m.me ? 'you' : (m.name || 'a trainer')); };
     return b; }
+  const vipOf = pid => { try { return !!window.advVipOfPid(pid); } catch (e) { return false; } }, vipLogo = h => { try { return window.advVipLogo(h); } catch (e) { return '👑'; } };
+  const vipLine = m => { const d = el('div', 'tcsys vipann'); d.insertAdjacentHTML('afterbegin', vipLogo(15) + ' '); d.appendChild(el('b', '', 'VIP ' + m.name)); d.appendChild(document.createTextNode(m.self ? ' — you are logged in. Welcome!' : ' has logged in!')); return d; };
   const bubble = m => {
     const s = m.raw ? parseShare(m.raw) : null, d = el('div', 'tcm' + (m.me ? ' me' : '') + (s ? ' hs' : ''));
-    if (!m.me && m.name) { const n = el('span', 'n', m.name); n.style.color = hueCol(m.pid || m.name); d.appendChild(n); }
+    if (!m.me && m.name) { const n = el('span', 'n', m.name); if (vipOf(m.pid)) { n.classList.add('vipn'); n.insertAdjacentHTML('afterbegin', vipLogo(12) + ' '); } else n.style.color = hueCol(m.pid || m.name); d.appendChild(n); }
     if (s) { d.appendChild(chip(m, s)); d.appendChild(el('span', 'tt', hhmm(m.t))); return d; }
     d.appendChild(document.createTextNode(m.x)); d.appendChild(el('span', 't', hhmm(m.t))); return d; };
 
@@ -43815,7 +43869,7 @@ function playComic(done) {
     if (st.tab === 'w') {
       txt.placeholder = 'Say something to the plaza…';
       if (!st.world.length) body.appendChild(el('div', 'tcsys', '🌍 World chat — everyone in your Tower City plaza can read this. Tap 🎴 to show off a Pokémon or item.'));
-      st.world.forEach(m => body.appendChild(m.sys ? el('div', 'tcsys', m.x) : bubble(m)));
+      st.world.forEach(m => body.appendChild(m.sys ? (m.vip ? vipLine(m) : el('div', 'tcsys', m.x)) : bubble(m)));
       body.scrollTop = body.scrollHeight; st.unW = 0; badges(); return;
     }
     if (inThread) {
@@ -44005,6 +44059,7 @@ function playComic(done) {
   /* ---------- open / close ---------- */
   function setOpen(v) { st.open = v; wrap.classList.toggle('open', v); if (v) { place(); render(); setTimeout(() => { try { if (!st.pick) txt.focus(); } catch (e) {} }, 60); } else { st.pick = null; txt.blur(); closePop(); badges(); } }
   function openPm(pid, name) { if (!pid) return; thread(pid, name); st.tab = 'p'; st.cur = pid; st.pick = null; save(); setOpen(true); render(); }
+  window.tcChatVip = (name, self) => { addWorld({ sys:1, vip:1, name:String(name || 'Trainer').slice(0, 16), self:!!self, x:'👑 VIP ' + name, t:Date.now() }); if (!self && !(st.open && st.tab === 'w')) st.unW++; if (st.open && !st.pick) render(); else badges(); };
   window.tcChatOpenPm = (pid, name) => { if (!wrap.style.display || wrap.style.display === 'none') wrap.style.display = 'block'; openPm(pid, name); };
 
   wrap.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
