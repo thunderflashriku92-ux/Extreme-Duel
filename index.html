@@ -30537,7 +30537,7 @@ function startNewGame() {
   const name = ($('#ngName').value || '').trim().slice(0, 16);
   if (!name) { toast('Please enter your trainer name'); $('#ngName').focus(); return; }
   if (!ngAv) ngAv = 'red';
-  const keepVip = prof.vip ? { vip:prof.vip, vipDay:prof.vipDay } : {};   /* VIP is bought once and kept forever, even through a New Game */
+  const keepVip = prof.vip ? { vip:prof.vip, vipDay:prof.vipDay, vfx:prof.vfx, vfxOn:prof.vfxOn } : {};   /* VIP is bought once and kept forever, even through a New Game */
   for (const k of Object.keys(prof)) delete prof[k];
   Object.assign(prof, keepVip, { name, cardNo:ngNo || undefined, avatar:ngAv, towerHero:ngHero, wins:0, losses:0, draws:0, survivalBest:0, usage:{}, battles:[], badges:[], money:0, avatars:[...new Set(['red', ngAv])], plv:1, pxp:0, story:{ started:false, unlocked:[], cleared:{} }, towerNew:1 });
   try { localStorage.removeItem('ebAdvSave'); } catch (e) {}
@@ -41047,18 +41047,73 @@ function advVipTag(ctx, dpr, x, y, txt, sub) {   /* the VIP name plate: a light 
   if (sub) { ctx.textAlign = 'center'; ctx.font = `600 ${sfs}px system-ui`; ctx.fillStyle = '#ffd98a'; ctx.fillText(sub, x, l1 + fs / 2 + sfs / 2 + 3 * dpr); }
   advStar(ctx, lx + 3 * dpr, top + 2 * dpr, 4.5 * dpr * (0.6 + 0.4 * Math.sin(t * 5)), 0.9, '#ffffff'); advStar(ctx, lx + w - 3 * dpr, top + h - 2 * dpr, 4 * dpr * (0.6 + 0.4 * Math.sin(t * 4 + 2)), 0.9, '#ffe9a0');
   ctx.restore(); }
-function advVipAura(ctx, scr, px, py, dpr) {   /* just golden particles drifting up from the ground: a soft glow with a bright star in the middle, swaying gently and fading in and out */
-  const t = performance.now() / 1000, f = scr(px + 0.5, 0.04, py + 0.55), e = scr(px + 1.5, 0.04, py + 0.55), T = Math.max(12 * dpr, Math.abs(e.x - f.x)), N = 16;
-  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+/* ===== VIP sprite effects. Gold is free for every VIP; the others are bought once in ✨ Effects (Rotom → VIP) and can be switched any time. ===== */
+const ADV_VFX = {
+  gold:  { n:'Golden Sparkle', ic:'✨', price:0,      d:'The classic VIP glow: golden sparkles rising from the ground. Free for every VIP.' },
+  black: { n:'Black Sparks',   ic:'🖤', price:150000, d:'Dark lightning crackles around your whole body, with black embers drifting up.' },
+  petal: { n:'Flowers & Petals', ic:'🌸', price:80000, d:'Blossoms and soft petals swirl down around you.' },
+  music: { n:'Music Notes',    ic:'🎵', price:80000,  d:'Colourful notes float up and dance around you.' } };
+const advVipFx = () => { try { if (!advVip()) return 'gold'; const id = prof.vfxOn; return ADV_VFX[id] && (id === 'gold' || (prof.vfx || []).includes(id)) ? id : 'gold'; } catch (e) { return 'gold'; } };
+const advFxRnd = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+function advFxGold(ctx, c) {   /* golden particles drifting up from the ground: a soft glow with a bright star in the middle */
+  const { t, f, T } = c, N = 16; ctx.globalCompositeOperation = 'lighter';
   for (let i = 0; i < N; i++) {
     const sp = 0.26 + (i % 5) * 0.035, ph = (t * sp + i * 0.618) % 1, k = Math.sin(ph * Math.PI), sway = Math.sin(t * 1.6 + i * 2.1) * T * 0.07,
       x = f.x + Math.cos(i * 2.399) * T * (0.12 + 0.34 * ((i * 37 % 11) / 11)) + sway, y = f.y - ph * T * 1.55 + T * 0.04, r = T * (0.045 + 0.04 * ((i * 53 % 7) / 7)) * (0.55 + 0.45 * k),
-      c = i % 4 === 0 ? '255,255,255' : i % 4 === 1 ? '255,226,140' : i % 4 === 2 ? '255,196,70' : '255,170,215';
-    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4.2); g.addColorStop(0, 'rgba(' + c + ',' + (0.55 * k) + ')'); g.addColorStop(0.35, 'rgba(' + c + ',' + (0.2 * k) + ')'); g.addColorStop(1, 'rgba(' + c + ',0)'); ctx.fillStyle = g; ctx.fillRect(x - r * 4.2, y - r * 4.2, r * 8.4, r * 8.4);
-    advStar(ctx, x, y, Math.max(1.4, r * 1.6), Math.min(1, k * 1.4), i % 3 === 0 ? '#ffffff' : '#ffe9a8'); }
-  ctx.restore(); }
+      col = i % 4 === 0 ? '255,255,255' : i % 4 === 1 ? '255,226,140' : i % 4 === 2 ? '255,196,70' : '255,170,215';
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 4.2); g.addColorStop(0, 'rgba(' + col + ',' + (0.55 * k) + ')'); g.addColorStop(0.35, 'rgba(' + col + ',' + (0.2 * k) + ')'); g.addColorStop(1, 'rgba(' + col + ',0)'); ctx.fillStyle = g; ctx.fillRect(x - r * 4.2, y - r * 4.2, r * 8.4, r * 8.4);
+    advStar(ctx, x, y, Math.max(1.4, r * 1.6), Math.min(1, k * 1.4), i % 3 === 0 ? '#ffffff' : '#ffe9a8'); } }
+function advFxBlack(ctx, c) {   /* short black lightning bolts flicker around the whole body (violet + red halo so they read on any floor), plus black embers rising */
+  const { t, f, h, T } = c; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let i = 0; i < 15; i++) {
+    const slot = Math.floor(t * (7 + (i % 4)) + i * 3.1); if (advFxRnd(i * 9.7 + slot) < 0.3) continue;   /* each bolt flashes on and off */
+    const u = advFxRnd(i * 1.3 + slot * 0.37), ang = i * 2.399 + t * (0.9 + 0.3 * (i % 3)), rad = T * (0.34 + 0.2 * advFxRnd(i * 5.1)),
+      cx = f.x + Math.cos(ang) * rad, cy = f.y + (h.y - f.y) * (0.12 + 0.88 * u) + Math.sin(ang) * rad * 0.28, dir = ang + Math.PI / 2 + (advFxRnd(i + slot) - 0.5) * 1.6, len = T * (0.14 + 0.16 * advFxRnd(i * 3.3 + slot));
+    let x = cx, y = cy; const pts = [[x, y]]; for (let k = 0; k < 3; k++) { const a2 = dir + (advFxRnd(i * 7 + k + slot) - 0.5) * 1.5; x += Math.cos(a2) * len / 3; y += Math.sin(a2) * len / 3 * 0.9; pts.push([x, y]); }
+    const path = () => { ctx.beginPath(); pts.forEach((q, k) => k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])); };
+    path(); ctx.strokeStyle = 'rgba(170,60,255,.30)'; ctx.lineWidth = Math.max(3, T * 0.09); ctx.stroke();
+    path(); ctx.strokeStyle = 'rgba(255,40,90,.35)'; ctx.lineWidth = Math.max(2, T * 0.05); ctx.stroke();
+    path(); ctx.strokeStyle = '#07040f'; ctx.lineWidth = Math.max(1.6, T * 0.035); ctx.stroke(); }
+  for (let i = 0; i < 8; i++) { const ph = (t * 0.35 + i * 0.37) % 1, k = Math.sin(ph * Math.PI), x = f.x + Math.cos(i * 2.1 + t * 0.7) * T * 0.4, y = f.y - ph * T * 1.4, r = T * 0.045 * (0.5 + k);
+    ctx.fillStyle = 'rgba(150,50,230,' + (0.35 * k) + ')'; ctx.beginPath(); ctx.arc(x, y, r * 2, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(6,3,12,' + (0.9 * k) + ')'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); } }
+function advFxPetal(ctx, c) {   /* blossoms and petals fall in a slow swirl around the body, tumbling as they go */
+  const { t, f, h, T } = c, top = f.y - (f.y - h.y) * 1.25;
+  for (let i = 0; i < 18; i++) {
+    const sp = 0.16 + (i % 5) * 0.025, ph = (t * sp + i * 0.381) % 1, k = Math.pow(Math.sin(ph * Math.PI), 0.6), ang = i * 2.399 + t * 0.55 + Math.sin(t * 0.9 + i) * 0.6, rad = T * (0.3 + 0.26 * ((i * 29 % 7) / 7)),
+      x = f.x + Math.cos(ang) * rad, y = top + (f.y - top) * ph + Math.sin(ang) * rad * 0.2, spin = t * (1.2 + (i % 4) * 0.3) + i, bloom = i % 5 === 0, s = T * (bloom ? 0.085 : 0.055);
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = k * 0.95; ctx.strokeStyle = 'rgba(214,84,132,.55)'; ctx.lineWidth = 1;
+    if (bloom) { ctx.rotate(spin * 0.5); ctx.fillStyle = '#ffd9e8'; for (let q = 0; q < 5; q++) { ctx.save(); ctx.rotate(q * Math.PI * 2 / 5); ctx.beginPath(); ctx.ellipse(0, -s * 0.85, s * 0.5, s * 0.85, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); } ctx.fillStyle = '#ffd24a'; ctx.beginPath(); ctx.arc(0, 0, s * 0.3, 0, 7); ctx.fill(); }
+    else { ctx.rotate(spin); ctx.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(spin * 1.3))); ctx.fillStyle = i % 3 ? '#ffb8d2' : '#fff0f6'; ctx.beginPath(); ctx.ellipse(0, 0, s, s * 0.55, 0, 0, 7); ctx.fill(); ctx.stroke(); }
+    ctx.restore(); } }
+function advFxMusic(ctx, c) {   /* ♪ ♫ ♬ ♩ float up in wavy lines on both sides of the trainer */
+  const { t, f, h, T } = c, G = ['♪', '♫', '♬', '♩'], C = ['#7df9ff', '#ff8fd8', '#ffe66d', '#b8ff8a', '#ffffff']; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (let i = 0; i < 10; i++) {
+    const ph = (t * (0.22 + (i % 3) * 0.04) + i * 0.173) % 1, k = Math.sin(ph * Math.PI), side = i % 2 ? 1 : -1, x = f.x + side * T * (0.28 + 0.12 * ((i * 17 % 5) / 5)) + Math.sin(ph * 9 + i) * T * 0.14, y = f.y - ph * (f.y - h.y) * 1.6,
+      s = Math.max(8, T * (0.2 + 0.07 * Math.sin(t * 5 + i)) * (0.7 + 0.5 * k));
+    ctx.save(); ctx.translate(x, y); ctx.rotate(Math.sin(t * 2 + i) * 0.35); ctx.globalAlpha = Math.min(1, k * 1.5); ctx.font = '800 ' + Math.round(s) + 'px system-ui, "Segoe UI Symbol", sans-serif';
+    ctx.lineWidth = Math.max(2, s * 0.12); ctx.strokeStyle = 'rgba(20,10,50,.65)'; ctx.strokeText(G[i % 4], 0, 0); ctx.fillStyle = C[i % 5]; ctx.fillText(G[i % 4], 0, 0); ctx.restore(); } }
+const ADV_VFX_FN = { gold:advFxGold, black:advFxBlack, petal:advFxPetal, music:advFxMusic };
+function advVipAura(ctx, scr, px, py, dpr, fx) {   /* the VIP sprite effect (the one this player picked) */
+  const t = performance.now() / 1000, f = scr(px + 0.5, 0.04, py + 0.55), h = scr(px + 0.5, 1.2, py + 0.55), e = scr(px + 1.5, 0.04, py + 0.55), T = Math.max(12 * dpr, Math.abs(e.x - f.x));
+  ctx.save(); try { (ADV_VFX_FN[fx] || advFxGold)(ctx, { t, f, h, T, dpr }); } finally { ctx.restore(); } }
+function advVipFxApp(sel) {   /* ✨ Effects: preview any effect, buy it once, switch any time */
+  const S = ADV.S, own = prof.vfx || [], cur = advVipFx(); sel = ADV_VFX[sel] ? sel : cur;
+  advPanel(`<h3>✨ VIP Effects</h3><p style="margin:0 0 6px;font-size:13px">Buy once, yours forever — switch any time. Money: <b style="color:#ffd76a">₽${S.money.toLocaleString()}</b></p>
+    <canvas id="vfxPv" style="display:block;margin:0 auto 8px;width:170px;height:140px;border-radius:12px;background:linear-gradient(#34457a,#1a2140)"></canvas>
+    ${Object.entries(ADV_VFX).map(([id, e]) => { const has = id === 'gold' || own.includes(id), on = cur === id; return `<div class="arow" data-p="${id}" style="cursor:pointer;${sel === id ? 'outline:2px solid #ffd76a;border-radius:10px' : ''}"><span style="font-size:22px;width:30px;text-align:center">${e.ic}</span><div class="grow"><b>${e.n}</b><br><small style="color:#aaa">${e.d}</small></div>${on ? '<button class="ab" disabled>Equipped ✓</button>' : has ? `<button class="ab go" data-eq="${id}">Equip</button>` : `<button class="ab go" data-buy="${id}">₽${e.price.toLocaleString()}</button>`}</div>`; }).join('')}
+    <div class="acts"><button class="ab" data-x="1">Back</button></div>`,
+    B => { const cv = B.querySelector('#vfxPv'), dpr = window.devicePixelRatio || 1; cv.width = Math.round(170 * dpr); cv.height = Math.round(140 * dpr); const ctx = cv.getContext('2d'), img = new Image(); try { img.src = avURL(prof.avatar || 'red'); } catch (e) {}
+      const T = 44 * dpr, X = 85 * dpr, Y = 122 * dpr, scr = (x, y) => ({ x:X + (x - 5.5) * T, y:Y - y * T });   /* preview: your trainer picture with the effect on top */
+      const loop = () => { if (!cv.isConnected) return; ctx.clearRect(0, 0, cv.width, cv.height);
+        try { if (img.complete && img.naturalWidth) { const hh = 1.3 * T, ww = hh * img.naturalWidth / img.naturalHeight; ctx.imageSmoothingEnabled = false; ctx.drawImage(img, X - ww / 2, Y - hh, ww, hh); } else { ctx.fillStyle = '#ffffff30'; ctx.fillRect(X - T * 0.3, Y - T * 1.1, T * 0.6, T * 1.1); } advVipAura(ctx, scr, 5, 6, dpr, sel); } catch (e) {}
+        requestAnimationFrame(loop); }; loop();
+      B.onclick = e => { const b = e.target.closest('button'), row = e.target.closest('[data-p]'); try { SFX.click(); } catch (er) {}
+        if (b && b.dataset.x) return advVipApp();
+        if (b && b.dataset.eq) { prof.vfxOn = b.dataset.eq; try { saveProfile(); } catch (er) {} try { advHubPf(); } catch (er) {} toast('✨ ' + ADV_VFX[b.dataset.eq].n + ' equipped'); return advVipFxApp(b.dataset.eq); }
+        if (b && b.dataset.buy) { const id = b.dataset.buy, E = ADV_VFX[id]; if (!E || own.includes(id)) return; if (S.money < E.price) { SFX.deny(); toast('Not enough money'); return; } S.money -= E.price; prof.vfx = [...own, id]; prof.vfxOn = id; try { saveProfile(); } catch (er) {} try { advSave(); } catch (er) {} try { advHubPf(); } catch (er) {} SFX.heal && SFX.heal(); toast('✨ ' + E.n + ' unlocked!'); return advVipFxApp(id); }
+        if (row) advVipFxApp(row.dataset.p); }; }); }
 function advVipSelf(ctx, scr, dpr) {   /* your own aura (anywhere in the Tower) and your own name plate (in Tower City) */
-  if (!advVip() || ADV.B || !ADV.S) return; advVipAura(ctx, scr, ADV.px, ADV.py, dpr);
+  if (!advVip() || ADV.B || !ADV.S) return; advVipAura(ctx, scr, ADV.px, ADV.py, dpr, advVipFx());
   if (advInCity()) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); advVipTag(ctx, dpr, q.x, q.y, ADV.S.name || prof.name || 'Trainer', '🗼 Floor ' + (ADV.S.top || 0)); } }
 const ADV_VIP_SEEN = {};
 function advVipArrive(p, self) {   /* "👑 VIP … has logged in" in World Chat (and a short toast), at most once per player per 10 minutes */
@@ -41066,7 +41121,7 @@ function advVipArrive(p, self) {   /* "👑 VIP … has logged in" in World Chat
     const name = String(p.name || 'A trainer').slice(0, 16); if (window.tcChatVip) window.tcChatVip(name, !!self); if (!self) toast('👑 VIP ' + name + ' has arrived in Tower City!'); } catch (e) {} }
 const advPrize = p => Math.round((p || 0) * (advVip() ? 1.5 : 1));
 const ADV_VIP_PERKS = [['⚡', 'Double EXP', 'Your whole party gets 2× EXP after every battle (the level cap still applies).'], ['💰', 'Money boost', '×1.5 prize money from every trainer.'], ['🛗', 'Teleport anywhere', 'Use the Elevator from anywhere on a floor.'],
-  ['✨', 'VIP Style', 'An exclusive crown by your name, an animated gold name border everyone (you too) can see, a golden aura on your sprite, and an announcement in World Chat when you log in.'],
+  ['✨', 'VIP Style', 'An exclusive crown by your name, an animated gold name border everyone (you too) can see, a golden aura on your sprite, and an announcement in World Chat when you log in. Buy more sprite effects (Black Sparks, Flowers & Petals, Music Notes) in ✨ Effects.'],
   ['🎁', 'Daily gift', 'A free gift every day.'], ['🏋️', 'EV Training Room', 'A private dojo: train any stat fast, check and reset EVs.'], ['🛍️', 'VIP Shop', 'The Dynamax Band, Mega Stones for Pokémon you own, Z-Crystals for your team, ultra-rare TMs (Hydro Cannon, Draco Meteor…) and a daily stock of rare TMs'], ['🧠', 'Move Reminder', 'Coming soon'], ['✨', 'Shiny Charm', 'Shiny odds 1/1024 instead of 1/4096 (everyone earns it at Floor 100)'], ['⚔️', 'Rematches', 'Fight beaten key characters again once a day — coming soon']];
 const ADV_VIP_GIFTS = [['rarecandy', 3], ['ultraball', 10], ['maxrevive', 3], ['fullrestore', 3], ['greatball', 20], ['rarecandy', 5]];
 /* ===== 🏋️ VIP EV Training Room: a floating dojo with one training Pokémon per stat, a coach who shows / resets EVs ===== */
@@ -41090,9 +41145,10 @@ function advVipHeld() { const S = ADV.S, mine = [...new Set([...S.party, ...(S.b
 function advVipApp() { const S = ADV.S, today = new Date().toDateString(), can = advVip() && prof.vipDay !== today;
   advPanel(`<h3>👑 VIP Access</h3>${advVip() ? '<p style="color:#ffd76a;margin:0 0 8px"><b>You are a VIP.</b> Thank you!</p>' : `<p style="margin:0 0 8px">One-time purchase, yours forever. Money: <b style="color:#ffd76a">₽${S.money.toLocaleString()}</b></p>`}
     ${ADV_VIP_PERKS.map(([i, n, d]) => `<div class="arow"><span style="font-size:22px;width:30px;text-align:center">${i}</span><div class="grow"><b>${n}</b><br><small style="color:#aaa">${d}</small></div></div>`).join('')}
-    <div class="acts">${advVip() ? `<button class="ab go" data-vs="1">🛍️ VIP Shop</button><button class="ab go" data-ev="1">🏋️ EV Training Room</button><button class="ab${can ? ' go' : ''}" data-g="1"${can ? '' : ' disabled'}>${can ? '🎁 Claim today\'s gift' : '🎁 Come back tomorrow'}</button>` : `<button class="ab go" data-b="1">Buy VIP · ₽${ADV_VIP_PRICE.toLocaleString()}</button>`}<button class="ab" data-x="1">Back</button></div>`, B => B.onclick = e => { const t = e.target.closest('button'); if (!t) return;
+    <div class="acts">${advVip() ? `<button class="ab go" data-vs="1">🛍️ VIP Shop</button><button class="ab go" data-fx="1">✨ Effects</button><button class="ab go" data-ev="1">🏋️ EV Training Room</button><button class="ab${can ? ' go' : ''}" data-g="1"${can ? '' : ' disabled'}>${can ? '🎁 Claim today\'s gift' : '🎁 Come back tomorrow'}</button>` : `<button class="ab go" data-b="1">Buy VIP · ₽${ADV_VIP_PRICE.toLocaleString()}</button>`}<button class="ab" data-x="1">Back</button></div>`, B => B.onclick = e => { const t = e.target.closest('button'); if (!t) return;
     if (t.dataset.x) return advPhone();
     if (t.dataset.ev) return advEvRoomGo();
+    if (t.dataset.fx) return advVipFxApp();
     if (t.dataset.vs) { ADV.inPhone = true; return advMart([...advVipHeld(), ...ADV_TM_LIST.map((e, i) => [advTmKey(i), e[1]]).filter(([kk, tr]) => tr === 4 && ADV_ITEMS[kk]).map(([kk]) => kk), ...advTmStock([3], 6, 777)]); }
     if (t.dataset.b) { if (S.money < ADV_VIP_PRICE) { SFX.deny(); toast('Not enough money'); return; } S.money -= ADV_VIP_PRICE; prof.vip = 1; try { saveProfile(); } catch (er) {} try { advHubPf(); } catch (er) {} SFX.heal && SFX.heal(); toast('👑 Welcome to VIP!'); return advVipApp(); }
     if (t.dataset.g && can) { const [it, n] = ADV_VIP_GIFTS[Math.floor(Math.random() * ADV_VIP_GIFTS.length)]; S.bag[it] = (S.bag[it] || 0) + n; prof.vipDay = today; try { saveProfile(); } catch (er) {} advSave(); toast(`🎁 You got ${advItemName(it)}${n > 1 ? ' ×' + n : ''}!`); return advVipApp(); } }); }
@@ -41353,8 +41409,8 @@ function advMfxDraw(ctx, c, col, T, born) {   /* 2D view: a soft pulsing glow be
     ctx.restore(); } }; }
 
 const advHubFol = () => { const L = ADV.S.party[0]; return L ? { fol:L.id, fsh:!!L.sh, fm:advFolForm(L) } : { fol:'', fsh:false, fm:'' }; };
-function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, bo:advBoothPub(), t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, r:advRiding() ? 1 : 0, rm:advRiding() ? (S.ride.on || '') : '', dnd:!!S.dnd, prof:advHubProf() }); }
-function advHubPf() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
+function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, vfx:advVipFx(), bo:advBoothPub(), t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, r:advRiding() ? 1 : 0, rm:advRiding() ? (S.ride.on || '') : '', dnd:!!S.dnd, prof:advHubProf() }); }
+function advHubPf() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, vfx:advVipFx(), t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
 function advHubOpen() { let ws; try { ws = new WebSocket(ADV_HUB_URL.replace(/\/$/, '') + '/plaza/' + HUB.ch); } catch (e) { HUB.nextT = performance.now() + 30000; return; } HUB.ws = ws;
   ws.onopen = () => { HUB.back = 3000; };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (er) { return; } advHubMsg(d); };
@@ -41613,7 +41669,7 @@ function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * d
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#3a2208'; ctx.font = `800 ${f2}px system-ui`; ctx.fillText(txt, x, top + 4 * dpr); ctx.fillStyle = '#7a4a12'; ctx.font = `700 ${s2}px system-ui`; ctx.fillText(sub, x, top + 5 * dpr + f2); ctx.textBaseline = 'alphabetic'; };
   const bsub = it => { const n = it.filter(r => r[1] > 0).length; return n ? `${n} item${n > 1 ? 's' : ''} for sale · tap to shop` : 'Sold out'; };
   if (HUB.boothOn && ADV.S.booth) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55), b = advBoothPub(); sign(q.x, q.y - 6 * dpr, '🏪 ' + b.n, bsub(b.it)); }
-  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; (P.vip ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr); advVipTag(ctx, dpr, x, y, txt, sub); }) : tag)(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.bo && P.bo.it) sign(q.x, q.y - 38 * dpr, '🏪 ' + (P.bo.n || 'Booth'), bsub(P.bo.it)); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
+  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; (P.vip ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advVipTag(ctx, dpr, x, y, txt, sub); }) : tag)(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.bo && P.bo.it) sign(q.x, q.y - 38 * dpr, '🏪 ' + (P.bo.n || 'Booth'), bsub(P.bo.it)); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
   if (HUB.myQcT > 0) { HUB.myQcT -= 0.016; const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); bub(q.x, q.y - (selfTag ? (HUB.myEmT > 0 ? 62 : 34) : 4) * dpr, HUB.myQc); }
   if (HUB.myEmT > 0) { const q = scr(ADV.px + 0.5, selfTag ? 1.3 : 1.75, ADV.py + 0.55); emo(q.x, q.y - (selfTag ? 36 : 6) * dpr, HUB.myEm); } }
 /* small Tower City bar: who's here + emote button */
