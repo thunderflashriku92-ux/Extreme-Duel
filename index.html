@@ -44734,5 +44734,164 @@ function playComic(done) {
     drop(d.name + ' left the duel'); return true; };
 })();
 </script>
+<script id="offline-market">
+(() => {
+  async function mktCall(path, body) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+    const url = giftBase() + path;
+    const payload = body ? Object.assign({ pid: advHubPid(), tk: advHubTk() }, body) : null;
+    try {
+      const r = await fetch(url, payload ? { method: 'POST', body: JSON.stringify(payload), signal: ctl.signal, headers: { 'content-type': 'text/plain' } } : { signal: ctl.signal });
+      return await r.json();
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
+  async function openMarket(tab = 'buy') {
+    const S = ADV.S; if (!S) return;
+    S.bag = S.bag || {};
+    advPanel(`<h3>🌐 24/7 Offline Market</h3><p style="font-size:12px;color:#ccc">Loading listings…</p>`);
+    let d;
+    try { d = await mktCall('/market/list'); } catch { return advPanelClose(), toast('Market unreachable'); }
+    if (!d || !d.ok) return advPanelClose(), toast('Market unavailable');
+
+    const myPid = advHubPid().toUpperCase();
+    const all = d.rows || [];
+    const list = tab === 'mine' ? all.filter(r => r.pid === myPid) : all.filter(r => r.pid !== myPid);
+    const money = S.money || 0;
+
+    advPanel(
+      `<h3>🌐 24/7 Offline Market</h3>
+      <p style="font-size:12px;color:#ccc;margin:0 0 8px">You have <b style="color:#ffd76a">₽${money.toLocaleString()}</b> · Listings stay live for 48h offline.</p>
+      <div class="acts" style="margin-bottom:8px">
+        <button class="ab ${tab === 'buy' ? 'go' : ''}" data-a="tbuy">🛍️ Browse (${all.filter(r => r.pid !== myPid).length})</button>
+        <button class="ab ${tab === 'mine' ? 'go' : ''}" data-a="tmine">📦 My Stock (${all.filter(r => r.pid === myPid).length}/6)</button>
+        <button class="ab" data-a="claim">💰 Claim ₽</button>
+      </div>
+      <div style="max-height:46vh;overflow:auto">${list.map(r => `
+        <div class="arow">
+          ${advIcon(r.item)}
+          <div class="grow">
+            <b>${esc(advItemName(r.item))}</b> <small>×${r.qty}</small><br>
+            <small>₽${r.price.toLocaleString()} each · ${esc(r.seller)}</small>
+          </div>
+          ${tab === 'mine'
+            ? `<button class="ab" data-cancel="${esc(r.id)}">Cancel</button>`
+            : [1, 5].filter(n => n <= r.qty).map(n => `<button class="ab go" data-buy="${esc(r.id)}" data-n="${n}" ${money < r.price * n ? 'disabled style="opacity:.45"' : ''}>${n > 1 ? n + '× ' : ''}₽${(r.price * n).toLocaleString()}</button>`).join('')
+          }
+        </div>`).join('') || `<p style="color:#999;font-size:13px">${tab === 'mine' ? 'No active listings.' : 'No items listed right now.'}</p>`}
+      </div>
+      <div class="acts">
+        <button class="ab go" data-a="sell">＋ List Item</button>
+        <button class="ab" data-a="x">Close</button>
+      </div>`,
+      P => P.onclick = async e => {
+        const t = e.target.closest('button'); if (!t || t.disabled) return;
+        SFX.click();
+        if (t.dataset.a === 'x') return advPanelClose();
+        if (t.dataset.a === 'tbuy') return openMarket('buy');
+        if (t.dataset.a === 'tmine') return openMarket('mine');
+        if (t.dataset.a === 'sell') return pickSell();
+        if (t.dataset.a === 'claim') {
+          t.disabled = true;
+          const res = await mktCall('/market/claim', {});
+          if (res && res.ok && res.cash > 0) {
+            S.money = (S.money || 0) + res.cash; advSave(); SFX.win();
+            toast(`💰 Claimed ₽${res.cash.toLocaleString()} from offline sales!`);
+          } else {
+            toast('No unclaimed earnings yet.');
+          }
+          return openMarket(tab);
+        }
+        if (t.dataset.cancel) {
+          t.disabled = true;
+          const res = await mktCall('/market/cancel', { id: t.dataset.cancel });
+          if (res && res.ok) {
+            S.bag[res.item] = (S.bag[res.item] || 0) + res.qty;
+            advSave(); toast(`Returned ${res.qty}× ${advItemName(res.item)} to bag`);
+          } else toast('Could not cancel listing');
+          return openMarket('mine');
+        }
+        if (t.dataset.buy) {
+          const id = t.dataset.buy, qty = +t.dataset.n;
+          const row = list.find(x => x.id === id); if (!row) return;
+          const cost = row.price * qty; if ((S.money || 0) < cost) return toast('Not enough money');
+          t.disabled = true; S.money = (S.money || 0) - cost; advSave();
+          const res = await mktCall('/market/buy', { id, qty });
+          if (res && res.ok) {
+            S.bag[res.item] = (S.bag[res.item] || 0) + res.qty;
+            advSave(); try { SFX.win(); } catch {}
+            toast(`🛍️ Bought ${res.qty}× ${advItemName(res.item)}!`);
+          } else {
+            S.money = (S.money || 0) + cost; advSave();
+            toast(res && res.why === 'self' ? "Can't buy your own item" : 'Already sold out — refunded');
+          }
+          return openMarket('buy');
+        }
+      }
+    );
+  }
+
+  function pickSell(k, n) {
+    const S = ADV.S; S.bag = S.bag || {};
+    if (!k) {
+      const ks = Object.keys(S.bag).filter(x => S.bag[x] > 0 && advSellOk(x));
+      return advPanel(
+        `<h3>＋ List on 24/7 Market</h3>
+        <div style="max-height:56vh;overflow:auto">${ks.map(x => `<div class="arow">${advIcon(x)}<div class="grow"><b>${esc(advItemName(x))}</b> <small>×${S.bag[x]}</small></div>${[...new Set([1, 5, 10, S.bag[x]])].filter(m => m <= S.bag[x] && m <= 99).map(m => `<button class="ab" data-k="${x}" data-n="${m}">${m}</button>`).join('')}</div>`).join('') || '<small>Nothing sellable in bag.</small>'}</div>
+        <div class="acts"><button class="ab" data-b="1">Back</button></div>`,
+        B => B.onclick = e => {
+          const t = e.target.closest('button'); if (!t) return; SFX.click();
+          if (t.dataset.b) return openMarket('mine');
+          pickSell(t.dataset.k, +t.dataset.n);
+        }
+      );
+    }
+    const base = advPrice(k);
+    advPanel(
+      `<h3>${advIcon(k)} ${esc(advItemName(k))} ×${n}</h3>
+      <p style="font-size:12px;color:#ccc;margin:0 0 6px">Unit price (Mart: ₽${base.toLocaleString()})</p>
+      <div class="agrid">${ADV_BOOTH_PCT.map(p => { const v = Math.max(1, Math.round(base * p / 100)); return `<button data-p="${v}">₽${v.toLocaleString()}<br><small>${p}%</small></button>`; }).join('')}</div>
+      <div class="acts"><button class="ab" data-b="1">Back</button></div>`,
+      B => B.onclick = async e => {
+        const t = e.target.closest('button'); if (!t || t.disabled) return; SFX.click();
+        if (t.dataset.b) return pickSell();
+        if ((S.bag[k] || 0) < n) return toast('Not enough items'), openMarket('mine');
+        t.disabled = true;
+        const res = await mktCall('/market/put', { name: String(S.name || prof.name || 'Trainer').slice(0, 16), item: k, qty: n, price: +t.dataset.p });
+        if (res && res.ok) {
+          S.bag[k] -= n; advSave();
+          toast(`🌐 Listed ${n}× ${advItemName(k)} for 48h!`);
+        } else {
+          toast(res && res.why === 'max6' ? 'Max 6 active listings reached' : 'Could not list item');
+        }
+        return openMarket('mine');
+      }
+    );
+  }
+
+  const _origBoothBtn = window.advBoothBtn;
+  window.advBoothBtn = function () {
+    if (typeof HUB !== 'undefined' && HUB.boothOn) return _origBoothBtn();
+    advPanel(
+      `<h3>🏪 Player Market</h3>
+      <p style="font-size:12px;color:#ccc;margin:0 0 10px">Choose Live Plaza Booth (stand in city) or 24/7 Offline Market (stays open 48h while you climb or go offline).</p>
+      <div class="acts" style="flex-direction:column;gap:8px">
+        <button class="ab go" data-m="off">🌐 24/7 Offline Market</button>
+        <button class="ab" data-m="live">🏪 Live Plaza Booth (Here)</button>
+        <button class="ab" data-m="x">Cancel</button>
+      </div>`,
+      B => B.onclick = e => {
+        const t = e.target.closest('[data-m]'); if (!t) return; SFX.click();
+        const m = t.dataset.m; advPanelClose();
+        if (m === 'off') openMarket('buy');
+        else if (m === 'live') _origBoothBtn();
+      }
+    );
+  };
+  window.advOfflineMarket = openMarket;
+})();
+</script>
 </body>
 </html>
