@@ -1766,6 +1766,7 @@ body.demo #actions,body.demo #stickZone,body.demo #lookZone,body.demo #lockBtn{d
 #hud .plate .chips .chip[style*="#3a4a5a"]{display:none}
 #hud .plate .bars{gap:2px!important;margin:0}
 #hud .plate .bar{height:7px!important;border-radius:4px!important}
+#hud .plate .bar.l2{position:relative;box-shadow:0 0 0 2px #ffd54a,0 0 9px #ffd54acc}#hud .plate .bar.l2::after{content:'II';position:absolute;right:-1px;top:-13px;font:900 10px system-ui;color:#ffd54a;text-shadow:0 1px 2px #000}
 #hud .plate .bar.en{height:4px!important}
 #hud .plate .bar.bu{height:3px!important}
 #hud .plate .row{display:flex!important;align-items:center;gap:4px!important;margin:0!important;flex-wrap:nowrap!important;min-height:0;line-height:1}
@@ -3357,6 +3358,7 @@ function outrageRun(f, m, aim) {
 }
 function applyHit(att, def, m, o = {}) {
   if (def.state === 'faint' || game.mode === 'menu' || game.mode === 'intro' || sameTeam(att, def)) return false;
+  if (def._l2T && performance.now() < def._l2T) return false;   /* a boss roaring back with its second HP bar can't be hit yet */
   if (def.state === 'ulting') return false;   /* charging a Z-Move (or another cinematic gimmick): untouchable */
   def.lastHitBy = att;
   if (!o.light || o.tickIndex === 1) later(0.05, () => { if (def.state === 'faint') { cpuEmote(att, ['😎', '😤'], 0.8); return; } const fr = def.maxHp ? (def._hpBefore - def.hp) / def.maxHp : 0; if (def.hp / def.maxHp < 0.25 && !def._lowEmo) { def._lowEmo = true; cpuEmote(def, ['😰', '😭'], 1, true); } else if (fr > 0.18) cpuEmote(def, ['😵', '😡', '😭'], 0.6); else cpuEmote(att, ['😏', '😤', '🔥'], 0.25); });
@@ -28040,9 +28042,20 @@ function afterFaintSendNext(def) {
 }
 
 
+/* 2-layer HP: floor bosses (guardians, Sanctum bosses, gate bosses) and God Knights have TWO HP bars. When the first runs out they roar, refill once and fight on (shown as a gold ring + "II" on their bar). */
+function advBossTwoBars(B) { try { if (!B || B.kc || !game.match || !game.match.adv) return false; const e = B.ctx && ((B.ctx.legend && B.ctx.legend.e) || (B.ctx.o && B.ctx.o.e)); if (!e) return false;
+  if (B.kind === 'legend') return !!(e.leg || (ADV.S && ADV.S.gkRoam && ADV.S.gkRoam[e.mon]));
+  if (B.kind === 'trainer') return B.fi === B.foes.length - 1 && !!(e.gate || e.boss || +e.cap > 0);
+  return false; } catch (er) { return false; } }
+function advBossLayer(def) { try { if (def !== game.foe || def._l2 || !advBossTwoBars(ADV.B)) return false; def._l2 = 1;
+  def.hp = def.maxHp; def.status = null; def.state = 'idle'; def.stateT = 0; def._l2T = performance.now() + 1600;   /* untouchable for a moment while it roars */
+  try { banner(((def.dispName || (def.def && def.def.name) || 'The boss')) + ' refuses to fall!', '#ffd54a', 1.6); } catch (e) {} try { flashScreen(0.5); } catch (e) {} try { kick(0.8, 7, 1.2); } catch (e) {}
+  try { shockRing(def.pos, '#ffd54a', 6, 0.55, 1); } catch (e) {} try { typeBurst(def.types[0], def.center(), 34, 9); } catch (e) {} try { floatText(def.center(), 'Second HP bar!', 'perfect'); } catch (e) {} try { game.slowmo = Math.max(game.slowmo || 0, 0.5); } catch (e) {}
+  return true; } catch (er) { return false; } }
 function koCheck(def) {
   if (def && def.hp <= 0) leagueCheer(1);
   if (def.hp > 0 || def.state === 'faint') return;
+  if (!def.isPlayer && advBossLayer(def)) return;   /* boss: first HP bar gone, second one starts */
   if (def.dmax && typeof dmxKoHook === 'function' && dmxKoHook(def)) return;   /* a Dynamax Pokémon shrinks back to normal size before it faints */
   if (def.lastHitBy && def.lastHitBy !== def && !def._koAb) { def._koAb = true; try { abilityOnKO(def.lastHitBy, def); } catch (e) {} }
   if (def.wild) { wildFaint(def); return; }
@@ -29331,6 +29344,7 @@ function updatePlate(el, f, isMe) {
     else if (!key && im) im.remove(); }
   try { setPlateEmotion(el, f); } catch (e) {}
   hp.style.width = (r * 100) + '%'; hp.style.background = hpColor(r);
+  if (!isMe) { const bb = hp.parentElement; if (bb) bb.classList.toggle('l2', !!(f === game.foe && !f._l2 && ADV.B && advBossTwoBars(ADV.B))); }   /* boss with a second HP bar still in reserve: gold ring + II */
   el.querySelector('[data-en]').style.width = f.en + '%';
   el.querySelector('.bar.en').classList.toggle('deny', isMe && denyT > 0);
   el.querySelector('[data-num]').textContent = `${Math.ceil(f.hp)} / ${f.maxHp} HP`;
@@ -31082,6 +31096,7 @@ function vlApplyRulesToNet() {
   LOBBY.mine.password = NET.rules.password || '';
   LOBBY.mine.weather = NET.rules.weather;
   LOBBY.mine.hazard = NET.rules.hazard;
+  if (typeof ADV !== 'undefined' && ADV.duel && typeof advDuelRules === 'function') advDuelRules(NET.rules);   /* Tower City duel rules win */
 }
 function vlBindToggles() {
   document.querySelectorAll('.vlTog').forEach(group => {
@@ -31432,6 +31447,7 @@ function bindConn(c) {
   c.on('data', onNet); c.on('close', () => netLost()); c.on('error', () => netLost());
 }
 function netLost() {
+  if (typeof advDuelLost === 'function' && ADV.duel && advDuelLost()) return;   /* Tower City duel */
   if (SQUAD.on && !SQUAD.host) {
     const inBattle = game.multi && game.modeType === 'squad' && !game.multi.ended; netClose(true); sqClose(true);
     if (inBattle) { game.mode = 'over'; game.multi.ended = true; $('#overTitle').textContent = 'Host left'; $('#overText').textContent = ''; $('#overRewards').innerHTML = ''; setOverButtons([['Online lobby', () => { sqLeave(); }, 'go']]); $('#over').hidden = false; } else netStat('Host closed the room');
@@ -31447,6 +31463,7 @@ function netLost() {
 function onNet(m) {
   if (!m || !m.t) return;
   if (NET.role === 'guest' && SQ_MSGS.has(m.t)) { sqGuestMsg(m); return; }
+  if (m.t === 'dp') { if (typeof advDuelMsg === 'function') advDuelMsg(m); return; }   /* Tower City duel setup */
   if (m.t === 'hello') {
     const team = (Array.isArray(m.team) ? m.team : []).filter(id => ROSTER[id]).slice(0, 6); if (!team.length) team.push('pikachu');
     const items = {}; team.forEach(id => { const it = m.items && m.items[id]; items[id] = typeof it === 'string' ? it : ''; });
@@ -31556,7 +31573,7 @@ function netStart() {
   const host = myNetInfo(), R = NET.rules, n = Math.min(R.size, host.team.length, NET.them.team.length), size = n >= 6 ? 6 : n >= 3 ? 3 : 1;
   const mid = NET.ranked ? Math.random().toString(36).slice(2, 10) + Date.now().toString(36) : '';
   let hz = ''; const hr = R0.hazard || 'off'; if (!NET.ranked && hr !== 'off') hz = hr === 'random' ? ['thunderstorm', 'cyclone', 'blizzard'][Math.floor(Math.random() * 3)] : (HAZARD_NAMES[hr] ? hr : '');
-  const m = { t:'start', ak, weather, hz, host, guest:NET.them, size, fmt:R.fmt, rules:R, mid }; netSend(m); netBegin(m);
+  const m = { t:'start', ak, weather, hz, host, guest:NET.them, size, fmt:R.fmt, rules:R, mid, duel:(typeof ADV !== 'undefined' && ADV.duel) ? 1 : 0 }; netSend(m); netBegin(m);
 }
 function netBegin(m) {
   const H = NET.role === 'host', mine = H ? m.host : m.guest, theirs = H ? m.guest : m.host;
@@ -31565,11 +31582,12 @@ function netBegin(m) {
   NET.fmt = m.fmt === 'bo3' ? 'bo3' : 'one'; NET.size = n; NET.live = R; NET.rematch = {}; netRoundReset(NET.round + 1);
   goFullscreen(); game.modeType = 'online'; surv.active = false; game.gim = freshGim(); game.moveMap = null;
   game.itemMap = { p:netItems(mine.items, R), o:netItems(theirs.items, R) };
-  game.match = { size:n, you:mine.team.slice(0, n), opp:theirs.team.slice(0, n), yi:0, oi:0, online:true };
+  game.match = { size:n, you:mine.team.slice(0, n), opp:theirs.team.slice(0, n), yi:0, oi:0, online:true, duel:!!m.duel };
   sel.team = game.match.you.slice(); sel.oppTeam = game.match.opp.slice(); sel.you = sel.team[0]; sel.opp = sel.oppTeam[0];
   for (const id of [...game.match.you, ...game.match.opp]) ensureSprite(id);
-  beginMatch(game.match.you[0], game.match.opp[0], { arena:m.ak, weather:m.weather || '', hazard:m.hz || '', intro:'full', diff:'normal' });
+  beginMatch(game.match.you[0], game.match.opp[0], { arena:m.ak, weather:m.weather || '', hazard:m.hz || '', intro:'full', diff:'normal', scale:m.duel ? ADV_SCALE : undefined });
   game.ai = NET.remote; try { advNetApply(); } catch (e) {}
+  if (m.duel) try { advDuelBegin(); } catch (e) { console.warn('duel stage', e); }   /* Tower City duel: the city becomes the field */
 }
 /* each send-out is a round; both sides must reach the countdown of the same round before it starts */
 function netRoundReset(r) { NET.round = r; NET.koOK = false; NET.timeOK = false; NET.snapT = 0; NET.remote = new NetInput(); }
@@ -31582,8 +31600,9 @@ function netCheckGo() {
 function netNextRound(youId, oppId, o) {
   netRoundReset(NET.round + 1);
   if (NET.live && NET.live.per === 'mon' && game.gim) for (const sd of ['p', 'o']) if (o.sides && o.sides[sd]) game.gim[sd] = { mega:false, dmax:false, z:false };
-  beginMatch(youId, oppId, Object.assign({ weather:weatherState ? weatherState.k : '', hazard:hazardState ? hazardState.kind : '', diff:'normal' }, o));
+  beginMatch(youId, oppId, Object.assign({ weather:weatherState ? weatherState.k : '', hazard:hazardState ? hazardState.kind : '', diff:'normal' }, game.match && game.match.duel ? { scale:ADV_SCALE } : {}, o));
   game.ai = NET.remote; try { advNetApply(); } catch (e) {}
+  if (game.match && game.match.duel) try { advDuelStage(); } catch (e) { console.warn('duel stage', e); }
 }
 function netRematchCheck() {
   if (NET.rematch.me && NET.rematch.them && NET.role === 'host') netStart();
@@ -31693,6 +31712,7 @@ function netTick(dt) {
 }
 /* result */
 function netResult(res) {
+  if (game.match && game.match.duel && typeof advDuelResult === 'function') return advDuelResult(res);   /* Tower City duel */
   game.mode = 'over'; if (res === 'win') SFX.win();
   if (NET.ranked) {
     const r = rankApply(res), them = NET.them ? NET.them.name : 'Rival';
@@ -33086,7 +33106,7 @@ const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.f
 const withTimeout = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
 const rndArena = () => { const ks = ARENA_KEYS.filter(k => !ARENAS[k].skyOnly); return ks[Math.floor(Math.random() * ks.length)]; };
 const isFlyer = id => ROSTER[id] && ROSTER[id].types.includes('flying');
-function beginMatch(youId, oppId, o = {}) { if (!(game.match && game.match.adv)) ADV_RECT = null;   /* only Tower battles use the rectangular field */
+function beginMatch(youId, oppId, o = {}) { if (!(game.match && (game.match.adv || game.match.duel))) ADV_RECT = null;   /* only Tower battles use the rectangular field */
   game.battleT = 0; later(1.5, () => { try { SFX.preloadMoves([...new Set((game.fighters || []).flatMap(f => (f.moves || []).map(m => m.key)))]); } catch (e) {} });
   BOND_FX.splice(0).forEach(B => scene.remove(B.m));
   DT_FX.splice(0).forEach(D => D.clones.forEach(m => scene.remove(m)));
@@ -40700,7 +40720,7 @@ function a3Frame(dt) { const m = ADV.m; if (A3.m !== m) a3Build(m); a3WaterTick(
    battle scene, turned so the player's side faces the usual camera, centred on the encounter spot. Trees and
    buildings inside the battle ring step aside; a ring on the ground marks the edge. */
 const A3_K = 1.6;   /* battle units per map tile */
-function a3Stage() { const B = ADV.B; if (!B || !A3.world) return; const W = A3.world, C = B.c, k = A3_K; if (A3.fog && A3.fog.at !== -2) { a3FogClear(); A3.fog.at = -2; }
+function a3Stage(cfg) { const B = cfg || ADV.B; if (!B || !A3.world) return; const W = A3.world, C = B.c, k = A3_K; if (A3.fog && A3.fog.at !== -2) { a3FogClear(); A3.fog.at = -2; }
   if (W.parent !== scene) { scene.add(W); }
   W.scale.setScalar(k); W.rotation.set(0, Math.PI, 0); W.position.set(C.x * k, 0, C.z * k);
   if (typeof WATER !== 'undefined' && WATER.on) { W.visible = false; try { if (arenaGroup) arenaGroup.visible = true; } catch (e) {} ADV_RECT = { hx:ARENA_R * 0.95, hz:ARENA_R * 0.62 }; if (A3.stage && A3.stage.parent) A3.stage.parent.remove(A3.stage); A3.stage = null; try { advSeaRiders(); } catch (e) { console.warn('sea riders', e); } return; }   /* Tidal Sea: the water field copies the map around you; both trainers ride a Lapras */
@@ -41286,10 +41306,10 @@ function advRecents() { ADV.inPhone = true; const L = (ADV.recent || []).filter(
 const advNetSan = (a, team) => { const o = {}; if (!a || typeof a !== 'object') return o; const n = (v, lo, hi) => Math.max(lo, Math.min(hi, +v || 0));
   for (const id of team) { const q = a[id]; if (!q || typeof q !== 'object') continue; const iv = {}, ev = {}; for (const k of ADV_STATS) { iv[k] = n(q.iv && q.iv[k], 0, 31); ev[k] = n(q.ev && q.ev[k], 0, 252); }
     o[id] = { iv, ev, nat:n(q.nat, 0, 24) | 0, g:q.g === 'f' ? 'f' : q.g === 'm' ? 'm' : '', lv:n(q.lv, 1, 100) | 0 }; } return o; };
-function advNetTeam() { const S = ADV.S; if (!S || !S.party || !S.party.length) return null; const seen = new Set();
+function advNetTeam() { const S = ADV.S; if (ADV.duel && ADV.duel.team && ADV.duel.team.length) return ADV.duel.team.map(m => advFix(m)); if (!S || !S.party || !S.party.length) return null; const seen = new Set();   /* a Tower City duel uses the team you set up there */
   return S.party.filter(m => ROSTER[m.id] && !seen.has(m.id) && seen.add(m.id)).slice(0, 6).map(m => advFix(m)); }
 { const _mni = myNetInfo; myNetInfo = function () { const r = _mni(); try { const P = advNetTeam(); if (P) { r.team = P.map(m => m.id); r.items = {}; r.moves = {}; r.adv = {}; r.shiny = P.filter(m => m.sh).map(m => m.id);
-      P.forEach(m => { r.items[m.id] = ''; r.moves[m.id] = movesOf(m.id); r.adv[m.id] = { iv:m.iv, ev:m.ev, nat:m.nat, g:m.g, lv:m.lv }; }); } } catch (e) {} return r; }; }
+      P.forEach(m => { r.items[m.id] = (ADV.duel && ADV.duel.items && ADV.duel.items[m.id]) || ''; r.moves[m.id] = movesOf(m.id); r.adv[m.id] = { iv:m.iv, ev:m.ev, nat:m.nat, g:m.g, lv:m.lv }; }); } } catch (e) {} return r; }; }
 /* both sides: every fighter that comes out is set to Lv 50 with its trainer's IVs / EVs / nature */
 function advNetApply() { if (!game.match || !game.match.online) return; const A = NET.advMine || {}, T = NET.advThem || {};
   const put = (F, a) => { if (!F || !a || !ROSTER[F.id]) return; const st = advStats({ id:F.id, lv:50, iv:a.iv, ev:a.ev, nat:a.nat }); F.stats = st; F.advLv = 50; F.advG = a.g;
@@ -41449,14 +41469,14 @@ function advHubMsg(d) {
   if (['so', 'sa', 'sd'].includes(d.t)) return advSellMsg(d, P);
   if (['bo', 'bq', 'bd'].includes(d.t)) return advBoothMsg(d, P);
   if (d.t === 'fq' || d.t === 'fa') return advFriendMsg(d, P);
-  if (d.t === 'ch') { if (!P || advBlocked(P.pid) || ADV.S.dnd || ADV.B || ADV.msg || ADV.catch || HUB.req || HUB.out) return advHubSend({ t:'ans', to:d.from, ok:false, why:'busy' }); advDuelAsk(P); return; }
+  if (d.t === 'ch') { if (!P || advBlocked(P.pid) || ADV.S.dnd || ADV.B || ADV.msg || ADV.catch || HUB.req || HUB.out || ADV.duel) return advHubSend({ t:'ans', to:d.from, ok:false, why:'busy' }); advDuelAsk(P); return; }
   if (d.t === 'ans' && HUB.out && HUB.out.sid === d.from) { clearTimeout(HUB.out.t); const Q = HUB.out; HUB.out = null;
     if (!d.ok) return toast(d.why === 'busy' ? `${Q.name} is busy right now` : `${Q.name} declined the duel`);
     toast(`${Q.name} accepted! Setting up the battle…`); return advDuelHost(Q); }
   if (d.t === 'pq') { const S = ADV.S, ok = !S.pubOff && advIsFriend(d.pid) && !advBlocked(d.pid), T = S.party.slice(0, 6);
     return advHubSend({ t:'pa', to:d.from, ok, team:ok ? T.map(m => m.id) : [], sh:ok ? T.filter(m => m.sh).map(m => m.id) : [], lv:ok ? T.map(m => m.lv) : [] }); }
   if (d.t === 'pa' && P) { P.team = d.ok ? { ids:d.team, sh:d.sh, lv:d.lv } : { no:1 }; if (HUB.view === P.sid) advPeerProfile(P); return; }
-  if (d.t === 'code' && HUB.wait && HUB.wait.sid === d.from) { clearTimeout(HUB.wait.t); HUB.wait = null; return advDuelJoin(d.code); } }
+  if (d.t === 'code' && HUB.wait && HUB.wait.sid === d.from) { clearTimeout(HUB.wait.t); HUB.wait = null; return advDuelJoin(d.code, d.from, (HUB.peers.get(d.from) || {}).name); } }
 /* each frame: connect while in Tower City, send your position when it changes, glide the others along */
 /* ===== GM gifts: a gift the GM sends to everyone / to you arrives by itself (checked every 90 s); a gift CODE is typed in Friends -> Gift code. The hub remembers who took what, so each gift can be taken once. Items only; they go straight into the Tower bag. ===== */
 const GIFTS = { busy:false };
@@ -41970,9 +41990,9 @@ function advPeerProfile(P) { HUB.view = P.sid; const h = ADV_HEROES.find(x => x.
 /* incoming challenge: 20 seconds to answer */
 function advDuelAsk(P) { let el = document.getElementById('advDuel'); if (!el) { el = document.createElement('div'); el.id = 'advDuel'; el.style.cssText = 'position:absolute;left:50%;top:22%;transform:translateX(-50%);z-index:11;width:min(320px,90vw);background:linear-gradient(#2a1f4f,#15112b);border:2px solid #ffd54a;border-radius:18px;padding:14px;color:#fff;font-family:system-ui;text-align:center;box-shadow:0 8px 30px #000a';
     el.addEventListener('pointerdown', e => e.stopPropagation()); $('#adv').appendChild(el); }
-  HUB.req = { sid:P.sid, left:20 }; const draw = () => { el.innerHTML = `<div style="font:900 17px system-ui">⚔️ ${esc(P.name)} challenges you!</div><div style="font-size:12px;opacity:.8;margin:4px 0 10px">Lv 50 duel with your team · ${HUB.req ? HUB.req.left : 0}s</div>
+  HUB.req = { sid:P.sid, left:20 }; const draw = () => { el.innerHTML = `<div style="font:900 17px system-ui">⚔️ ${esc(P.name)} challenges you!</div><div style="font-size:12px;opacity:.8;margin:4px 0 10px">Lv 50 duel · pick your team and items next · ${HUB.req ? HUB.req.left : 0}s</div>
       <div style="display:flex;gap:8px"><button type="button" data-a="0" style="flex:1;padding:10px;border:0;border-radius:999px;background:#475569;color:#fff;font:800 14px system-ui">Decline</button><button type="button" data-a="1" style="flex:1;padding:10px;border:0;border-radius:999px;background:#22c55e;color:#fff;font:900 14px system-ui">Accept</button></div>`; };
-  const end = ok => { clearInterval(tk); el.style.display = 'none'; const R = HUB.req; HUB.req = null; if (!R) return; advHubSend({ t:'ans', to:R.sid, ok }); if (ok) { HUB.wait = { sid:R.sid, t:setTimeout(() => { HUB.wait = null; toast('The duel could not start. Try again.'); }, 30000) }; toast('Accepted! Waiting for the battle room…'); } };
+  const end = ok => { clearInterval(tk); el.style.display = 'none'; const R = HUB.req; HUB.req = null; if (!R) return; advHubSend({ t:'ans', to:R.sid, ok }); if (ok) { HUB.wait = { sid:R.sid, t:setTimeout(() => { HUB.wait = null; toast('The duel could not start. Try again.'); }, 30000) }; toast('Accepted! Setting up the duel…'); } };
   el.onclick = e => { const b = e.target.closest('[data-a]'); if (!b) return; try { SFX.click(); } catch (er) {} end(b.dataset.a === '1'); };
   draw(); el.style.display = 'block'; try { advSnd('spot') || SFX.click(); advVibe([80, 60, 80]); } catch (e) {}
   const tk = setInterval(() => { if (!HUB.req) return clearInterval(tk); if (--HUB.req.left <= 0) return end(false); draw(); }, 1000); }
@@ -44562,6 +44582,156 @@ function playComic(done) {
   window.__rklTest = { delta, rankOf, tierIdx, botOpp, cleanSnap, TIERS, MILESTONES, TIER_PRIZE };
   try { ADV_APPS.ranked = ['🏅', 'Ranked', '#e0457b']; if (!ADV_APP_DEF.includes('ranked')) ADV_APP_DEF.splice(Math.min(5, ADV_APP_DEF.length), 0, 'ranked');
     ADV_APP_TIPS.ranked = 'Ranked: set 3 defence Pokémon, then climb the ladder in 3 v 3 battles against bots and other players. Win points, win prizes — no Legendary or Mythical Pokémon!'; } catch (e) { console.warn('ranked app', e); }
+})();
+</script>
+<script id="towerduel">
+/* =====================================================================================================
+   TOWER CITY DUELS  (challenge a trainer in Tower City → set up → fight on the city map)
+   -----------------------------------------------------------------------------------------------------
+   The old way dropped both players into the Online lobby (rooms, codes, a big circular arena). Now:
+   1. A trainer accepts your challenge. The two games connect in the background (the same PeerJS link the online battles use) — nobody types a code.
+   2. Both of you stay in Tower City and get a DUEL SETUP panel: the challenger picks 1v1 / 3v3 / 6v6, each player picks that many Pokémon
+      from the PARTY or the PC (one of each species) and sets a HELD ITEM for each, then taps Ready. Either of you can cancel a ready to change.
+   3. When both are ready the fight starts on the TOWER CITY map: the same small rectangular field a Tower trainer battle uses, with you at one
+      end and the other trainer at the other. Everyone fights at Lv 50 with their own IVs / EVs / nature, exactly like Link Battles.
+   4. After the fight: Rematch (same teams) or back to the city.
+   Hooks: advDuelHost / advDuelJoin (challenge flow), onNet 'dp' messages, netStart/netBegin/netNextRound/netResult/netLost (duel branches),
+   a3Stage(cfg) (the city as an arena), advNetTeam / myNetInfo (your chosen team and items), vlApplyRulesToNet (duel rules).
+   ===================================================================================================== */
+(function () {
+  'use strict';
+  if (window.__duel) return; window.__duel = true;
+  const esc2 = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const send = o => { try { netSend(o); } catch (e) {} };
+  const pool = () => { const S = ADV.S; return [...(S.party || []).map((m, i) => ({ m, k:'p' + i })), ...(S.box || []).map((m, i) => ({ m, k:'b' + i }))].filter(x => x.m && ROSTER[x.m.id]); };
+  const haveN = () => new Set(pool().map(x => x.m.id)).size;
+  const rulesFor = n => ({ size:n, fmt:n > 1 ? 'team' : 'one', items:true, mega:true, z:true, dmax:true, legend:true, switch:true, cpu:false, weather:'off', hazard:'off', password:'', per:'team' });
+  window.advDuelRules = R => { const d = ADV.duel; if (d) Object.assign(R, rulesFor(d.n)); };   /* keeps the duel's rules whenever the lobby code re-applies its own */
+
+  /* ---------- state ---------- */
+  function init(sid, name, host) {
+    const S = ADV.S, d = ADV.duel = { sid, name:String(name || 'Trainer').slice(0, 16), host, n:1, team:[], items:{}, ready:false, oppReady:false, oppHave:0, linked:false, hi:false, started:false, q:'', t0:Date.now() };
+    d.n = haveN() >= 3 ? 3 : 1;
+    const seen = new Set(); for (const m of (S.party || [])) { if (d.team.length >= d.n) break; if (ROSTER[m.id] && !seen.has(m.id)) { seen.add(m.id); d.team.push(m); } }
+    d.team.forEach(m => { if (m.item && advHeldOk(m, m.item)) d.items[m.id] = m.item; });   /* your Pokémon's own held items are already prepared */
+    d.tm = setInterval(tick, 500); HUB.req = null; return d; }
+  function fill(d) {   /* the format changed: trim, or top up from the party */
+    d.team = d.team.slice(0, d.n); const seen = new Set(d.team.map(m => m.id));
+    for (const m of (ADV.S.party || [])) { if (d.team.length >= d.n) break; if (ROSTER[m.id] && !seen.has(m.id)) { seen.add(m.id); d.team.push(m); if (m.item && advHeldOk(m, m.item)) d.items[m.id] = m.item; } }
+    for (const k of Object.keys(d.items)) if (!d.team.some(m => m.id === k)) delete d.items[k]; }
+  function drop(msg) {   /* leave the setup (before the fight) */
+    const d = ADV.duel; if (!d) return; clearInterval(d.tm); ADV.duel = null; HUB.duelHost = false; HUB.wait = HUB.out = null; try { netClose(true); } catch (e) {}
+    try { if (ADV.panel) advPanelClose(); } catch (e) {} if (msg) { try { toast(msg); } catch (e) {} } }
+  function tick() {
+    const d = ADV.duel; if (!d || d.started) return; const up = !!(NET.on && NET.conn && NET.conn.open);
+    if (up && !d.hi) { d.hi = true; d.linked = true; send({ t:'dp', k:'hi', have:haveN(), n:d.n }); panel(); }
+    if (!up && d.linked) return drop('The connection to ' + d.name + ' was lost');
+    if (!d.linked && Date.now() - d.t0 > 30000) return drop('Could not connect to ' + d.name + '. Try again.'); }
+
+  /* ---------- the setup panel ---------- */
+  const css = document.createElement('style');
+  css.textContent = `.dl h3{margin:0 0 6px}.dl small{color:#b9bfd4;font-size:12px}.dl .st{padding:6px 9px;border-radius:9px;background:#00000040;font-size:12.5px;margin:6px 0}.dl .st.ok{background:#16a34a40}
+  .dl .fm{display:flex;gap:6px;margin:6px 0}.dl .fm button{flex:1;padding:8px 4px;border-radius:10px;border:2px solid #ffffff2a;background:#ffffff10;color:#fff;font:800 14px system-ui}.dl .fm button.on{border-color:#4ade80;background:#4ade8030}.dl .fm button:disabled{opacity:.35}
+  .dl .slots{display:flex;gap:5px;margin:6px 0}.dl .slot{flex:1;min-width:0;background:#ffffff0f;border:1px solid #ffffff22;border-radius:11px;padding:5px 3px;text-align:center;font-size:11px;line-height:1.2;position:relative}.dl .slot.empty{opacity:.45;padding:18px 2px}
+  .dl .slot .p{display:block;width:42px;height:42px;margin:0 auto}.dl .slot .p img,.dl .row .p img{width:100%;height:100%;object-fit:contain}.dl .slot b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .dl .slot button.it{margin-top:3px;width:100%;padding:3px 2px;border-radius:8px;border:1px solid #ffffff33;background:#00000040;color:#ffd76a;font:700 10.5px system-ui;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dl .slot button.x{position:absolute;top:1px;right:2px;border:0;background:none;color:#ff8a8a;font:800 13px system-ui}
+  .dl input.q{width:100%;box-sizing:border-box;padding:8px;border-radius:9px;border:2px solid #fff3;background:#0b0e18;color:#fff;font:600 14px system-ui;margin:4px 0}.dl .list{max-height:30vh;overflow:auto;overscroll-behavior:contain}
+  .dl .row{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:5px 8px;margin:3px 0;border-radius:10px;border:2px solid transparent;background:#ffffff0d;color:#fff;font:600 13px system-ui;text-align:left;cursor:pointer}.dl .row.on{border-color:#4ade80;background:#4ade8026}.dl .row.no{opacity:.4}
+  .dl .row .p{width:34px;height:34px;flex:none}.dl .row b{flex:1;min-width:0}.dl .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.dl .acts .ab{flex:1 1 auto}`;
+  document.head.appendChild(css);
+  const port = id => `<span class="p">${advPort(id)}</span>`;
+  const iname = k => (k ? advItemName(k) : 'No item');
+  function panel() {
+    const d = ADV.duel; if (!d) return; const S = ADV.S, all = pool(), have = haveN(), maxN = d.oppHave ? Math.min(have, d.oppHave) : have, taken = new Set(d.team.map(m => m.id)), q = d.q.toLowerCase();
+    const oldL = document.querySelector('#advPanel .dl .list'), y = oldL ? oldL.scrollTop : 0;
+    const list = all.filter(x => !q || ROSTER[x.m.id].name.toLowerCase().includes(q)).sort((a, b) => (b.m.lv | 0) - (a.m.lv | 0)).slice(0, 70);
+    const need = d.n, full = d.team.length >= need, canReady = d.linked && d.team.length === need;
+    const status = !d.linked ? `\ud83d\udd0c Connecting to ${esc2(d.name)}\u2026` : d.oppReady ? `\u2714 ${esc2(d.name)} is READY` : `${esc2(d.name)} is choosing\u2026`;
+    const slots = Array.from({ length:need }, (_, i) => { const m = d.team[i]; return m ? `<div class="slot"><button class="x" data-rm="${i}" title="Remove"${d.ready ? ' disabled' : ''}>\u2715</button>${port(m.id)}<b>${esc2(ROSTER[m.id].name)}</b><small>Lv ${m.lv | 0}</small><button class="it" data-it="${i}"${d.ready ? ' disabled' : ''}>\ud83c\udf92 ${esc2(iname(d.items[m.id]))}</button></div>` : '<div class="slot empty">\uff0b</div>'; }).join('');
+    advPanel(`<div class="dl"><h3>\u2694\ufe0f Duel vs ${esc2(d.name)}</h3>
+      <div class="st${d.oppReady ? ' ok' : ''}">${status}</div>
+      ${d.host ? `<small>Format (you choose):</small><div class="fm">${[1, 3, 6].map(n => `<button data-f="${n}" class="${d.n === n ? 'on' : ''}"${n > maxN || d.ready ? ' disabled' : ''}>${n}v${n}</button>`).join('')}</div>${maxN < 6 ? `<small>${maxN < 3 ? 'One of you has fewer than 3 different Pok\u00e9mon, so only 1v1 is possible.' : 'One of you has fewer than 6 different Pok\u00e9mon, so 6v6 is not possible.'}</small>` : ''}`
+        : `<small>Format: <b>${d.n}v${d.n}</b> (chosen by ${esc2(d.name)})</small>${have < d.n ? `<br><small style="color:#ff9a9a">You only have ${have} different Pok\u00e9mon \u2014 you need ${d.n}. Catch more, or ask for a smaller format.</small>` : ''}`}
+      <small>Your team (${d.team.length}/${need}) \u2014 Lv 50, your own IVs / EVs / nature:</small><div class="slots">${slots}</div>
+      ${d.ready ? '' : `<small>Pick from your party and PC:</small><input class="q" id="dlQ" placeholder="Search by name\u2026" value="${esc2(d.q)}" autocomplete="off">
+      <div class="list">${list.map(x => { const id = x.m.id, on = taken.has(id) && d.team.some(t => t === x.m), dup = taken.has(id) && !on; return `<button class="row${on ? ' on' : ''}${dup || (!on && full) ? ' no' : ''}" data-k="${x.k}">${port(id)}<b>${esc2(ROSTER[id].name)}${x.m.sh ? ' \u2728' : ''}<br><small>Lv ${x.m.lv | 0}${x.k[0] === 'b' ? ' \u00b7 PC' : ''}${x.m.item ? ' \u00b7 \ud83c\udf92 ' + esc2(advItemName(x.m.item)) : ''}${dup ? ' \u00b7 same species already picked' : ''}</small></b><span>${on ? '\u2705' : ''}</span></button>`; }).join('') || '<p style="color:#aaa">No Pok\u00e9mon match.</p>'}</div>`}
+      <div class="acts"><button class="ab" data-x="1">Cancel duel</button><button class="ab go" data-r="1"${canReady ? '' : ' disabled style="opacity:.5"'}>${d.ready ? '\u2714 Ready \u2014 tap to change' : 'Ready!'}</button></div></div>`,
+      B => { const qi = B.querySelector('#dlQ'); if (qi) qi.oninput = () => { d.q = qi.value.trim(); const pos = qi.selectionStart; panel(); const n = document.querySelector('#dlQ'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } };
+        const L = B.querySelector('.list'); if (L) L.scrollTop = y;
+        B.onclick = e => { const t = e.target.closest('[data-f],[data-k],[data-rm],[data-it],[data-r],[data-x]'); if (!t || t.disabled) return; SFX.click();
+          if (t.dataset.x) { send({ t:'dp', k:'bye' }); return drop('Duel cancelled'); }
+          if (t.dataset.r) return setReady(!d.ready);
+          if (t.dataset.f) { const n = +t.dataset.f; if (!d.host || n > maxN) return; d.n = n; fill(d); send({ t:'dp', k:'fmt', n }); return panel(); }
+          if (t.dataset.rm) { const m = d.team[+t.dataset.rm]; if (m) { d.team.splice(+t.dataset.rm, 1); delete d.items[m.id]; } return panel(); }
+          if (t.dataset.it) return itemMenu(+t.dataset.it);
+          const x = all.find(z => z.k === t.dataset.k); if (!x) return; const i = d.team.indexOf(x.m);
+          if (i >= 0) { d.team.splice(i, 1); delete d.items[x.m.id]; return panel(); }
+          if (d.team.length >= need) { SFX.deny(); return toast('Your team is full \u2014 tap a Pok\u00e9mon to remove it first'); }
+          if (d.team.some(m => m.id === x.m.id)) { SFX.deny(); return toast('Each Pok\u00e9mon must be a different species'); }
+          d.team.push(x.m); if (x.m.item && advHeldOk(x.m, x.m.item)) d.items[x.m.id] = x.m.item; panel(); }; }); }
+  function itemMenu(i) {   /* held items for one slot: its own item and what is in your bag */
+    const d = ADV.duel, S = ADV.S, m = d && d.team[i]; if (!m) return panel();
+    const mine = d.team.filter(t => t !== m), used = k => mine.filter(t => d.items[t.id] === k).length, cap = k => (S.bag[k] || 0) + d.team.filter(t => t.item === k).length;
+    const keys = [...new Set([m.item, ...Object.keys(S.bag).filter(k => (S.bag[k] | 0) > 0)].filter(k => k && advIsHeld(k) && advHeldOk(m, k)))].filter(k => used(k) < Math.max(1, cap(k)));
+    advPanel(`<div class="dl"><h3>\ud83c\udf92 Held item \u2014 ${esc2(ROSTER[m.id].name)}</h3><small>Items in your Bag that this Pok\u00e9mon can hold. Mega Stones, Z-Crystals and the Dynamax Band count as held items.</small>
+      <div class="list" style="max-height:44vh"><button class="row${!d.items[m.id] ? ' on' : ''}" data-i="">${'<b>No item</b>'}<span>${!d.items[m.id] ? '\u2705' : ''}</span></button>
+      ${keys.map(k => `<button class="row${d.items[m.id] === k ? ' on' : ''}" data-i="${esc2(k)}"><b>${esc2(advItemName(k))}${k === m.item ? '<br><small>currently held</small>' : S.bag[k] ? `<br><small>\u00d7${S.bag[k]} in Bag</small>` : ''}</b><span>${d.items[m.id] === k ? '\u2705' : ''}</span></button>`).join('')}</div>
+      <div class="acts"><button class="ab go" data-b="1">Back</button></div></div>`,
+      B => B.onclick = e => { const t = e.target.closest('[data-i],[data-b]'); if (!t) return; SFX.click(); if (t.dataset.i !== undefined && !t.dataset.b) { if (t.dataset.i) d.items[m.id] = t.dataset.i; else delete d.items[m.id]; } panel(); }); }
+
+  /* ---------- ready / start ---------- */
+  function setReady(on) {
+    const d = ADV.duel; if (!d) return;
+    if (on) { if (!d.linked) return toast('Still connecting\u2026'); if (d.team.length !== d.n) return toast(`Pick ${d.n} Pok\u00e9mon first`);
+      d.ready = true; send(Object.assign({ t:'hello' }, myNetInfo())); send({ t:'dp', k:'rdy', r:1 }); }   /* the 'hello' carries the final team and items */
+    else { d.ready = false; send({ t:'dp', k:'rdy', r:0 }); }
+    panel(); go(); }
+  function go() {   /* host: both ready → start */
+    const d = ADV.duel; if (!d || !d.host || d.started || !d.ready || !d.oppReady || !NET.on || !NET.them) return;
+    if (!NET.them.team || NET.them.team.length < d.n) return toast(`${d.name} doesn't have ${d.n} Pok\u00e9mon ready`);
+    d.started = true; clearInterval(d.tm); try { banner('Battle start!', '#ffd166', 1.2); } catch (e) {}
+    setTimeout(() => { if (!ADV.duel) return; Object.assign(NET.rules, rulesFor(d.n)); NET.ranked = false; try { netStart(); } catch (e) { console.warn('duel start', e); d.started = false; toast('Could not start the duel'); } }, 1100); }
+  window.advDuelMsg = m => {
+    const d = ADV.duel; if (!d) return;
+    if (m.k === 'hi') { d.oppHave = Math.max(0, Math.min(99, m.have | 0)); if (!d.host && [1, 3, 6].includes(m.n | 0)) { d.n = m.n | 0; fill(d); } return panel(); }
+    if (m.k === 'fmt') { if (d.host) return; const n = m.n | 0; if (![1, 3, 6].includes(n)) return; d.n = n; fill(d); if (d.ready) { d.ready = false; send({ t:'dp', k:'rdy', r:0 }); } return panel(); }
+    if (m.k === 'rdy') { d.oppReady = !!m.r; panel(); return go(); }
+    if (m.k === 'bye') return drop(d.name + ' cancelled the duel'); };
+
+  /* ---------- the challenge flow (replaces the old room + lobby) ---------- */
+  window.advDuelHost = function (Q) {
+    if (!Q || ADV.duel) return; HUB.duelHost = true; init(Q.sid, Q.name, true); panel();
+    (async () => { try { ensureTeams(); } catch (e) {} try { await netHost(); } catch (e) {} let n = 0;
+      const poll = setInterval(() => { n++; if (!ADV.duel) return clearInterval(poll);
+        if (NET.code && typeof LOBBY !== 'undefined' && LOBBY.status === 'open') { clearInterval(poll); advHubSend({ t:'code', to:Q.sid, code:NET.code }); }
+        else if (n > 60) { clearInterval(poll); drop('Could not open the duel connection'); } }, 250); })(); };
+  window.advDuelJoin = function (code, sid, name) {
+    if (ADV.duel) return; init(sid, name, false); panel();
+    setTimeout(() => { try { const i = $('#onCode'); if (i) i.value = code; netJoin(); } catch (e) { drop('Could not join the duel'); } }, 300); };
+
+  /* ---------- the fight on the city map ---------- */
+  window.advDuelBegin = function () {   /* called by netBegin when this match is a duel */
+    const d = ADV.duel; if (!d) return; d.started = true; clearInterval(d.tm); try { advPanelClose(); } catch (e) {}
+    ADV.ext = 'duel'; ADV.onMap = false; try { $('#adv').hidden = true; } catch (e) {} document.body.classList.add('towerNet'); window.advDuelStage(); };
+  window.advDuelStage = function () {   /* the city around you becomes the field: you at one end, the other trainer at the other */
+    const d = ADV.duel; if (!d || !A3.world) return; const C = { x:ADV.x + 0.5, z:ADV.y + 0.5 };
+    a3Stage({ c:C, ctx:{ o:null }, duel:true }); if (!ADV_RECT) return;
+    const k = A3_K, RR = ARENA_R / k, HZ = ADV_RECT.hz / k + 0.9;
+    if (A3.peer) for (const [sid, s] of A3.peer) { s.g.visible = sid === d.sid; if (sid === d.sid) { s.g.position.set(C.x - RR * 0.12, 0, C.z - HZ); try { a3Dir8(s, 'd'); } catch (e) {} } } };
+  function leave(msg) {   /* back to the city (same steps as the end of a Tower battle) */
+    const d = ADV.duel; if (d) clearInterval(d.tm); try { netClose(); } catch (e) {} game.match = null; game.mode = 'over'; ADV.duel = null; ADV.ext = null; HUB.duelHost = false;
+    try { $('#over').hidden = true; } catch (e) {} try { a3Unstage(); } catch (e) {} try { if (A3.peer) for (const [, s] of A3.peer) s.g.visible = true; } catch (e) {}
+    document.body.classList.remove('towerNet'); advShow(); try { advFade(0.6); } catch (e) {} ADV.calm = 3; if (msg) { try { toast(msg); } catch (e) {} } }
+  window.advDuelResult = function (res) {
+    game.mode = 'over'; if (res === 'win') { try { SFX.win(); } catch (e) {} } const them = NET.them ? NET.them.name : 'Rival';
+    $('#overTitle').textContent = res === 'win' ? 'You win!' : res === 'lose' ? 'You lose' : 'Draw'; $('#overText').textContent = `Duel vs ${them}`;
+    setOverButtons([['Rematch', () => { NET.rematch.me = true; netSend({ t:'rematch' }); $('#overText').textContent = 'Waiting for ' + them + '\u2026'; netRematchCheck(); }, 'go'], ['Back to Tower City', () => leave()]]);
+    $('#overRewards').innerHTML = `<div class="rm">${esc2(prof.name || 'You')} vs ${esc2(them)}</div>`; $('#over').hidden = false; };
+  window.advDuelLost = function () {   /* the other player's connection dropped */
+    const d = ADV.duel; if (!d) return false;
+    if (game.match && game.match.duel) { clearInterval(d.tm); try { netClose(true); } catch (e) {} game.mode = 'over'; $('#overTitle').textContent = 'Opponent left'; $('#overText').textContent = '';
+      $('#overRewards').innerHTML = ''; setOverButtons([['Back to Tower City', () => leave(), 'go']]); $('#over').hidden = false; return true; }
+    drop(d.name + ' left the duel'); return true; };
 })();
 </script>
 </body>
