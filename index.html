@@ -44796,9 +44796,12 @@ function playComic(done) {
         if (t.dataset.a === 'claim') {
           t.disabled = true;
           const res = await mktCall('/market/claim', {});
-          if (res && res.ok && res.cash > 0) {
-            S.money = (S.money || 0) + res.cash; advSave(); SFX.win();
-            toast(`💰 Claimed ₽${res.cash.toLocaleString()} from offline sales!`);
+          const back = (res && res.ok && Array.isArray(res.back)) ? res.back.filter(r => r && r[0] && r[1] > 0) : [];
+          if (res && res.ok && (res.cash > 0 || back.length)) {
+            if (res.cash > 0) S.money = (S.money || 0) + res.cash;
+            for (const [bk, bn] of back) S.bag[bk] = (S.bag[bk] || 0) + (bn | 0);   /* listings that ran out after 48 h come back to the bag */
+            advSave(); SFX.win();
+            toast((res.cash > 0 ? `💰 Claimed ₽${res.cash.toLocaleString()} from offline sales!` : '') + (res.cash > 0 && back.length ? ' ' : '') + (back.length ? `📦 ${back.length} expired listing${back.length > 1 ? 's' : ''} returned to your bag.` : ''));
           } else {
             toast('No unclaimed earnings yet.');
           }
