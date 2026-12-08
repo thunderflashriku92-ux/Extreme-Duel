@@ -31468,7 +31468,7 @@ function onNet(m) {
     const team = (Array.isArray(m.team) ? m.team : []).filter(id => ROSTER[id]).slice(0, 6); if (!team.length) team.push('pikachu');
     const items = {}; team.forEach(id => { const it = m.items && m.items[id]; items[id] = typeof it === 'string' ? it : ''; });
     if (typeof advNetSan === 'function') m._adv = advNetSan(m.adv, (Array.isArray(m.team) ? m.team : []).filter(id => ROSTER[id]).slice(0, 6));
-    NET.them = { name:String(m.name || 'Rival').slice(0, 16), av:String(m.av || 'red'), team, items, pts:Math.max(0, Math.min(99999, m.pts | 0)), lb:String(m.lb || '').slice(0, 32), pid:cleanPid(m.pid), shiny:(Array.isArray(m.shiny) ? m.shiny : []).filter(id => ROSTER[id]), adv:m._adv || {} };
+    NET.them = { name:String(m.name || 'Rival').slice(0, 16), av:String(m.av || 'red'), team, items, pts:Math.max(0, Math.min(99999, m.pts | 0)), lb:String(m.lb || '').slice(0, 32), pid:cleanPid(m.pid), shiny:(Array.isArray(m.shiny) ? m.shiny : []).filter(id => ROSTER[id]), adv:m._adv || {}, moves:(typeof advNetMoves === 'function' ? advNetMoves(m.moves, team) : {}) };
     if (NET.role === 'guest') {
       if (m.rules) { NET.hostRules = m.rules; try { renderRules(); } catch (e) {} }
       return;
@@ -31507,7 +31507,7 @@ function onNet(m) {
       const h = m.host;
       const team = (Array.isArray(h.team) ? h.team : []).filter(id => ROSTER[id]).slice(0, 6);
       const items = {}; team.forEach(id => { const it = h.items && h.items[id]; items[id] = typeof it === 'string' ? it : ''; });
-      NET.them = { name:String(h.name || 'Host').slice(0, 16), av:String(h.av || 'red'), team, items, pts:Math.max(0, Math.min(99999, h.pts | 0)), lb:String(h.lb || '').slice(0, 32), pid:cleanPid(h.pid), shiny:(Array.isArray(h.shiny) ? h.shiny : []).filter(id => ROSTER[id]), adv:typeof advNetSan === 'function' ? advNetSan(h.adv, team) : {} };
+      NET.them = { name:String(h.name || 'Host').slice(0, 16), av:String(h.av || 'red'), team, items, pts:Math.max(0, Math.min(99999, h.pts | 0)), lb:String(h.lb || '').slice(0, 32), pid:cleanPid(h.pid), shiny:(Array.isArray(h.shiny) ? h.shiny : []).filter(id => ROSTER[id]), adv:typeof advNetSan === 'function' ? advNetSan(h.adv, team) : {}, moves:(typeof advNetMoves === 'function' ? advNetMoves(h.moves, team) : {}) };
     }
     netStat('Joined — Ready on the room card');
     try { Promise.resolve(vlRenderLobbies(true)).catch(() => {}); } catch (e) {}
@@ -31581,6 +31581,7 @@ function netBegin(m) {
   NET.them = theirs; try { NET.advMine = advNetSan(mine.adv, mine.team || []); NET.advThem = advNetSan(theirs.adv, theirs.team || []); } catch (e) { NET.advMine = NET.advThem = {}; } game.oppShiny = (theirs.shiny || []).filter(id => ROSTER[id]); NET.mid = String(m.mid || ''); if (NET.ranked && NET.mid) LB.start(NET.mid, theirs.lb || '');
   NET.fmt = m.fmt === 'bo3' ? 'bo3' : 'one'; NET.size = n; NET.live = R; NET.rematch = {}; netRoundReset(NET.round + 1);
   goFullscreen(); game.modeType = 'online'; surv.active = false; game.gim = freshGim(); game.moveMap = null;
+  if (m.duel && typeof advDuelMoves === 'function') game.moveMap = { p:advDuelMoves(mine, mine.team.slice(0, 6)), o:advDuelMoves(theirs, theirs.team.slice(0, 6)) };   /* a Tower City duel: everyone fights with the 4 moves they equipped */
   game.itemMap = { p:netItems(mine.items, R), o:netItems(theirs.items, R) };
   game.match = { size:n, you:mine.team.slice(0, n), opp:theirs.team.slice(0, n), yi:0, oi:0, online:true, duel:!!m.duel };
   sel.team = game.match.you.slice(); sel.oppTeam = game.match.opp.slice(); sel.you = sel.team[0]; sel.opp = sel.oppTeam[0];
@@ -38689,7 +38690,7 @@ function advBuildObjs() { const m = ADV.m, S = ADV.S;
 /* ---------- scattered pickups: extra items lying around every Tower floor ----------
    Same spots every visit (seeded by the floor), each picked up once per save like any ground item. Better items deeper up.
    More or fewer: change ADV_SCATTER_DENSITY (1 = about one item per 150 tiles; 2 = twice as many). */
-const ADV_SCATTER_DENSITY = 0.6;
+const ADV_SCATTER_DENSITY = 2;
 const ADV_SCATTER_POOL = [   /* [item, weight, min floor, max amount] */
   ['potion', 14, 1, 3], ['pokeball', 14, 1, 4], ['antidote', 5, 1, 2], ['paralyzeheal', 4, 1, 2], ['awakening', 4, 1, 2], ['burnheal', 4, 1, 2], ['iceheal', 4, 1, 2], ['repel', 6, 1, 2], ['escaperope', 4, 1, 1],
   ['superpotion', 10, 8, 3], ['greatball', 10, 8, 3], ['fullheal', 6, 8, 2], ['revive', 6, 12, 1], ['superrepel', 4, 12, 2],
@@ -38698,7 +38699,7 @@ const ADV_SCATTER_POOL = [   /* [item, weight, min floor, max amount] */
 function advScatterItems() {
   const m = ADV.m, S = ADV.S; if (!m || !(m.floor > 0) || m.rest) return;   /* FIX: Tidal Sea floors get items too now - they float on the water, pick them up while riding Lapras */ if (!m.w || !m.h || !m.c) return;
   let h = advHash(m.id + ':scatter') >>> 0; const rnd = () => (h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0, h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0, ((h ^ (h >>> 16)) >>> 0) / 4294967296);
-  const n = Math.max(3, Math.min(14, Math.round(m.w * m.h / 150 * ADV_SCATTER_DENSITY))), pool = ADV_SCATTER_POOL.filter(q => m.floor >= q[2] && ADV_ITEMS[q[0]]), tot = pool.reduce((a, q) => a + q[1], 0);
+  const n = Math.max(6, Math.min(40, Math.round(m.w * m.h / 150 * ADV_SCATTER_DENSITY))), pool = ADV_SCATTER_POOL.filter(q => m.floor >= q[2] && ADV_ITEMS[q[0]]), tot = pool.reduce((a, q) => a + q[1], 0);
   const used = new Set(ADV.objs.map(o => o.x + ':' + o.y)); for (const e of m.ev) used.add(e.x + ':' + e.y); S.items = S.items || {};
   let placed = 0;
   for (let tries = 0; tries < n * 12 && placed < n; tries++) {
@@ -38728,7 +38729,7 @@ function a3Portal() { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.
 function a3ItemBall() { const c = document.createElement('canvas'); c.width = c.height = 24; const g = new THREE.Group(), tex = a3Tex(c), mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), new THREE.MeshBasicMaterial({ map:tex, transparent:true, alphaTest:0.4 }));
   mesh.position.y = 0.22; mesh.rotation.x = -0.35; g.add(mesh); a3Shadow(g, 0.18);
   const draw = () => { const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(ADV.iconImg, ADV_ICON.keys.indexOf('pokeball') * 24, 0, 24, 24, 0, 0, 24, 24); tex.needsUpdate = true; };
-  if (!ADV.iconImg) { ADV.iconImg = new Image(); ADV.iconImg.src = ADV_ICON.src; } if (ADV.iconImg.complete && ADV.iconImg.naturalWidth) draw(); else ADV.iconImg.addEventListener('load', draw, { once:true }); return { g, mesh, item:true }; }   /* FIX: 2D mode (a2Card) skips sprites without a mesh - that is why ground items vanished in 2D */
+  if (!ADV.iconImg) { ADV.iconImg = new Image(); ADV.iconImg.src = ADV_ICON.src; } if (ADV.iconImg.complete && ADV.iconImg.naturalWidth) draw(); else ADV.iconImg.addEventListener('load', draw, { once:true }); return { g }; }
 /* a small glint floating over every scattered item: drawn on top of grass / walls / trees so a floor item can never hide */
 function a3ItemGlint(g) { const c = document.createElement('canvas'); c.width = c.height = 32; const x = c.getContext('2d'), gr = x.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,230,1)'); gr.addColorStop(0.35, 'rgba(255,226,120,0.55)'); gr.addColorStop(1, 'rgba(255,200,60,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 32);
   x.fillStyle = '#fffbe0'; x.beginPath(); x.moveTo(16, 1); x.lineTo(19, 13); x.lineTo(31, 16); x.lineTo(19, 19); x.lineTo(16, 31); x.lineTo(13, 19); x.lineTo(1, 16); x.lineTo(13, 13); x.closePath(); x.fill();
@@ -38814,7 +38815,7 @@ function advSeeStairs() { const S = ADV.S, m = ADV.m; if (!(m.floor > 0)) return
 /* The stairs up a Tower floor open only when EVERY trainer on that floor has been beaten (plus the guardian / legend it already needed).
    Key characters (kc) and the guardian itself are not counted here — the guardian is still checked through the stairs' own lock below. */
 const ADV_ALL_TRAINERS = true;   /* false = back to the old rule (only the guardian has to be beaten) */
-const ADV_ALL_FROM = 11;   /* the every-trainer rule applies from this floor up (Floor 11+): the stairs stay sealed until EVERY trainer on the floor is beaten. Floors below this only need the guardian. Change this number to move the start floor. */
+const ADV_ALL_FROM = 40;   /* the every-trainer rule applies from this floor up; lower floors only need the guardian. Was 40 — a player reached Floor 40 in a few hours, so it now starts at Floor 1 (about 240 extra trainer battles before Floor 40). Raise it (e.g. 10) to ease off the early floors. */
 function advFloorLeft(m) {
   const S = ADV.S; if (!ADV_ALL_TRAINERS || !S || !m || !(m.floor >= ADV_ALL_FROM)) return 0; let n = 0;
   for (const e of m.ev) { if (e.t !== 'trainer' || e.gate || e.kc || !advParseTeam(e.team).length || !advInChap(e.chap, S.chapter)) continue; if (!S.beaten[m.id + ':' + e.x + ':' + e.y]) n++; }
@@ -40396,8 +40397,6 @@ function a2Draw(ctx, W, H) { const m = ADV.m; if (A2.m !== m || !A2.low) a2Build
     L.push({ y:p.y + 0.5, draw:() => { if (fade) ctx.globalAlpha = 0.45; ctx.drawImage(p.c, X, Y - ph, pw, ph); ctx.globalAlpha = 1; } }); }
   const add = (s2, native) => { if (!s2) return; const c = a2Card(ctx, s2.g, s2.mesh, native, s2.sc || 1); if (c) L.push(c); };
   add(A3.me, true); for (const [, sp] of A3.npc || []) add(sp, !sp.item && sp.t != null && sp.i != null); for (const [, sp] of A3.peer || []) add(sp, true); for (const [, M] of A3.mons || []) { const c = M && a2Card(ctx, M.g, M.mesh, false, advSizeK() === 'real' ? 4 / 3 * advRealH(M.id) / advMonH(M.id) : 4 / 3); if (c) { if (M.mfx) L.push(advMfxDraw(ctx, c, M.mfx, T, M.born || 0)); L.push(c); } }   /* true size: same scale as the people (GBA trainers are drawn 4/3 bigger than in 3D), no cap — a Wailord is a Wailord */
-  for (const [, sp] of A3.npc || []) if (sp.gl && sp.g.visible && sp.g.parent) { const gx = sp.g.position.x * T + A2.ox, gy = (sp.g.position.z + 0.42) * T + A2.oy - T * 0.78 - sp.g.position.y * T, tt = ADV.time || 0, ph = sp.g.position.x + sp.g.position.z;   /* sparkle over scattered items, on top of everything (same as 3D) */
-      L.push({ y:1e5, draw:() => { const r = T * 0.2 * (0.92 + 0.08 * Math.sin(tt * 3 + ph)); ctx.save(); ctx.globalAlpha = 0.7 + 0.3 * Math.sin(tt * 4.5 + ph); const gr = ctx.createRadialGradient(gx, gy, 0, gx, gy, r * 1.7); gr.addColorStop(0, 'rgba(255,255,230,.95)'); gr.addColorStop(0.4, 'rgba(255,226,120,.45)'); gr.addColorStop(1, 'rgba(255,200,60,0)'); ctx.fillStyle = gr; ctx.fillRect(gx - r * 1.7, gy - r * 1.7, r * 3.4, r * 3.4); ctx.fillStyle = '#fffbe0'; ctx.beginPath(); ctx.moveTo(gx, gy - r); ctx.lineTo(gx + r * 0.22, gy - r * 0.22); ctx.lineTo(gx + r, gy); ctx.lineTo(gx + r * 0.22, gy + r * 0.22); ctx.lineTo(gx, gy + r); ctx.lineTo(gx - r * 0.22, gy + r * 0.22); ctx.lineTo(gx - r, gy); ctx.lineTo(gx - r * 0.22, gy - r * 0.22); ctx.closePath(); ctx.fill(); ctx.restore(); } }); }
   for (const o of ADV.objs) if (o.e.t === 'portal') { const X = (o.px + 0.5) * T + A2.ox, Y = (o.py + 1) * T + A2.oy, t = ADV.time || 0, mem = o.key === 'memstone';   /* portals are drawn in the top-down view too: the Memory Stone, or a pillar of light */
     L.push({ y:o.py + 0.5, draw:() => { ctx.save(); const g = ctx.createRadialGradient(X, Y - T * 0.9, 0, X, Y - T * 0.9, T * 1.6); g.addColorStop(0, mem ? 'rgba(190,140,255,.55)' : 'rgba(255,240,180,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); ctx.fillStyle = g; ctx.globalAlpha = 0.75 + Math.sin(t * 2.4) * 0.25; ctx.fillRect(X - T * 1.6, Y - T * 2.5, T * 3.2, T * 3.2); ctx.globalAlpha = 1;
       if (mem) { ctx.fillStyle = '#3b3550'; ctx.fillRect(X - T * 0.42, Y - T * 0.32, T * 0.84, T * 0.3); ctx.fillStyle = '#56507a'; ctx.fillRect(X - T * 0.34, Y - T * 0.5, T * 0.68, T * 0.2);   /* pedestal */
@@ -40669,7 +40668,7 @@ function a3Frame(dt) { const m = ADV.m; if (A3.m !== m) a3Build(m); a3WaterTick(
     else if (me.rideOn) { me.rideOn = false; me.t.repeat.y = 1 / n; me.mesh.scale.setScalar(ADV_OW_K); me.mesh.rotation.z = 0; for (const c of me.g.children) c.visible = true; } }
   /* NPCs / trainers */
   const liveO = new Set(); for (const o of ADV.objs) { if (o.e.t === 'sign') { liveO.add(o); let s = A3.npc.get(o); if (!s) { const g = new THREE.Group(), mesh = new THREE.Mesh(a3SignGeo(), new THREE.MeshBasicMaterial({ map:a3SignTex(), transparent:true, alphaTest:0.4 })); mesh.rotation.x = -0.35; g.add(mesh); a3Shadow(g, 0.3); s = { g, mesh, item:true }; A3.npc.set(o, s); A3.world.add(s.g); } s.g.position.set(o.x + 0.5, 0, o.y + 0.6); continue; }   /* signposts you can see */
-    if (o.e.t === 'legend' || o.e.t === 'evdummy' || o.e.t === 'mon' || o.e.av) continue; liveO.add(o); let s = A3.npc.get(o); if (o.e.t === 'item') { if (!s) { s = a3ItemBall(); if (o.e.scat) s.gl = a3ItemGlint(s.g); A3.npc.set(o, s); A3.world.add(s.g); } s.g.position.set(o.px + 0.5, advOnSea(m, o.x, o.y) ? 0.07 + Math.sin((ADV.time || 0) * 2.2 + o.x * 1.7 + o.y) * 0.035 : 0, o.py + 0.6); s.mesh.position.z = A3.grassAt && A3.grassAt.has(o.y * m.w + o.x) ? 0.4 : 0; if (s.gl) { const gt = ADV.time || 0; s.gl.position.y = 0.95 + Math.sin(gt * 3 + o.x) * 0.07; s.gl.material.opacity = 0.7 + 0.3 * Math.sin(gt * 4.5 + o.y); } continue; }   /* FIX: on a grass tile the ball stood behind the 3D grass blades (z+0.8) and was hidden: stand it in front of them */
+    if (o.e.t === 'legend' || o.e.t === 'evdummy' || o.e.t === 'mon' || o.e.av) continue; liveO.add(o); let s = A3.npc.get(o); if (o.e.t === 'item') { if (!s) { s = a3ItemBall(); if (o.e.scat) s.gl = a3ItemGlint(s.g); A3.npc.set(o, s); A3.world.add(s.g); } s.g.position.set(o.px + 0.5, advOnSea(m, o.x, o.y) ? 0.07 + Math.sin((ADV.time || 0) * 2.2 + o.x * 1.7 + o.y) * 0.035 : 0, o.py + (A3.grassAt && A3.grassAt.has(o.y * m.w + o.x) ? 1.0 : 0.6)); if (s.gl) { const gt = ADV.time || 0; s.gl.position.y = 0.95 + Math.sin(gt * 3 + o.x) * 0.07; s.gl.material.opacity = 0.7 + 0.3 * Math.sin(gt * 4.5 + o.y); } continue; }   /* FIX: on a grass tile the ball stood behind the 3D grass blades (z+0.8) and was hidden: stand it in front of them */
     if (o.e.t === 'portal') { if (!s) { s = a3Portal(); A3.npc.set(o, s); A3.world.add(s.g); } s.g.position.set(o.px + 0.5, 0, o.py + 0.5); s.g.children[0].rotation.y += 0.02; continue; } if (!s) { s = a3Ow(o.e.spr != null ? o.e.spr : 2); A3.npc.set(o, s); if (o.e.chal) a3Star(s.g); }
     a3OwFrame(s, o.face, o.mv && o.mt < 0.11 ? (o.stepN % 2 ? 0 : 2) : o.wmv && o.wmv.t < 0.18 ? ((o.x + o.y) % 2 ? 0 : 2) : null); s.g.position.set(o.px + 0.5, 0, o.py + 0.55); }
   for (const [o, s] of A3.npc) if (!liveO.has(o)) { a3Dispose(s.g); A3.world.remove(s.g); A3.npc.delete(o); }
@@ -41311,10 +41310,11 @@ const advNetSan = (a, team) => { const o = {}; if (!a || typeof a !== 'object') 
 function advNetTeam() { const S = ADV.S; if (ADV.duel && ADV.duel.team && ADV.duel.team.length) return ADV.duel.team.map(m => advFix(m)); if (!S || !S.party || !S.party.length) return null; const seen = new Set();   /* a Tower City duel uses the team you set up there */
   return S.party.filter(m => ROSTER[m.id] && !seen.has(m.id) && seen.add(m.id)).slice(0, 6).map(m => advFix(m)); }
 { const _mni = myNetInfo; myNetInfo = function () { const r = _mni(); try { const P = advNetTeam(); if (P) { r.team = P.map(m => m.id); r.items = {}; r.moves = {}; r.adv = {}; r.shiny = P.filter(m => m.sh).map(m => m.id);
-      P.forEach(m => { r.items[m.id] = (ADV.duel && ADV.duel.items && ADV.duel.items[m.id]) || ''; r.moves[m.id] = movesOf(m.id); r.adv[m.id] = { iv:m.iv, ev:m.ev, nat:m.nat, g:m.g, lv:m.lv }; }); } } catch (e) {} return r; }; }
+      P.forEach(m => { r.items[m.id] = (ADV.duel && ADV.duel.items && ADV.duel.items[m.id]) || ''; r.moves[m.id] = (ADV.duel && typeof advDuelSet === 'function') ? advDuelSet(m) : movesOf(m.id); r.adv[m.id] = { iv:m.iv, ev:m.ev, nat:m.nat, g:m.g, lv:m.lv }; }); } } catch (e) {} return r; }; }
 /* both sides: every fighter that comes out is set to Lv 50 with its trainer's IVs / EVs / nature */
 function advNetApply() { if (!game.match || !game.match.online) return; const A = NET.advMine || {}, T = NET.advThem || {};
-  const put = (F, a) => { if (!F || !a || !ROSTER[F.id]) return; const st = advStats({ id:F.id, lv:50, iv:a.iv, ev:a.ev, nat:a.nat }); F.stats = st; F.advLv = 50; F.advG = a.g;
+  const put = (F, a) => { if (!F || !ROSTER[F.id]) return; if (!a) { const iv = {}, ev = {}; for (const k of ADV_STATS) { iv[k] = 20; ev[k] = 0; } a = { iv, ev, nat:0, g:'', lv:50 }; }   /* no data for this one: still Lv 50 */
+      const st = advStats({ id:F.id, lv:50, iv:a.iv, ev:a.ev, nat:a.nat }); F.stats = st; F.advLv = 50; F.advG = a.g;
     F.maxHp = Math.max(1, Math.round(st.hp * HP_MULT[game.len])); F.hp = F.maxHp; F.advLock = advLocks(F.moves, a.lv); };
   put(game.player, A[game.player && game.player.id]); put(game.foe, T[game.foe && game.foe.id]); }
 /* the counter, the phone apps, and the way back */
@@ -44607,6 +44607,11 @@ function playComic(done) {
   const send = o => { try { netSend(o); } catch (e) {} };
   const pool = () => { const S = ADV.S; return [...(S.party || []).map((m, i) => ({ m, k:'p' + i })), ...(S.box || []).map((m, i) => ({ m, k:'b' + i }))].filter(x => x.m && ROSTER[x.m.id]); };
   const haveN = () => new Set(pool().map(x => x.m.id)).size;
+  /* the 4 moves a Pokémon fights with in a duel: the ones you equipped (Rotom → Pokémon → Moves), topped up from its move pool if fewer than 4 */
+  const duelSet = m => { const out = []; const add = k => { if (k && MOVES[k] && !out.includes(k) && out.length < 4) out.push(k); }; (m.set || []).forEach(add); (m.pool || []).forEach(add); try { movesOf(m.id).forEach(add); } catch (e) {} (ROSTER[m.id].moves || []).forEach(add); return out; };
+  window.advDuelSet = duelSet;
+  window.advNetMoves = (mv, team) => { const o = {}; for (const id of (team || [])) { const L = mv && Array.isArray(mv[id]) ? mv[id].filter((k, i, a) => typeof k === 'string' && MOVES[k] && a.indexOf(k) === i).slice(0, 4) : []; if (L.length === 4) o[id] = L; } return o; };
+  window.advDuelMoves = (info, team) => { const o = {}, mv = window.advNetMoves(info && info.moves, team); for (const id of team) o[id] = mv[id] || ROSTER[id].moves.slice(0, 4); return o; };
   const rulesFor = n => ({ size:n, fmt:n > 1 ? 'team' : 'one', items:true, mega:true, z:true, dmax:true, legend:true, switch:true, cpu:false, weather:'off', hazard:'off', password:'', per:'team' });
   window.advDuelRules = R => { const d = ADV.duel; if (d) Object.assign(R, rulesFor(d.n)); };   /* keeps the duel's rules whenever the lobby code re-applies its own */
 
@@ -44640,27 +44645,34 @@ function playComic(done) {
   .dl input.q{width:100%;box-sizing:border-box;padding:8px;border-radius:9px;border:2px solid #fff3;background:#0b0e18;color:#fff;font:600 14px system-ui;margin:4px 0}.dl .list{max-height:30vh;overflow:auto;overscroll-behavior:contain}
   .dl .row{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;padding:5px 8px;margin:3px 0;border-radius:10px;border:2px solid transparent;background:#ffffff0d;color:#fff;font:600 13px system-ui;text-align:left;cursor:pointer}.dl .row.on{border-color:#4ade80;background:#4ade8026}.dl .row.no{opacity:.4}
   .dl .row .p{width:34px;height:34px;flex:none}.dl .row b{flex:1;min-width:0}.dl .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.dl .acts .ab{flex:1 1 auto}`;
+  css.textContent += `.dl .note{font-size:11.5px;color:#cfe3ff;background:#3b82f61f;border:1px solid #3b82f655;border-radius:9px;padding:5px 8px;margin:6px 0}.dl .inf{position:absolute;top:1px;left:2px;border:0;background:none;color:#9ec5ff;font:700 13px system-ui;cursor:pointer;padding:0 3px}
+  .dl .row .inf{position:static;flex:none;font-size:16px;padding:2px 6px}.dlpop{position:fixed;inset:0;z-index:70;background:#000b;display:flex;align-items:center;justify-content:center;padding:10px;box-sizing:border-box}
+  .dlpc{width:min(330px,96vw);max-height:92vh;overflow:auto;background:linear-gradient(#232850,#14172d);border:2px solid #7aa7ff;border-radius:14px;padding:10px 12px;color:#fff;font:13px/1.35 system-ui}.dlpc h4{margin:0;font:800 15px system-ui}
+  .dlpc .hd{display:flex;gap:8px;align-items:center}.dlpc .hd .p{width:50px;height:50px;flex:none}.dlpc .hd .p img{width:100%;height:100%;object-fit:contain}.dlpc i.rk{font:800 10.5px system-ui;font-style:normal;background:#ffffff22;border-radius:8px;padding:1px 7px;margin-right:4px}.dlpc i.rk.al{background:#ff5a5a55;color:#ffb3b3}.dlpc i.rk.tt{background:#ffd16655;color:#ffe49a}.dlpc i.rk.sh{background:#ffe06655;color:#fff0a0}
+  .dlpc i.ty{font:700 10px system-ui;font-style:normal;color:#fff;border-radius:7px;padding:1px 6px;margin-right:3px;text-transform:capitalize}.dlpc table{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}.dlpc td{padding:1.5px 3px}.dlpc td.n{text-align:right}.dlpc .sub{color:#aab3d4;font-size:11px}
+  .dlpc .mv{display:flex;align-items:center;gap:6px;margin:2px 0;font-size:12.5px}.dlpc .mv span.dot{width:9px;height:9px;border-radius:50%;flex:none}.dlpc .mv small{margin-left:auto;color:#aab3d4}.dlpc button.cl{width:100%;margin-top:8px;padding:7px;border-radius:10px;border:0;background:#3b82f6;color:#fff;font:800 13px system-ui}`;
   document.head.appendChild(css);
   const port = id => `<span class="p">${advPort(id)}</span>`;
   const iname = k => (k ? advItemName(k) : 'No item');
   function panel() {
-    const d = ADV.duel; if (!d) return; const S = ADV.S, all = pool(), have = haveN(), maxN = d.oppHave ? Math.min(have, d.oppHave) : have, taken = new Set(d.team.map(m => m.id)), q = d.q.toLowerCase();
+    const d = ADV.duel; if (!d) return; closeInfo(); const S = ADV.S, all = pool(), have = haveN(), maxN = d.oppHave ? Math.min(have, d.oppHave) : have, taken = new Set(d.team.map(m => m.id)), q = d.q.toLowerCase();
     const oldL = document.querySelector('#advPanel .dl .list'), y = oldL ? oldL.scrollTop : 0;
     const list = all.filter(x => !q || ROSTER[x.m.id].name.toLowerCase().includes(q)).sort((a, b) => (b.m.lv | 0) - (a.m.lv | 0)).slice(0, 70);
     const need = d.n, full = d.team.length >= need, canReady = d.linked && d.team.length === need;
     const status = !d.linked ? `\ud83d\udd0c Connecting to ${esc2(d.name)}\u2026` : d.oppReady ? `\u2714 ${esc2(d.name)} is READY` : `${esc2(d.name)} is choosing\u2026`;
-    const slots = Array.from({ length:need }, (_, i) => { const m = d.team[i]; return m ? `<div class="slot"><button class="x" data-rm="${i}" title="Remove"${d.ready ? ' disabled' : ''}>\u2715</button>${port(m.id)}<b>${esc2(ROSTER[m.id].name)}</b><small>Lv ${m.lv | 0}</small><button class="it" data-it="${i}"${d.ready ? ' disabled' : ''}>\ud83c\udf92 ${esc2(iname(d.items[m.id]))}</button></div>` : '<div class="slot empty">\uff0b</div>'; }).join('');
+    const slots = Array.from({ length:need }, (_, i) => { const m = d.team[i]; return m ? `<div class="slot"><button class="inf" data-inf="${i}" title="Details">\ud83d\udd0d</button><button class="x" data-rm="${i}" title="Remove"${d.ready ? ' disabled' : ''}>\u2715</button>${port(m.id)}<b>${esc2(ROSTER[m.id].name)}${m.tot ? ' \ud83d\udee1\ufe0f' : m.al ? ' \ud83d\udc51' : ''}</b><small>Lv 50${(m.lv | 0) !== 50 ? ` <span style="opacity:.6">(${m.lv | 0})</span>` : ''}</small><button class="it" data-it="${i}"${d.ready ? ' disabled' : ''}>\ud83c\udf92 ${esc2(iname(d.items[m.id]))}</button></div>` : '<div class="slot empty">\uff0b</div>'; }).join('');
     advPanel(`<div class="dl"><h3>\u2694\ufe0f Duel vs ${esc2(d.name)}</h3>
-      <div class="st${d.oppReady ? ' ok' : ''}">${status}</div>
+      <div class="st${d.oppReady ? ' ok' : ''}">${status}</div><div class="note">\u2696\ufe0f Every Pok\u00e9mon fights at <b>Lv 50</b>, whatever its own level \u2014 with its own IVs, EVs, nature, ability and the 4 moves you have equipped. Tap \ud83d\udd0d for the details.</div>
       ${d.host ? `<small>Format (you choose):</small><div class="fm">${[1, 3, 6].map(n => `<button data-f="${n}" class="${d.n === n ? 'on' : ''}"${n > maxN || d.ready ? ' disabled' : ''}>${n}v${n}</button>`).join('')}</div>${maxN < 6 ? `<small>${maxN < 3 ? 'One of you has fewer than 3 different Pok\u00e9mon, so only 1v1 is possible.' : 'One of you has fewer than 6 different Pok\u00e9mon, so 6v6 is not possible.'}</small>` : ''}`
         : `<small>Format: <b>${d.n}v${d.n}</b> (chosen by ${esc2(d.name)})</small>${have < d.n ? `<br><small style="color:#ff9a9a">You only have ${have} different Pok\u00e9mon \u2014 you need ${d.n}. Catch more, or ask for a smaller format.</small>` : ''}`}
       <small>Your team (${d.team.length}/${need}) \u2014 Lv 50, your own IVs / EVs / nature:</small><div class="slots">${slots}</div>
       ${d.ready ? '' : `<small>Pick from your party and PC:</small><input class="q" id="dlQ" placeholder="Search by name\u2026" value="${esc2(d.q)}" autocomplete="off">
-      <div class="list">${list.map(x => { const id = x.m.id, on = taken.has(id) && d.team.some(t => t === x.m), dup = taken.has(id) && !on; return `<button class="row${on ? ' on' : ''}${dup || (!on && full) ? ' no' : ''}" data-k="${x.k}">${port(id)}<b>${esc2(ROSTER[id].name)}${x.m.sh ? ' \u2728' : ''}<br><small>Lv ${x.m.lv | 0}${x.k[0] === 'b' ? ' \u00b7 PC' : ''}${x.m.item ? ' \u00b7 \ud83c\udf92 ' + esc2(advItemName(x.m.item)) : ''}${dup ? ' \u00b7 same species already picked' : ''}</small></b><span>${on ? '\u2705' : ''}</span></button>`; }).join('') || '<p style="color:#aaa">No Pok\u00e9mon match.</p>'}</div>`}
+      <div class="list">${list.map(x => { const id = x.m.id, on = taken.has(id) && d.team.some(t => t === x.m), dup = taken.has(id) && !on; return `<button class="row${on ? ' on' : ''}${dup || (!on && full) ? ' no' : ''}" data-k="${x.k}">${port(id)}<b>${esc2(ROSTER[id].name)}${x.m.sh ? ' \u2728' : ''}<br><small>Lv 50${(x.m.lv | 0) !== 50 ? ` (yours ${x.m.lv | 0})` : ''}${x.m.tot ? ' \u00b7 \ud83d\udee1\ufe0f Totem' : x.m.al ? ' \u00b7 \ud83d\udc51 Alpha' : ''}${x.k[0] === 'b' ? ' \u00b7 PC' : ''}${x.m.item ? ' \u00b7 \ud83c\udf92 ' + esc2(advItemName(x.m.item)) : ''}${dup ? ' \u00b7 same species already picked' : ''}</small></b><span class="inf" role="button" data-inf="k:${x.k}" title="Details">\ud83d\udd0d</span><span>${on ? '\u2705' : ''}</span></button>`; }).join('') || '<p style="color:#aaa">No Pok\u00e9mon match.</p>'}</div>`}
       <div class="acts"><button class="ab" data-x="1">Cancel duel</button><button class="ab go" data-r="1"${canReady ? '' : ' disabled style="opacity:.5"'}>${d.ready ? '\u2714 Ready \u2014 tap to change' : 'Ready!'}</button></div></div>`,
       B => { const qi = B.querySelector('#dlQ'); if (qi) qi.oninput = () => { d.q = qi.value.trim(); const pos = qi.selectionStart; panel(); const n = document.querySelector('#dlQ'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } };
         const L = B.querySelector('.list'); if (L) L.scrollTop = y;
-        B.onclick = e => { const t = e.target.closest('[data-f],[data-k],[data-rm],[data-it],[data-r],[data-x]'); if (!t || t.disabled) return; SFX.click();
+        B.onclick = e => { const iv = e.target.closest('[data-inf]'); if (iv) { e.stopPropagation(); SFX.click(); const v = iv.dataset.inf; const mon = v.startsWith('k:') ? (all.find(z => z.k === v.slice(2)) || {}).m : d.team[+v]; return info(mon); }
+          const t = e.target.closest('[data-f],[data-k],[data-rm],[data-it],[data-r],[data-x]'); if (!t || t.disabled) return; SFX.click();
           if (t.dataset.x) { send({ t:'dp', k:'bye' }); return drop('Duel cancelled'); }
           if (t.dataset.r) return setReady(!d.ready);
           if (t.dataset.f) { const n = +t.dataset.f; if (!d.host || n > maxN) return; d.n = n; fill(d); send({ t:'dp', k:'fmt', n }); return panel(); }
@@ -44671,6 +44683,21 @@ function playComic(done) {
           if (d.team.length >= need) { SFX.deny(); return toast('Your team is full \u2014 tap a Pok\u00e9mon to remove it first'); }
           if (d.team.some(m => m.id === x.m.id)) { SFX.deny(); return toast('Each Pok\u00e9mon must be a different species'); }
           d.team.push(x.m); if (x.m.item && advHeldOk(x.m, x.m.item)) d.items[x.m.id] = x.m.item; panel(); }; }); }
+  function closeInfo() { const e = document.getElementById('dlPop'); if (e) e.remove(); }
+  function info(m) {   /* compact card: rank, Lv 50 stats, IV/EV, nature, ability, moves, held item */
+    closeInfo(); const P = document.getElementById('advPanel'); if (!P || !m) return; m = advFix(m); const d = ADV.duel, R = ROSTER[m.id], N = ADV_NAT[m.nat] || ADV_NAT[0];
+    const st = advStats({ id:m.id, lv:50, iv:m.iv, ev:m.ev, nat:m.nat }), mv = duelSet(m).map(k => MOVES[k]), ivT = ADV_STATS.reduce((a, k) => a + (m.iv[k] | 0), 0), evT = ADV_STATS.reduce((a, k) => a + (m.ev[k] | 0), 0), ab = advAbOf(m), item = d && d.items[m.id] || '';
+    const el = document.createElement('div'); el.id = 'dlPop'; el.className = 'dlpop';
+    el.innerHTML = `<div class="dlpc"><div class="hd">${port(m.id)}<div><h4>${esc2(R.name)}${m.g === 'M' ? ' <span style="color:#60a5fa">\u2642</span>' : m.g === 'F' ? ' <span style="color:#f472b6">\u2640</span>' : ''}</h4>
+        <div>${m.tot ? '<i class="rk tt">\ud83d\udee1\ufe0f Totem</i>' : m.al ? '<i class="rk al">\ud83d\udc51 Alpha</i>' : '<i class="rk">Normal</i>'}${m.sh ? '<i class="rk sh">\u2728 Shiny</i>' : ''}</div>
+        <div>${(R.types || []).map(t => `<i class="ty" style="background:${TYPE_COLOR[t] || '#666'}">${esc2(t)}</i>`).join('')}</div></div></div>
+      <div class="sub" style="margin-top:4px">Fights at <b style="color:#fff">Lv 50</b> in this duel${(m.lv | 0) !== 50 ? ` (this Pok\u00e9mon is Lv ${m.lv | 0})` : ''}</div>
+      <div style="margin-top:4px">Nature: <b>${esc2(N[0])}</b>${N[1] ? ` <span class="sub">(+${ADV_STAT_NAME[N[1]]}, \u2212${ADV_STAT_NAME[N[2]]})</span>` : ' <span class="sub">(no change)</span>'}<br>Ability: <b>${esc2(advAbName(ab))}</b> <span class="sub">${esc2(advAbDesc(ab))}</span></div>
+      <table><tr class="sub"><td>Stat (Lv 50)</td><td class="n"></td><td class="n">IV</td><td class="n">EV</td></tr>${ADV_STATS.map(k => `<tr><td>${ADV_STAT_NAME[k]}${N[1] === k ? ' <b style="color:#f87171">\u25b2</b>' : N[2] === k ? ' <b style="color:#60a5fa">\u25bc</b>' : ''}</td><td class="n"><b>${st[k]}</b></td><td class="n" style="color:${(m.iv[k] | 0) === 31 ? '#ffd23f' : '#aab3d4'}">${m.iv[k] | 0}</td><td class="n" style="color:#aab3d4">${m.ev[k] | 0}</td></tr>`).join('')}
+        <tr class="sub"><td>Total</td><td></td><td class="n">${ivT}/186</td><td class="n">${evT}/510</td></tr></table>
+      <div class="sub">Moves in this duel</div>${mv.map(x => `<div class="mv"><span class="dot" style="background:${TYPE_COLOR[x.type] || '#888'}"></span>${esc2(x.name)}<small>${x.power > 0 ? x.power : '\u2014'} \u00b7 ${esc2(x.cat)}</small></div>`).join('')}
+      <div style="margin-top:6px">Held item: <b>${item ? esc2(advItemName(item)) : 'none'}</b></div><button class="cl" data-c="1">Close</button></div>`;
+    el.onclick = e => { if (e.target === el || e.target.closest('[data-c]')) { try { SFX.click(); } catch (er) {} closeInfo(); } }; P.appendChild(el); }
   function itemMenu(i) {   /* held items for one slot: its own item and what is in your bag */
     const d = ADV.duel, S = ADV.S, m = d && d.team[i]; if (!m) return panel();
     const mine = d.team.filter(t => t !== m), used = k => mine.filter(t => d.items[t.id] === k).length, cap = k => (S.bag[k] || 0) + d.team.filter(t => t.item === k).length;
