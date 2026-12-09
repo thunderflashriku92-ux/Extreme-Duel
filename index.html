@@ -38686,7 +38686,7 @@ function advBuildObjs() { const m = ADV.m, S = ADV.S;
   S.items = S.items || {};
   ADV.objs = m.ev.filter(e => !(e.t === 'trainer' && e.gate && advLegFloor(m.floor))).filter(e => !(e.t === 'legend' && m.floor > 0 && (ADV_MYTH.includes(e.mon) || (ADV.S.leg && Object.values(ADV.S.leg).includes(e.mon))))).filter(e => (e.t === 'npc' || e.t === 'mon' || e.t === 'trainer' || e.t === 'sign' || (e.t === 'item' && !e.hidden && !S.items[m.id + ':' + e.x + ':' + e.y]) || (e.t === 'legend' && ROSTER[e.mon] && !S.legend[m.id + ':' + e.x + ':' + e.y] && !ADV.legendAway[m.id + ':' + e.x + ':' + e.y] && (!e.after || S.beaten[m.id + ':' + String(e.after).replace(',', ':')]))) && (e.t === 'sign' || advInChap(e.chap, S.chapter)))
     .map(e => ({ e, key:m.id + ':' + e.x + ':' + e.y, x:e.x, y:e.y, px:e.x, py:e.y, hx:e.x, hy:e.y, face:ADV_FACE[e.face] || 'd', lookT:1 + Math.random() * 2, wT:1 + Math.random() * 3 }))
-    .filter(o => !(o.e.t === 'trainer' && o.e.vanish === 'vanish' && S.beaten[o.key])); advKeySprFix(); advEvRoomObjs(); advKcObjs(); advMemObjs(); try { advScatterItems(); } catch (e) { console.warn('scatter', e); } }
+    .filter(o => !(o.e.t === 'trainer' && o.e.vanish === 'vanish' && S.beaten[o.key])); advKeySprFix(); advEvRoomObjs(); advKcObjs(); advMemObjs(); try { advCityObjs(); } catch (e) { console.warn('city', e); } try { advScatterItems(); } catch (e) { console.warn('scatter', e); } }
 /* ---------- scattered pickups: extra items lying around every Tower floor ----------
    Same spots every visit (seeded by the floor), each picked up once per save like any ground item. Better items deeper up.
    More or fewer: change ADV_SCATTER_DENSITY (1 = about one item per 150 tiles; 2 = twice as many). */
@@ -38739,7 +38739,7 @@ window.advScatterDebug = function () { const m = ADV.m, r = { map:m && m.id, flo
   for (const o of ADV.objs) { if (o.e.t === 'item' && !o.e.scat) r.handPlacedItems++; if (!(o.e && o.e.scat)) continue; r.scatterObjs++; const s = A3.npc && A3.npc.get(o); if (!s) continue; r.withSprite++; if (s.g.visible) r.visible++; if (A3.world && s.g.parent === A3.world && A3.world.parent === A3.scene) r.inScene++;
     s.g.getWorldPosition(v); v.project(A3.cam); const ok = v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1; if (ok) r.onScreen++; if (r.sample.length < 6) r.sample.push({ item:o.e.item, x:o.x, y:o.y, tile:advColl(m, o.x, o.y), onScreen:ok, visible:s.g.visible }); }
   console.log(r); console.table(r.sample); return r; };
-function advTalk(o) { const e = o.e, who = e.name, S = ADV.S; ADV.sp = o; if (e.visit) { advFaceEach(o); return advVisitTalk(o); } if (e.t === 'mon') { ADV.sp = null; o.face = { u:'d', d:'u', l:'r', r:'l' }[ADV.dir] || o.face; try { if (typeof playCry === 'function') playCry(e.mon); } catch (er) {} return advSay(advPages(e.text || `${ROSTER[e.mon] ? ROSTER[e.mon].name : 'It'} looks happy to see you!`)); } if (e.t === 'item') { ADV.sp = null; return advPickItem(ADV.m, e); }
+function advTalk(o) { const e = o.e, who = e.name, S = ADV.S; ADV.sp = o; if (e.cv) { advFaceEach(o); return advCityTalk(o); } if (e.guide && !ADV.gb) { advFaceEach(o); if (advGuideTalk(o)) return; } if (e.visit) { advFaceEach(o); return advVisitTalk(o); } if (e.t === 'mon') { ADV.sp = null; o.face = { u:'d', d:'u', l:'r', r:'l' }[ADV.dir] || o.face; try { if (typeof playCry === 'function') playCry(e.mon); } catch (er) {} return advSay(advPages(e.text || `${ROSTER[e.mon] ? ROSTER[e.mon].name : 'It'} looks happy to see you!`)); } if (e.t === 'item') { ADV.sp = null; return advPickItem(ADV.m, e); }
   if (e.t === 'sign') return advSay(advPages(e.text || '…'));
   if (e.t === 'legend') return advLegendMeet(o);
   if (e.t === 'evdummy') { ADV.sp = null; const lv = Math.min(advCap(), Math.max(...S.party.map(q => q.lv))); return advSay([`Training ${ADV_STAT_NAME[e.evStat]}! Win to give every Pokémon that battles +32 ${ADV_STAT_NAME[e.evStat]} EVs.`], () => advBattle('trainer', [{ id:e.mon, lv }], { o }));; }
@@ -39859,6 +39859,7 @@ function advEndRest(out, B) {
     advEndRest2(out, B); }
 function advEndRest2(out, B) {
     const S = ADV.S;
+    if (B && B.kind === 'trainer' && B.ctx && B.ctx.o && B.ctx.o.e && B.ctx.o.e.casual) return advCityDuelEnd(out, B);
     if (out === 'lose') { const lo = B.kind === 'trainer' && B.ctx.o; if (lo && !lo.e.evStat) try { advTPGain(-ADV_RK_LOSS[advTRank(lo)]); } catch (er) {} if (lo && lo.e.kc) S.kc.wait[lo.e.kc] = { map:ADV.m.id, x:lo.x, y:lo.y };
       const myL = B.kind === 'legend' && B.ctx.legend.e.myth ? (ADV.legendAway['myth:' + B.ctx.legend.e.mon] = 1, advMythMove(B.ctx.legend.e.mon, `${ROSTER[B.ctx.legend.e.mon].name} vanished…`)) : [];
       advSay(['You are out of usable Pokémon!', ...myL, ...(lo && lo.e.kc ? [`${lo.e.name} will be waiting on Floor ${ADV.m.floor} for a rematch.`] : []), 'You hurried back to the Ground Floor…'], () => { for (const p of S.party) p.hp = 1;
@@ -40295,7 +40296,7 @@ function advFrame(now) {
   if (!ADV.moving && ADV.hold) advTryStep(ADV.hold);
   try { advHubTick(dt); } catch (e) {}
   if (ADV.calm > 0) ADV.calm -= dt; advSpotTick(dt); advRoamTick(dt); try { advAmbTick(dt); } catch (e) {} advCatchTick(dt);
-  advWanderTick(dt); advRideTick(dt); advWxTick(dt); advBragTick();
+  advWanderTick(dt); try { advCityTick(dt); } catch (e) { console.warn('cityTick', e); } advRideTick(dt); advWxTick(dt); advBragTick();
   for (const o of ADV.objs) if (o.e.move === 'look' && !ADV.msg && !ADV.spot && (o.lookT -= dt) < 0) { o.lookT = 1.5 + Math.random() * 2.5; o.face = 'udlr'[Math.floor(Math.random() * 4)]; if (o.e.t === 'trainer') advSpot(); }
   advHud();
   /* draw: the 3D world (game renderer, own scene), then a transparent 2D overlay for bubbles / ball / transitions */
@@ -40305,7 +40306,7 @@ function advFrame(now) {
   const scr = flat ? a2Scr : (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(A3.cam); return { x:(v.x + 1) / 2 * W, y:(1 - v.y) / 2 * H }; };
   if (advTwist() === 'dark') advDarkness(ctx, scr, W, H);
   try { advVipSelf(ctx, scr, dpr); } catch (e) {}
-  if (HUB.peers.size || HUB.myEmT > 0 || HUB.myQcT > 0 || HUB.boothOn) try { advHubDraw(ctx, scr, dpr); } catch (e) {}   /* your own chat bubble / emote / booth sign shows even when you're alone */
+  if (HUB.peers.size || HUB.myEmT > 0 || HUB.myQcT > 0 || HUB.boothOn) try { advHubDraw(ctx, scr, dpr); } catch (e) {}   try { advCityDraw(ctx, scr, dpr); } catch (e) {}   /* your own chat bubble / emote / booth sign shows even when you're alone */
   const sz = (() => { const a = scr(ADV.px + 0.5, 0, ADV.py + 0.5), b = scr(ADV.px + 1.5, 0, ADV.py + 0.5); return Math.max(8, b.x - a.x); })(), z = sz / 16;
   try { advStairsDraw(ctx, scr, sz); } catch (e) {}
   try { advSanctFx(ctx, scr, sz); } catch (e) {}
@@ -44924,6 +44925,212 @@ function playComic(done) {
   };
   window.advOfflineMarket = openMarket;
 })();
+</script>
+<script id="city-cast">
+/* ======================================================================================================================
+   TOWER CITY CAST + PROF. OAK GUIDE
+   1) Famous trainers (champions, former champions, gym leaders, Elite Four, rivals, villains) stroll around Tower City, each with a name tag, their role and
+      the floor they are "on". They chat (stories, tips) and offer a CASUAL DUEL (repeatable, small prize, 15 min cooldown per person, a loss costs nothing).
+      Who is around depends on how high YOU have climbed: each person has a window (from..to, your highest floor). When you climb out of it they leave
+      and others take their place; every ~8 minutes one of them goes back to rest and somebody new shows up.
+   2) New players (no floor reached yet): Prof. Oak walks up to you, offers a short intro, can lead the way, and a goal line + a bouncing arrow points at the
+      door (then at the T.O.G Guide) until you reach Floor 1.
+   They are NPCs and say so on the tag ("NPC · Gym Leader"), they are never mixed into the real-player list.
+   Edit CITY_CAST below to add / remove people (sprite numbers are the game's own overworld sprites). Everything runs on the player's own device: the hub is not involved.
+   ====================================================================================================================== */
+(() => {
+  const ROLE = { champ:['Champion', '#ffd76a'], former:['Former Champion', '#c084fc'], gym:['Gym Leader', '#fb923c'], elite:['Elite Four', '#f472b6'], hero:['Rival', '#5eead4'], evil:['Villain', '#f87171'], prof:['Professor', '#a3e635'] };
+  /* [name, sprite, role, shows while your highest floor is from .. to, floor on the tag, team (species ids)] */
+  const CITY_CAST = [
+    ['Cynthia', 1126, 'former', 0, 24, 14, 'garchomp milotic lucario roserade togekiss gallade'],
+    ['Brock', 58, 'gym', 0, 14, 4, 'steelix golem aerodactyl rhyperior gigalith'], ['Falkner', 1145, 'gym', 0, 12, 2, 'pidgeot staraptor honchkrow talonflame'],
+    ['Bugsy', 1146, 'gym', 0, 14, 5, 'scizor heracross volcarona galvantula'], ['Roxanne', 1154, 'gym', 0, 16, 7, 'golem aerodactyl gigalith rhyperior'],
+    ['Lenora', 1071, 'gym', 0, 16, 6, 'lopunny stoutland kangaskhan snorlax'], ['Burgh', 1072, 'gym', 0, 18, 8, 'leavanny volcarona galvantula golisopod'],
+    ['Whitney', 1147, 'gym', 0, 18, 9, 'blissey kangaskhan sylveon lopunny'], ['Roark', 1163, 'gym', 0, 20, 10, 'golem rhyperior tyrantrum gigalith'],
+    ['Gardenia', 1164, 'gym', 0, 22, 13, 'roserade torterra tangrowth leafeon'], ['Brendan', 69, 'hero', 0, 22, 10, 'sceptile manectric breloom altaria gardevoir'],
+    ['May', 70, 'hero', 0, 22, 11, 'blaziken altaria glalie flygon camerupt'], ['Hugh', 1177, 'hero', 0, 24, 8, 'emboar zoroark conkeldurr samurott'],
+    ['Cheren', 1127, 'hero', 0, 26, 12, 'stoutland lopunny kangaskhan unfezant'], ['Bianca', 1135, 'hero', 0, 20, 6, 'blissey whimsicott florges tsareena'],
+    ['Bill', 35, 'prof', 0, 30, 3, 'alakazam magnezone electivire vaporeon'], ['Juniper', 1085, 'prof', 0, 30, 5, 'serperior emboar samurott whimsicott'],
+    ['Misty', 1139, 'gym', 10, 34, 18, 'starmie gyarados lapras vaporeon barraskewda'], ['Lt. Surge', 1140, 'gym', 10, 36, 22, 'raichu magnezone electivire jolteon luxray'],
+    ['Erika', 1141, 'gym', 10, 38, 24, 'vileplume roserade tangrowth leafeon'], ['Sabrina', 1142, 'gym', 12, 40, 28, 'alakazam espeon gardevoir slowbro gothitelle'],
+    ['Chuck', 1149, 'gym', 10, 36, 20, 'poliwrath machamp conkeldurr hitmontop'], ['Pryce', 1151, 'gym', 12, 40, 26, 'mamoswine walrein glaceon abomasnow avalugg'],
+    ['Brawly', 1155, 'gym', 8, 34, 17, 'machamp medicham hawlucha infernape'], ['Wattson', 1156, 'gym', 10, 36, 19, 'manectric magnezone raichu electivire'],
+    ['Maylene', 1166, 'gym', 12, 38, 21, 'lucario machamp medicham hawlucha'], ['Fantina', 1165, 'gym', 12, 40, 23, 'mismagius gengar drifblim froslass banette'],
+    ['Morty', 1148, 'gym', 12, 40, 25, 'gengar mismagius dusknoir banette sableye'], ['Jasmine', 1150, 'gym', 12, 40, 24, 'steelix skarmory magnezone aggron'],
+    ['Flannery', 1189, 'gym', 14, 42, 27, 'torkoal camerupt arcanine centiskorch'], ['Norman', 1158, 'gym', 14, 44, 30, 'slaking blissey snorlax kangaskhan'],
+    ['Elesa', 1130, 'gym', 14, 44, 29, 'raichu galvantula ampharos eelektross'], ['Clay', 1074, 'gym', 16, 46, 31, 'excadrill krookodile hippowdon golurk rhyperior'],
+    ['Skyla', 1075, 'gym', 16, 46, 32, 'staraptor altaria talonflame unfezant'], ['Marlon', 1134, 'gym', 16, 48, 33, 'ludicolo starmie palafin walrein sharpedo'],
+    ['Roxie', 1180, 'gym', 12, 40, 26, 'scolipede toxicroak crobat salazzle'], ['Leaf', 1, 'hero', 10, 40, 21, 'venusaur sylveon vaporeon arcanine'],
+    ['Blue', 1171, 'former', 14, 70, 33, 'pidgeot alakazam arcanine gyarados blastoise'], ['Looker', 1086, 'prof', 10, 45, 22, 'luxray houndoom absol weavile'],
+    ['Lance', 68, 'former', 22, 100, 38, 'dragonite gyarados aerodactyl charizard salamence kingdra'], ['Steven', 1173, 'former', 26, 100, 41, 'metagross skarmory aggron golem steelix'],
+    ['Alder', 1082, 'former', 30, 100, 44, 'volcarona conkeldurr scrafty krookodile galvantula'], ['Wallace', 1174, 'former', 32, 100, 46, 'milotic ludicolo walrein sharpedo starmie'],
+    ['Shauntal', 1078, 'elite', 30, 70, 46, 'chandelure golurk cofagrigus gengar'], ['Grimsley', 1079, 'elite', 30, 70, 48, 'tyranitar krookodile houndoom weavile'],
+    ['Marshal', 1080, 'elite', 30, 70, 45, 'conkeldurr hawlucha lucario annihilape'], ['Caitlin', 1081, 'elite', 30, 70, 47, 'gothitelle reuniclus espeon gardevoir'],
+    ['Winona', 1159, 'gym', 26, 56, 36, 'altaria skarmory staraptor pidgeot corviknight'], ['Tate', 1160, 'gym', 28, 58, 39, 'gardevoir gallade reuniclus bronzong'],
+    ['Juan', 1162, 'gym', 30, 60, 42, 'kingdra empoleon crawdaunt swampert'], ['Volkner', 1170, 'gym', 30, 60, 43, 'luxray electivire magnezone raichu'],
+    ['Crasher Wake', 1167, 'gym', 28, 58, 40, 'gyarados empoleon quaquaval dondozo'], ['Claire', 1152, 'gym', 32, 70, 49, 'kingdra dragonite gyarados charizard'],
+    ['Drayden', 1133, 'gym', 34, 100, 50, 'haxorus flygon dragonite goodra'], ['Blaine', 1143, 'gym', 34, 100, 52, 'arcanine ninetales magmortar flareon torkoal'],
+    ['Giovanni', 1144, 'evil', 36, 100, 51, 'nidoking nidoqueen rhyperior golem krookodile'], ['Colress', 1136, 'evil', 40, 100, 56, 'magnezone porygonz rotom genesect'],
+    ['N', 1175, 'hero', 44, 100, 74, 'zoroark hydreigon scrafty vikavolt'], ['Iris', 1183, 'former', 36, 100, 66, 'haxorus hydreigon dragonite salamence aggron lapras'],
+    ['Red', 1227, 'champ', 40, 100, 84, 'pikachu charizard venusaur blastoise snorlax lapras'], ['Ghetsis', 1215, 'evil', 52, 100, 90, 'hydreigon cofagrigus seismitoad toxicroak'] ];
+  const CAST_N = 8, SWAP_MS = 8 * 60 * 1000, DUEL_CD = 15 * 60 * 1000;
+  const STORY = [
+    'I just caught an Alpha {m} on Floor {f}! It almost took my whole team down with it.',
+    'A Totem {m} ruled Floor {f}. Its allies kept coming… I barely got out.',
+    'My {m} got knocked out by some trainer on Floor {f}. I came back to rest and regroup.',
+    'Back in Tower City to rest. Even I need a breather after Floor {f}.',
+    'I saw a shiny {m} on Floor {f}! It slipped away before I could throw a ball.',
+    'Some trainer beat my {m} on Floor {f} today. I respect that. Rematch soon!',
+    'I am stuck on Floor {f}. The trainers there do not hold back.',
+    'A wild {m} chased me all the way to the stairs on Floor {f}. Never turn your back on this Tower.',
+    'The Guardian on Floor {g} is no joke. My {m} had no answer for it.',
+    'I found a rare item on Floor {f}, right next to a sleeping {m}. I tiptoed away.' ];
+  const TIPS = [
+    'Tip: every 10th floor has a Guardian. Beat it and you earn a Rest Area to heal and restock.',
+    'Tip: beating a Guardian raises your level cap, so stronger Pokémon can finally join the fight.',
+    'Tip: the Mart sells Z-Crystals and battle items. Stock up before you climb!',
+    'Tip: Alpha and Totem Pokémon drop rare items. Keep an eye out on the floors.',
+    'Tip: open the Rotom phone for your Journey and daily goals. Free rewards!',
+    'Tip: Max Moves and Z-Moves can turn a battle. Save them for the Guardians.',
+    'Tip: set your 3-Pokémon defence team in Ranked, and other players can fight it while you are away.' ];
+  const FLAVOR = {
+    champ:['A Champion never stops climbing. Remember that, {p}.', 'Champions from every region came to climb this Tower. Only one gets to the top.'],
+    former:['I held a Champion\'s title once. This Tower is something else entirely.', 'A title is only a name. The Tower asks what you can do today.'],
+    gym:['A Gym Leader never turns down a challenge. Even a casual one.', 'Climbing the Tower is just a very tall Gym challenge, if you think about it.'],
+    elite:['The Elite Four trained for years. The Tower trains harder.', 'Every floor is a test. I enjoy tests.'],
+    hero:['I am here to climb as high as I can. Race you to the top, {p}!', 'Rival or friend, I will cheer you on. Then try to beat you.'],
+    evil:['Do not mind me. I only want to see how strong this Tower really is.', 'Strength decides everything here. I find that… comforting.'],
+    prof:['Fascinating! The Tower\'s Pokémon behave unlike anything I have studied.', 'I am taking notes on every floor. Bring me stories, {p}.'] };
+  const SIG = { Cynthia:'Every legend in this Tower has a story. I want to hear them all.', Red:'…', Lance:'Dragons are drawn to the Tower. So am I.', Steven:'There are stones on every floor worth looking at. Rare ones, too.',
+    Blue:'Smell ya later! …after I beat this Tower, that is.', Iris:'The Tower is so big! My dragons love it here!', Alder:'Strong Pokémon, strong trainers. This place has both.', Wallace:'Even a Tower deserves a little elegance, wouldn\'t you say?',
+    Brock:'A solid team beats a flashy one. Rock-solid advice, free of charge.', Misty:'Water types are the best, and I will fight anybody who says otherwise!', Giovanni:'Hmph. A pity the Tower belongs to nobody.' };
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+  const castOf = id => CITY_CAST.find(c => c[0] === id);
+  const monsOf = c => c[6].split(' ').filter(id => typeof ROSTER !== 'undefined' && ROSTER[id]);
+  const monName = id => (typeof ROSTER !== 'undefined' && ROSTER[id] && ROSTER[id].name) || id;
+  const fill = (t, c, id) => String(t).replace(/\{n\}/g, c[0]).replace(/\{m\}/g, monName(id || pick(monsOf(c)))).replace(/\{f\}/g, c[5]).replace(/\{g\}/g, Math.max(10, Math.ceil(c[5] / 10) * 10)).replace(/\{p\}/g, advPName());
+  const isCity = m => !!m && /^Tower City/i.test(m.name || '');
+  const busy = () => !!(ADV.msg || ADV.B || ADV.panel || ADV.fx || ADV.catch);
+  const nearTo = (o, t) => Math.abs(o.x - t.x) + Math.abs(o.y - t.y) === 1;
+  window.advCityCastList = () => CITY_CAST;   /* for the GM / debugging */
+
+  /* ---- finding tiles and paths ---- */
+  function reachable(m, maxD) {
+    const W = m.w, D = new Int16Array(W * m.h).fill(-1), q = [ADV.y * W + ADV.x], out = []; D[q[0]] = 0;
+    for (let h = 0; h < q.length; h++) { const i = q[h], x = i % W, y = (i / W) | 0, d = D[i]; out.push({ x, y, d }); if (d >= maxD) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= m.h) continue; const j = ny * W + nx; if (D[j] >= 0 || !advWalkable(m, nx, ny)) continue; D[j] = d + 1; q.push(j); } }
+    return out; }
+  function pathStep(m, sx, sy, isGoal, free) {   /* first step of the shortest walk from (sx,sy) to a tile where isGoal(x,y) is true */
+    const W = m.w, par = new Int32Array(W * m.h).fill(-2), q = [sy * W + sx]; par[q[0]] = -1;
+    for (let h = 0; h < q.length && h < 4000; h++) { const i = q[h], x = i % W, y = (i / W) | 0;
+      if (h > 0 && isGoal(x, y)) { let j = i; while (par[j] !== q[0] && par[j] >= 0) j = par[j]; return { x:j % W, y:(j / W) | 0 }; }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= m.h) continue; const j = ny * W + nx; if (par[j] !== -2 || !advWalkable(m, nx, ny) || !free(nx, ny)) continue; par[j] = i; q.push(j); } }
+    return null; }
+  function stepObj(o, nx, ny) { o.face = nx > o.x ? 'r' : nx < o.x ? 'l' : ny > o.y ? 'd' : 'u'; o.wmv = { fx:o.x, fy:o.y, t:0 }; o.x = nx; o.y = ny; }
+
+  /* ---- who is in the city ---- */
+  function castPlan(m) {
+    const S = ADV.S, top = S.top || 0, C = ADV.cast && ADV.cast.map === m.id ? ADV.cast : (ADV.cast = { map:m.id, list:[], swapAt:performance.now() + SWAP_MS });
+    const ok = c => top >= c[3] && top <= c[4];
+    C.list = C.list.filter(p => { const c = castOf(p.id); return c && ok(c); });
+    const have = new Set(C.list.map(p => p.id)), pool = CITY_CAST.filter(c => ok(c) && !have.has(c[0]));
+    const free = reachable(m, 60).filter(t => t.d >= 4 && !advObjAt(t.x, t.y) && !advEvAt(m, t.x, t.y) && !m.ev.some(e => e.t === 'warp' && Math.abs(e.x - t.x) + Math.abs(e.y - t.y) <= 2) && !C.list.some(p => Math.abs(p.x - t.x) + Math.abs(p.y - t.y) < 3));
+    const near = free.filter(t => t.d >= 5 && t.d <= 16);   /* a few always start close to where you walk in, so the city looks alive at once */
+    let guard = 0;
+    for (let k = 0; k < 3 && near.length && pool.length && C.list.length < CAST_N; k++) { const c = pool.splice(Math.floor(Math.random() * pool.length), 1)[0], t = near.splice(Math.floor(Math.random() * near.length), 1)[0]; free.splice(free.indexOf(t), 1); C.list.push({ id:c[0], x:t.x, y:t.y }); }
+    while (C.list.length < CAST_N && pool.length && free.length && guard++ < 40) {
+      const c = pool.splice(Math.floor(Math.random() * pool.length), 1)[0], i = Math.floor(Math.random() * free.length), t = free.splice(i, 1)[0];
+      C.list.push({ id:c[0], x:t.x, y:t.y }); }
+    return C; }
+  window.advCityObjs = function () {
+    const m = ADV.m, S = ADV.S; if (!m || !S || !isCity(m) || ADV.ext) return;
+    if (advGuideActive()) {   /* the city's own Professor Oak becomes the guide until you have reached Floor 1 */
+      const oak = ADV.objs.find(o => o.e && o.e.t === 'npc' && /^Prof(essor|\.) Oak$/i.test(o.e.name || '') && !o.e.cv);
+      if (oak) { oak.e = Object.assign({}, oak.e, { guide:1, move:'still' }); oak.lookT = 99; } }
+    const C = castPlan(m);
+    for (const p of C.list) { const c = castOf(p.id); if (!c || advObjAt(p.x, p.y)) continue;
+      ADV.objs.push({ e:{ t:'npc', name:c[0], spr:c[1], cv:c[0], move:'wander', rad:9, role:'talk', face:'d' }, key:'cv:' + c[0], x:p.x, y:p.y, px:p.x, py:p.y, hx:p.x, hy:p.y, face:'d', lookT:1 + Math.random() * 2, wT:0.5 + Math.random() * 2 }); } };
+
+  /* ---- talking ---- */
+  window.advCityTalk = function (o) {
+    const S = ADV.S, c = castOf(o.e.cv); if (!c) return; const who = c[0], line = t => ({ t:fill(t, c), who });
+    const greet = () => Math.random() < 0.4 && SIG[who] ? SIG[who] : pick([pick(FLAVOR[c[2]]), pick(STORY), pick(STORY)]);
+    const menu = () => advAsk(`${who}: Anything else?`, ['💬 Chat', '⚔️ Casual duel', 'Bye'], pickOpt);
+    const pickOpt = i => {
+      if (i === 0) return advSay([line(Math.random() < 0.3 ? pick(TIPS) : Math.random() < 0.5 ? pick(STORY) : greet())], menu);
+      if (i === 1) return duel(o, c);
+      advSay([line('See you around, {p}!')]); };
+    advSay([line(greet())], () => advAsk(`${who}: Fancy a casual duel?`, ['⚔️ Yes, let\'s battle', '💬 Just chat', 'Maybe later'], j => j === 0 ? duel(o, c) : j === 1 ? advSay([line(Math.random() < 0.3 ? pick(TIPS) : pick(STORY))], menu) : advSay([line('Any time, {p}.')]))); };
+  function duel(o, c) {
+    const S = ADV.S, who = c[0], alive = S.party.filter(p => p.hp > 0 && !advOverCap(p));
+    if (!alive.length) return advSay([{ t:'Your Pokémon look too tired. Heal them first, then come find me!', who }]);
+    const top = Math.max(1, S.top || 1), lv = Math.max(5, Math.min(advCap(), Math.max(...S.party.map(q => q.lv || 1)))), n = top < 25 ? 3 : 4, ids = monsOf(c).slice(0, n), now = Date.now();
+    if (ids.length < 2) return advSay([{ t:'I left my team at the Pokémon Center. Another time!', who }]);
+    S.cduel = S.cduel || {}; const fresh = now - (S.cduel[who] || 0) > DUEL_CD, prize = fresh ? Math.min(6000, 300 + top * 60) : 0; S.cduel[who] = fresh ? now : S.cduel[who]; advSave();
+    const team = ids.map((id, i) => ({ id, lv:Math.min(100, lv + (i === ids.length - 1 && (c[2] === 'champ' || c[2] === 'former') ? 2 : 0)) }));
+    o.rk = 0; o.e = Object.assign({}, o.e, { casual:1, prize, lose:`Well fought, ${advPName()}! ${prize ? 'Take this for your trouble.' : 'Come back later and I will make it worth your while.'}`, won:'A fine duel! Your team is healed. Come back any time.' });
+    advSay([{ t:`${who}: A casual duel it is! No pressure, only pride on the line.`, who }], () => advBattle('trainer', team, { o })); }
+
+  window.advCityDuelEnd = function (out, B) {
+    const S = ADV.S, o = B.ctx.o, e = o.e, who = e.name; for (const p of S.party) p.hp = 1;
+    const L = [];
+    if (out === 'win') { const pz = advPrize(e.prize || 0); if (pz) { S.money += pz; } L.push({ t:e.lose, who }); if (pz) L.push(`You got ₽${pz.toLocaleString()} for winning!${advVip() ? ' 👑' : ''}`); try { advGoal('trainer'); } catch (er) {} }
+    else if (out === 'lose') L.push({ t:e.won, who }); else L.push({ t:'Leaving already? No problem, come back any time!', who });
+    L.push('Your Pokémon were healed.'); advSave(); ADV.sp = o; advSay(L); };
+  /* ---- Prof. Oak, the guide for new players ---- */
+  window.advGuideActive = () => { const S = ADV.S; return !!S && !((S.top || 0) >= 1); };
+  window.advGuideTalk = function (o) {
+    const S = ADV.S; if (!advGuideActive()) return false; S.guide = 1; advSave(); const who = 'Prof. Oak', p = advPName(), say = t => ({ t, who });
+    const menu = () => advAsk('Prof. Oak: What would you like?', ['🧭 Show me the way', '📖 Tell me about the Tower', '👍 I\'m ready'], i => {
+      if (i === 0) return advSay([say('Follow me! The door to the Tower is just up ahead.')], () => { ADV.guideWalk = true; ADV.sp = null; });
+      if (i === 1) { ADV.gb = 1; try { advTalk(o); } finally { ADV.gb = 0; } return; }
+      advSay([say('That is the spirit! Step through the glowing door, and the Guide inside will take you to Floor 1.')]); });
+    advSay([say(`Ah, ${p}! There you are. Welcome to Tower City!`), say('That is the Tower of Gods: one hundred floors, with a legend from every region inside. A god waits at the very top.'), say('Your first goal is simple. Enter the Tower and reach Floor 1.')], menu);
+    return true; };
+  function goalTarget() {
+    const S = ADV.S, m = ADV.m; if (!S || !m || !advGuideActive() || ADV.B || !ADV.onMap) return null;
+    if (isCity(m)) { const w = m.ev.find(e => e.t === 'warp' && advMapById(e.to) && /^T\.O\.G/i.test(advMapById(e.to).name || '')); return w ? { x:w.x, y:w.y, t:'🎯 Enter the Tower through the glowing door' } : null; }
+    if (/^T\.O\.G/i.test(m.name || '')) { const o = ADV.objs.find(q => q.e && q.e.role === 'lift'); return o ? { x:o.x, y:o.y, t:'🎯 Talk to the T.O.G Guide and pick Floor 1' } : null; }
+    return null; }
+  let pill = null, tick = { app:0, walk:0, idle:0 };
+  const pillEl = () => { if (!pill) { pill = document.createElement('div'); pill.id = 'advGoalPill'; pill.style.cssText = 'position:fixed;left:50%;top:max(58px,env(safe-area-inset-top));transform:translateX(-50%);z-index:30;padding:6px 14px;border-radius:999px;background:rgba(12,14,34,.88);border:1.5px solid #ffd76a;color:#fff;font:700 13px system-ui;pointer-events:none;box-shadow:0 2px 10px #0008;max-width:92vw;text-align:center;display:none'; document.body.appendChild(pill); } return pill; };
+
+  /* ---- per-frame work ---- */
+  window.advCityTick = function (dt) {
+    const S = ADV.S, m = ADV.m; if (!S || !m) return;
+    const g = goalTarget(), el = pillEl(); if (g && !ADV.panel) { if (el.textContent !== g.t) el.textContent = g.t; el.style.display = 'block'; } else el.style.display = 'none';
+    for (const o of ADV.objs) if (o.wmv && o.e.move !== 'wander') { o.wmv.t += dt; const k = Math.min(1, o.wmv.t / 0.32); o.px = o.wmv.fx + (o.x - o.wmv.fx) * k; o.py = o.wmv.fy + (o.y - o.wmv.fy) * k; if (k >= 1) { o.wmv = null; o.px = o.x; o.py = o.y; } }
+    if (!isCity(m)) return;
+    const oak = ADV.objs.find(o => o.e && o.e.guide), B = busy();
+    if (oak && !B && !oak.wmv) {
+      const free = (x, y) => !advObjAt(x, y) && !(x === ADV.x && y === ADV.y) && !advEvAt(m, x, y);
+      if (!S.guide) {   /* first meeting: Oak walks up to you, then talks */
+        if (nearTo(oak, { x:ADV.x, y:ADV.y })) { advFaceEach(oak); S.guide = 1; advSave(); advTalk(oak); }
+        else if ((tick.app -= dt) <= 0) { tick.app = 0.3; const s = pathStep(m, oak.x, oak.y, (x, y) => Math.abs(x - ADV.x) + Math.abs(y - ADV.y) === 1, free); if (s) stepObj(oak, s.x, s.y); } }
+      else if (ADV.guideWalk && (tick.walk -= dt) <= 0) {   /* leading the way to the door; waits for you when you fall behind */
+        tick.walk = 0.38; const w = m.ev.find(e => e.t === 'warp' && advMapById(e.to) && /^T\.O\.G/i.test(advMapById(e.to).name || ''));
+        if (!w || !advGuideActive()) ADV.guideWalk = false;
+        else if (Math.abs(oak.x - ADV.x) + Math.abs(oak.y - ADV.y) <= 6) { if (Math.abs(oak.x - w.x) + Math.abs(oak.y - w.y) <= 2) { ADV.guideWalk = false; oak.face = 'u'; } else { const s = pathStep(m, oak.x, oak.y, (x, y) => Math.abs(x - w.x) + Math.abs(y - w.y) === 2, free); if (s) stepObj(oak, s.x, s.y); else ADV.guideWalk = false; } } } }
+    for (const o of ADV.objs) if (o.e && o.e.cv && ADV.cast) { const p = ADV.cast.list.find(q => q.id === o.e.cv); if (p) { p.x = o.x; p.y = o.y; } }   /* remember where everybody is for the next rebuild */
+    if (ADV.cast && performance.now() > ADV.cast.swapAt && !B) { ADV.cast.swapAt = performance.now() + SWAP_MS; const L = ADV.cast.list; if (L.length) { L.splice(Math.floor(Math.random() * L.length), 1); advBuildObjs(); } } };
+
+  /* ---- drawing: name tags + the goal arrow ---- */
+  function tagBox(ctx, dpr, x, y, txt, sub, col) {
+    const fs = Math.round(11 * dpr), sfs = Math.round(fs * 0.78); ctx.font = `800 ${fs}px system-ui`; let w = ctx.measureText(txt).width; ctx.font = `600 ${sfs}px system-ui`; w = Math.max(w, ctx.measureText(sub).width) + 14 * dpr;
+    const h = fs + sfs + 3 * dpr + 8 * dpr, top = y - h, r = 6 * dpr;
+    ctx.fillStyle = 'rgba(12,14,34,.82)'; ctx.strokeStyle = col; ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, top, w, h, r); else ctx.rect(x - w / 2, top, w, h); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - 4 * dpr, y); ctx.lineTo(x + 4 * dpr, y); ctx.lineTo(x, y + 4 * dpr); ctx.closePath(); ctx.fillStyle = col; ctx.fill();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#fff'; ctx.font = `800 ${fs}px system-ui`; ctx.fillText(txt, x, top + 4 * dpr); ctx.fillStyle = col; ctx.font = `600 ${sfs}px system-ui`; ctx.fillText(sub, x, top + 4 * dpr + fs + 2 * dpr); ctx.textBaseline = 'alphabetic'; }
+  window.advCityDraw = function (ctx, scr, dpr) {
+    if (ADV.B || !ADV.m) return;
+    if (isCity(ADV.m)) for (const o of ADV.objs) { const e = o.e; if (!e) continue;
+      if (e.cv) { const c = castOf(e.cv); if (!c) continue; const R = ROLE[c[2]], q = scr(o.px + 0.5, 1.3, o.py + 0.55); tagBox(ctx, dpr, q.x, q.y, c[0], `NPC · ${R[0]} · 🗼 Floor ${c[5]}`, R[1]); }
+      else if (e.guide && advGuideActive()) { const q = scr(o.px + 0.5, 1.3, o.py + 0.55); tagBox(ctx, dpr, q.x, q.y, 'Prof. Oak', 'NPC · Guide', '#a3e635'); } }
+    const g = goalTarget(); if (g) { const t = performance.now() / 1000, a = scr(g.x + 0.5, 1.9 + Math.sin(t * 4) * 0.12, g.y + 0.5), f = scr(g.x + 0.5, 0.05, g.y + 0.5), s = Math.max(8, Math.abs(scr(g.x + 1.5, 0, g.y + 0.5).x - f.x));
+      ctx.save(); ctx.strokeStyle = 'rgba(255,215,106,' + (0.55 + 0.35 * Math.sin(t * 4)) + ')'; ctx.lineWidth = 2.5 * dpr; ctx.beginPath(); ctx.ellipse(f.x, f.y, s * 0.55 + Math.sin(t * 3) * s * 0.06, s * 0.3, 0, 0, 7); ctx.stroke();
+      ctx.fillStyle = '#ffd76a'; ctx.strokeStyle = '#7a4a12'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(a.x - s * 0.28, a.y - s * 0.4); ctx.lineTo(a.x + s * 0.28, a.y - s * 0.4); ctx.lineTo(a.x, a.y); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); } };
+})();
+
 </script>
 </body>
 </html>
