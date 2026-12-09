@@ -39601,8 +39601,9 @@ const ADV_AMB_THEME = {
   desert:{ ground:['sandshrew', 'trapinch', 'sandile'], sky:['vullaby'], pop:['diglett'] },
   sky:{ sky:['swablu', 'tropius', 'pidgey', 'wingull'] },
   plant:{ hover:['klink', 'klang', 'klinklang', 'magnemite'], roll:['electrode', 'voltorb'] },
-  sea:{ water:['sharpedo', 'tentacool', 'mantine', 'wishiwashi'], giant:['wailord'], sky:['wingull', 'pelipper'] } };
-function advAmbSetup(m) { ADV.amb = []; ADV.ambM = m; if (!(m.floor > 0)) return; const bi = advBiome(m), TH = ADV_AMB_THEME[bi] || ADV_AMB_THEME.meadow, W = [], Wk = [], one = L => L[Math.floor(Math.random() * L.length)];
+  sea:{ water:['sharpedo', 'tentacool', 'mantine', 'wishiwashi'], giant:['wailord'], sky:['wingull', 'pelipper'] },
+  town:{ sky:['pidgey', 'spearow', 'starly', 'wingull', 'swablu'], swarm:['combee', 'cutiefly'], ground:['sentret', 'rattata', 'bunnelby', 'cottonee'], gn:7, hop:['aipom'], bark:['ledyba'], water:['lotad', 'poliwag'] } };   /* Tower City scenery */
+function advAmbSetup(m) { ADV.amb = []; ADV.ambM = m; if (!(m.floor > 0) && !/^Tower City/i.test(m.name || '')) return; const bi = advBiome(m), TH = ADV_AMB_THEME[bi] || ADV_AMB_THEME.meadow, W = [], Wk = [], one = L => L[Math.floor(Math.random() * L.length)];
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { const c = advColl(m, x, y); if (c === 'water') W.push([x, y]); else if (c === 'walk' || c === 'swalk') Wk.push([x, y]); }
   const sea = bi === 'sea' && W.length < 20; if (sea) W.push(...Wk);   /* on the sea floors the open water is what you walk (surf) on */
   const pick = (A, n) => { const o = []; for (let i = 0; i < n && A.length; i++) o.push(A[Math.floor(Math.random() * A.length)]); return o; }, far = A => A.filter(([x, y]) => Math.abs(x - ADV.x) + Math.abs(y - ADV.y) > 6);
@@ -39613,7 +39614,7 @@ function advAmbSetup(m) { ADV.amb = []; ADV.ambM = m; if (!(m.floor > 0)) return
   if (TH.water && W.length) for (const [x, y] of pick(W, Math.min(5, Math.ceil(W.length / 40)))) ADV.amb.push({ k:'water', id:one(TH.water), x, y, tx:x, ty:y, a:1, t:Math.random() * 3, sea });
   ADV.giant = TH.giant && W.length > 60 ? { t:15 + Math.random() * 25, on:null } : null;   /* now and then a Wailord's shadow glides past under the water */
   if (TH.lava) { const L = W.length ? W : Wk; for (const [x, y] of pick(far(L), 3)) ADV.amb.push({ k:'lava', id:one(TH.lava), x, y, a:1, ph:Math.random() * 6, lava:!!W.length }); }   /* soaking in the magma */
-  if (TH.ground) for (const [x, y] of pick(far(Wk), 3)) ADV.amb.push({ k:'ground', id:one(TH.ground), x, y, tx:x, ty:y, a:1, t:Math.random() * 3 });
+  if (TH.ground) for (const [x, y] of pick(far(Wk), TH.gn || 3)) ADV.amb.push({ k:'ground', id:one(TH.ground), x, y, tx:x, ty:y, a:1, t:Math.random() * 3 });
   if (TH.roll) for (const [x, y] of pick(far(Wk), 3)) ADV.amb.push({ k:'ground', id:one(TH.roll), x, y, tx:x, ty:y, a:1, t:Math.random() * 2, fast:1 });   /* Electrode rolling around */
   if (TH.pop) for (let i = 0; i < 3; i++) ADV.amb.push({ k:'pop', id:one(TH.pop), x:0, y:0, a:0, t:Math.random() * 3, st:'hid', Wk });   /* Diglett popping up out of the ground */
   if (TH.ghost) for (let i = 0; i < 3; i++) ADV.amb.push({ k:'ghost', id:one(TH.ghost), x:0, y:0, a:0, t:1 + Math.random() * 5, st:'hid', Wk, h:0.5 });   /* ghosts that fade in, laugh, and vanish */
@@ -44973,7 +44974,7 @@ function playComic(done) {
     ['Giovanni', 1144, 'evil', 36, 100, 51, 'nidoking nidoqueen rhyperior golem krookodile'], ['Colress', 1136, 'evil', 40, 100, 56, 'magnezone porygonz rotom genesect'],
     ['N', 1175, 'hero', 44, 100, 74, 'zoroark hydreigon scrafty vikavolt'], ['Iris', 1183, 'former', 36, 100, 66, 'haxorus hydreigon dragonite salamence aggron lapras'],
     ['Red', 1227, 'champ', 40, 100, 84, 'pikachu charizard venusaur blastoise snorlax lapras'], ['Ghetsis', 1215, 'evil', 52, 100, 90, 'hydreigon cofagrigus seismitoad toxicroak'] ];
-  const CAST_N = 8, SWAP_MS = 8 * 60 * 1000, DUEL_CD = 15 * 60 * 1000;
+  const CAST_N = 10, SWAP_MS = 8 * 60 * 1000, DUEL_CD = 15 * 60 * 1000;
   const STORY = [
     'I just caught an Alpha {m} on Floor {f}! It almost took my whole team down with it.',
     'A Totem {m} ruled Floor {f}. Its allies kept coming… I barely got out.',
@@ -45035,12 +45036,9 @@ function playComic(done) {
     C.list = C.list.filter(p => { const c = castOf(p.id); return c && ok(c); });
     const have = new Set(C.list.map(p => p.id)), pool = CITY_CAST.filter(c => ok(c) && !have.has(c[0]));
     const free = reachable(m, 60).filter(t => t.d >= 4 && !advObjAt(t.x, t.y) && !advEvAt(m, t.x, t.y) && !m.ev.some(e => e.t === 'warp' && Math.abs(e.x - t.x) + Math.abs(e.y - t.y) <= 2) && !C.list.some(p => Math.abs(p.x - t.x) + Math.abs(p.y - t.y) < 3));
-    const near = free.filter(t => t.d >= 5 && t.d <= 16);   /* a few always start close to where you walk in, so the city looks alive at once */
+    const spread = () => { let best = null, bd = -1; for (let k = 0; k < 14 && free.length; k++) { const t = free[Math.floor(Math.random() * free.length)], d = Math.min(99, ...C.list.map(p => Math.abs(p.x - t.x) + Math.abs(p.y - t.y))); if (d > bd) { bd = d; best = t; } } if (best) free.splice(free.indexOf(best), 1); return best; };   /* best of 14 random tiles = the one farthest from everybody already placed, so the cast spreads over the whole city */
     let guard = 0;
-    for (let k = 0; k < 3 && near.length && pool.length && C.list.length < CAST_N; k++) { const c = pool.splice(Math.floor(Math.random() * pool.length), 1)[0], t = near.splice(Math.floor(Math.random() * near.length), 1)[0]; free.splice(free.indexOf(t), 1); C.list.push({ id:c[0], x:t.x, y:t.y }); }
-    while (C.list.length < CAST_N && pool.length && free.length && guard++ < 40) {
-      const c = pool.splice(Math.floor(Math.random() * pool.length), 1)[0], i = Math.floor(Math.random() * free.length), t = free.splice(i, 1)[0];
-      C.list.push({ id:c[0], x:t.x, y:t.y }); }
+    while (C.list.length < CAST_N && pool.length && free.length && guard++ < 60) { const c = pool.splice(Math.floor(Math.random() * pool.length), 1)[0], t = spread(); if (t) C.list.push({ id:c[0], x:t.x, y:t.y }); }
     return C; }
   window.advCityObjs = function () {
     const m = ADV.m, S = ADV.S; if (!m || !S || !isCity(m) || ADV.ext) return;
@@ -45111,7 +45109,7 @@ function playComic(done) {
         tick.walk = 0.38; const w = m.ev.find(e => e.t === 'warp' && advMapById(e.to) && /^T\.O\.G/i.test(advMapById(e.to).name || ''));
         if (!w || !advGuideActive()) ADV.guideWalk = false;
         else if (Math.abs(oak.x - ADV.x) + Math.abs(oak.y - ADV.y) <= 6) { if (Math.abs(oak.x - w.x) + Math.abs(oak.y - w.y) <= 2) { ADV.guideWalk = false; oak.face = 'u'; } else { const s = pathStep(m, oak.x, oak.y, (x, y) => Math.abs(x - w.x) + Math.abs(y - w.y) === 2, free); if (s) stepObj(oak, s.x, s.y); else ADV.guideWalk = false; } } } }
-    for (const o of ADV.objs) if (o.e && o.e.cv && ADV.cast) { const p = ADV.cast.list.find(q => q.id === o.e.cv); if (p) { p.x = o.x; p.y = o.y; } }   /* remember where everybody is for the next rebuild */
+    for (const o of ADV.objs) if (o.e && o.e.cv && ADV.cast) { o.hx = o.x; o.hy = o.y; const p = ADV.cast.list.find(q => q.id === o.e.cv); if (p) { p.x = o.x; p.y = o.y; } }   /* remember where everybody is for the next rebuild */
     if (ADV.cast && performance.now() > ADV.cast.swapAt && !B) { ADV.cast.swapAt = performance.now() + SWAP_MS; const L = ADV.cast.list; if (L.length) { L.splice(Math.floor(Math.random() * L.length), 1); advBuildObjs(); } } };
 
   /* ---- drawing: name tags + the goal arrow ---- */
