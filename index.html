@@ -43804,8 +43804,14 @@ function playComic(done) {
 <!--/COMIC-->
 <script id="towerchat">
 /* =====================================================================================================
-   TOWER CITY CHAT  --  🌍 World + 🔒 Private   (v2: show off your Pokémon and items)
-   Uses the game's existing hub connection (HUB.ws), so it only works while you are in Tower City.
+   TOWER CITY CHAT  --  🌍 World + 🔒 Private   (v3: chat everywhere, kept for 24 hours)
+   Where you can chat:   Tower City .......... the game's own plaza connection (HUB.ws), as before
+                         every tower floor, the Ground Floor, the Pokémon Center, the PokéMart, the Memory Sanctuary
+                                            .... each has its OWN chat room on the hub (wss://<hub>/room/<id>, id = f12 | gf | center | mart | sanct).
+                                                 Rooms work like the plaza chat: World chat for everybody in the room, Private chat to one person, a list of who is here,
+                                                 and the same Pokémon / item cards. This script opens the room connection itself and closes it when you leave.
+   Chat is kept for 24 hours and then deletes itself: the hub stores the last 24 h of each room / plaza and sends it to whoever comes in; this script also drops private
+   messages older than 24 h from your device.
    Messages sent:   { t:'cw', pid, name, text }              -> World  (everyone in your plaza)
                     { t:'cp', to:<their sid>, pid, name, text } -> Private (one trainer)
    The hub (Cloudflare Worker) relays these two message types - checked against TowerOfGods-hub/src/index.js: its clean() only strips control chars and < >, max 120, so share codes pass untouched:
@@ -43820,8 +43826,9 @@ function playComic(done) {
   'use strict';
   if (window.__tcChat) return; window.__tcChat = true;
 
-  const MAXLEN = 120, GAP = 1500, KEEP = 60, STORE = 'tc_chat_v1', SHMAX = 118;
-  const st = { open:false, tab:'w', world:[], th:{}, cur:null, unW:0, last:0, vis:false, pick:null };
+  const MAXLEN = 120, GAP = 1500, KEEP = 60, STORE = 'tc_chat_v1', SHMAX = 118, DAY = 24 * 3600 * 1000;
+  const st = { open:false, tab:'w', world:[], th:{}, cur:null, unW:0, last:0, vis:false, pick:null, plKey:'', pl:null };
+  const ROOM = { id:'', want:'', ws:null, in:false, sid:'', peers:new Map(), nextT:0, tries:0, lostAt:0, full:false };   /* the room chat connection (floors, Pokémon Center, PokéMart, Memory Sanctuary) */
 
   /* ---------- helpers that touch the game (all guarded) ---------- */
   const G = {
@@ -43830,20 +43837,27 @@ function playComic(done) {
     S: () => { try { return ADV.S || null; } catch (e) { return null; } },
     me: () => { let pid = '', name = 'Trainer'; try { pid = advHubPid(); } catch (e) {}
       try { name = (ADV.S && ADV.S.name) || (prof && prof.name) || 'Trainer'; } catch (e) {} return { pid, name: String(name).slice(0, 20) }; },
-    online: () => { const h = G.hub(); return !!(h && h.in && h.ws && h.ws.readyState === 1); },
+    online: () => { try { if (G.inCity()) { const h = G.hub(); return !!(h && h.in && h.ws && h.ws.readyState === 1); } return !!(ROOM.in && ROOM.ws && ROOM.ws.readyState === 1); } catch (e) { return false; } },
     inCity: () => { try { return !!advInCity(); } catch (e) { return false; } },
-    send: o => { try { advHubSend(o); } catch (e) {} },
+    send: o => { try { if (G.inCity()) advHubSend(o); else if (ROOM.ws && ROOM.ws.readyState === 1) ROOM.ws.send(JSON.stringify(o)); } catch (e) {} },
     blocked: pid => { try { return !!advBlocked(pid); } catch (e) { return false; } },
     dnd: () => { try { return !!ADV.S.dnd; } catch (e) { return false; } },
     click: () => { try { SFX.click(); } catch (e) {} },
     toast: t => { try { toast(t); } catch (e) {} },
-    peers: () => { const h = G.hub(); return h && h.peers ? [...h.peers.values()] : []; },
+    peers: () => { if (G.inCity()) { const h = G.hub(); return h && h.peers ? [...h.peers.values()] : []; } return [...ROOM.peers.values()]; },
     peerByPid: pid => G.peers().find(p => p.pid === pid)
   };
 
   /* ---------- saved private threads (this device only) ---------- */
   try { const raw = JSON.parse(localStorage.getItem(STORE) || '{}'); if (raw && typeof raw === 'object') st.th = raw; } catch (e) {}
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify(st.th)); } catch (e) {} };
+  function prune(now) {   /* chat deletes itself after 24 hours: old private messages, empty old conversations and old lines of the room list */
+    let ch = false;
+    for (const pid in st.th) { const T = st.th[pid]; if (!T || !Array.isArray(T.msgs)) { delete st.th[pid]; ch = true; continue; }
+      const n = T.msgs.length; T.msgs = T.msgs.filter(m => now - (m.t || 0) < DAY); if (T.msgs.length !== n) ch = true;
+      if (!T.msgs.length && now - (T.at || 0) >= DAY) { delete st.th[pid]; ch = true; } }
+    const w = st.world.length; st.world = st.world.filter(m => now - (m.t || 0) < DAY); if (ch) save(); return ch || w !== st.world.length; }
+  prune(Date.now());
   const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
   const hue = s => { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
   const hhmm = t => { const d = new Date(t), n = new Date(), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); return d.toDateString() === n.toDateString() ? hm : (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hm; };   /* older messages (kept 24 h) also show the day */
@@ -43969,7 +43983,7 @@ function playComic(done) {
 
   const wrap = document.createElement('div'); wrap.id = 'tcChatWrap';
   wrap.innerHTML = `<div id="tcPanel">
-      <div id="tcTabs"><button data-k="w" class="on">🌍 World<span class="bd" id="tcBdW"></span></button><button data-k="p">🔒 Private<span class="bd" id="tcBdP"></span></button><button class="x" data-k="x" aria-label="Close">✕</button></div>
+      <div id="tcTabs"><button data-k="w" class="on"><span id="tcTabW">🌍 World</span><span class="bd" id="tcBdW"></span></button><button data-k="p">🔒 Private<span class="bd" id="tcBdP"></span></button><button class="x" data-k="x" aria-label="Close">✕</button></div>
       <div id="tcHead"><button data-k="back">←</button><b id="tcWho"></b><button data-k="blk">🚫 Block</button></div>
       <div id="tcBody"></div>
       <div id="tcPick"><div class="ph"><button data-k="pkt">🎴 Pokémon</button><button data-k="itt">🎒 Items</button><button class="cx" data-k="pkx" aria-label="Cancel">✕</button></div><div class="ps"><input id="tcQ" maxlength="30" autocomplete="off" placeholder="Search…"></div><div class="hint" id="tcPickHint"></div><div id="tcPickList"></div></div>
@@ -44057,11 +44071,11 @@ function playComic(done) {
     b.appendChild(ic); b.appendChild(g); b.appendChild(el('span', 'go', '›'));
     b.onclick = e => { e.stopPropagation(); G.click(); openPop(s, m.me ? 'you' : (m.name || 'a trainer')); };
     return b; }
-  const vipOf = pid => { try { return !!window.advVipOfPid(pid); } catch (e) { return false; } }, vipLogo = h => { try { return window.advVipLogo(h); } catch (e) { return '👑'; } };
+  const vipOf = pid => { try { if (window.advVipOfPid(pid)) return true; } catch (e) {} for (const P of ROOM.peers.values()) if (P.pid === pid) return !!P.vip; return false; }, vipLogo = h => { try { return window.advVipLogo(h); } catch (e) { return '👑'; } };
   const vipLine = m => { const d = el('div', 'tcsys vipann'); d.insertAdjacentHTML('afterbegin', vipLogo(15) + ' '); d.appendChild(el('b', '', 'VIP ' + m.name)); d.appendChild(document.createTextNode(m.self ? ' — you are logged in. Welcome!' : ' has logged in!')); return d; };
   const bubble = m => {
     const s = m.raw ? parseShare(m.raw) : null, d = el('div', 'tcm' + (m.me ? ' me' : '') + (s ? ' hs' : ''));
-    if (!m.me && m.name) { const n = el('span', 'n', m.name); if (vipOf(m.pid)) { n.classList.add('vipn'); n.insertAdjacentHTML('afterbegin', vipLogo(12) + ' '); } else n.style.color = hueCol(m.pid || m.name); d.appendChild(n); }
+    if (!m.me && m.name) { const n = el('span', 'n', m.name); if (m.v || vipOf(m.pid)) { n.classList.add('vipn'); n.insertAdjacentHTML('afterbegin', vipLogo(12) + ' '); } else n.style.color = hueCol(m.pid || m.name); d.appendChild(n); }
     if (s) { d.appendChild(chip(m, s)); d.appendChild(el('span', 'tt', hhmm(m.t))); return d; }
     d.appendChild(document.createTextNode(m.x)); d.appendChild(el('span', 't', hhmm(m.t))); return d; };
 
@@ -44080,14 +44094,16 @@ function playComic(done) {
     body.style.display = picking ? 'none' : 'flex'; pickEl.style.display = picking ? 'flex' : 'none';
     wrap.classList.toggle('pk', picking);
     wrap.querySelectorAll('#tcTabs [data-k="w"],#tcTabs [data-k="p"]').forEach(b => b.classList.toggle('on', b.dataset.k === st.tab));
+    const inRoom = !!st.pl && st.pl.kind === 'room'; $c('#tcTabW').textContent = inRoom ? '📍 ' + st.pl.tab : '🌍 World';
     const note = $c('#tcNote'); let nt = '';
-    if (!G.online()) nt = '⚠ Not connected to the plaza';
+    if (!G.online()) nt = inRoom ? (ROOM.full ? '⚠ This room is full right now — trying again soon' : '⚠ Not connected to this chat room') : '⚠ Not connected to the plaza';
     note.textContent = nt; note.style.display = nt ? 'block' : 'none';
     if (picking) return renderPick();
 
     if (st.tab === 'w') {
-      txt.placeholder = 'Say something to the plaza…';
-      if (!st.world.length) body.appendChild(el('div', 'tcsys', '🌍 World chat — everyone in your Tower City plaza can read this. Tap 🎴 to show off a Pokémon or item.'));
+      txt.placeholder = inRoom ? 'Say something ' + st.pl.at + '…' : 'Say something to the plaza…';
+      body.appendChild(el('div', 'tcsys', inRoom ? '📍 ' + st.pl.label + ' chat — everyone ' + st.pl.at + ' can read it. Messages are deleted after 24 hours.' : '🌍 World chat — everyone in your Tower City plaza can read this. Messages are deleted after 24 hours.'));
+      if (!st.world.length) body.appendChild(el('div', 'tcsys', 'Nobody has said anything yet. Tap 🎴 to show off a Pokémon or item.'));
       st.world.forEach(m => body.appendChild(m.sys ? (m.vip ? vipLine(m) : el('div', 'tcsys', m.x)) : bubble(m)));
       body.scrollTop = body.scrollHeight; st.unW = 0; badges(); return;
     }
@@ -44104,7 +44120,7 @@ function playComic(done) {
       const g = el('div', 'g'); g.appendChild(el('b', '', T.name)); g.appendChild(el('small', '', last ? (last.me ? 'You: ' : '') + last.x : '')); r.appendChild(g);
       if (T.un) r.appendChild(el('span', 'dot')); r.onclick = () => { G.click(); st.cur = pid; render(); }; body.appendChild(r); });
     const me = G.me().pid, near = G.peers().filter(p => p.pid && p.pid !== me && !G.blocked(p.pid));
-    body.appendChild(el('div', 'tch', 'Trainers in this plaza'));
+    body.appendChild(el('div', 'tch', inRoom ? 'Trainers ' + st.pl.at : 'Trainers in this plaza'));
     if (!near.length) body.appendChild(el('div', 'tcsys', 'Nobody else is here right now.'));
     near.slice(0, 30).forEach(p => { const r = el('button', 'tcrow'), g = el('div', 'g'); g.appendChild(el('b', '', p.name || 'Trainer')); g.appendChild(el('small', '', 'Tap to message')); r.appendChild(g);
       r.onclick = () => { G.click(); openPm(p.pid, p.name); }; body.appendChild(r); });
@@ -44115,7 +44131,7 @@ function playComic(done) {
   function renderPick() {
     const P = st.pick, S = G.S(), q = (P.q || '').toLowerCase(), list = pickList; list.textContent = '';
     wrap.querySelectorAll('#tcPick .ph [data-k="pkt"],#tcPick .ph [data-k="itt"]').forEach(b => b.classList.toggle('on', b.dataset.k === (P.k === 'pk' ? 'pkt' : 'itt')));
-    const dest = st.tab === 'w' ? 'the World chat' : 'your private chat with ' + ((st.th[st.cur] || {}).name || 'them');
+    const dest = st.tab === 'w' ? (st.pl && st.pl.kind === 'room' ? 'the ' + st.pl.label + ' chat' : 'the World chat') : 'your private chat with ' + ((st.th[st.cur] || {}).name || 'them');
     $c('#tcPickHint').textContent = 'Tap one to show it in ' + dest + '. Everyone can tap it to see the details.';
     if (!S) { list.appendChild(el('div', 'tcsys', 'Your save is not loaded yet.')); return; }
     if (P.k === 'pk') {
@@ -44166,7 +44182,7 @@ function playComic(done) {
     if (st.tab === 'w') { G.send({ t: 'cw', pid: me.pid, name: me.name, text }); addWorld(msg); }
     else if (st.cur) {
       const P = G.peerByPid(st.cur);
-      if (!P) { addPm(st.cur, '', { sys: 1, x: '⚠ They are not in this plaza right now', t: now }); return 'off'; }
+      if (!P) { addPm(st.cur, '', { sys: 1, x: '⚠ They are not here right now', t: now }); return 'off'; }
       G.send({ t: 'cp', to: P.sid, pid: me.pid, name: me.name, text }); addPm(st.cur, P.name, { me: 1, x: msg.x, t: now, raw: msg.raw });
     } else return false;
     st.last = now; return true;
@@ -44188,7 +44204,7 @@ function playComic(done) {
     if (!x || !pid || pid === me.pid || G.blocked(pid)) return;
     if (d.t === 'cw' && d.i) { st.wi = st.wi || new Set(); if (st.wi.has(d.i)) return; st.wi.add(d.i); }
     const t = (d.t === 'cw' && +d.ts) || Date.now(), extra = sh ? { raw: rawT.slice(0, 200) } : {};
-    if (d.t === 'cw') { addWorld(Object.assign({ x, t, name, pid }, d.i ? { i: d.i } : {}, extra)); }
+    if (d.t === 'cw') { addWorld(Object.assign({ x, t, name, pid }, d.i ? { i: d.i } : {}, d.v ? { v: 1 } : {}, extra)); }
     else { addPm(pid, name, Object.assign({ x, t }, extra)); if (!G.dnd() && !(st.open && st.tab === 'p' && st.cur === pid)) G.toast('💬 ' + name + ': ' + x); }
     if (st.open && !st.pick) render(); else badges();
   }
@@ -44198,9 +44214,40 @@ function playComic(done) {
     const me = G.me(), L = Array.isArray(d.list) ? d.list.slice(-150) : [], H = []; st.wi = new Set();
     for (const e of L) { if (!e || typeof e !== 'object') continue; const pid = clean(e.pid, 16), rawT = e.text == null ? '' : String(e.text), sh = parseShare(rawT.slice(0, 200)), x = sh ? sh.label : clean(e.text, MAXLEN), mine = pid === me.pid;
       if (!x || !pid || (!mine && G.blocked(pid)) || (e.i && st.wi.has(e.i))) continue; if (e.i) st.wi.add(e.i);
-      H.push(Object.assign({ x, t: +e.ts || Date.now(), name: clean(e.name, 20) || 'Trainer', pid }, e.i ? { i: e.i } : {}, mine ? { me: 1 } : {}, sh ? { raw: rawT.slice(0, 200) } : {})); }
+      H.push(Object.assign({ x, t: +e.ts || Date.now(), name: clean(e.name, 20) || 'Trainer', pid }, e.i ? { i: e.i } : {}, e.v ? { v: 1 } : {}, mine ? { me: 1 } : {}, sh ? { raw: rawT.slice(0, 200) } : {})); }
     st.world = H.concat(st.world.filter(m => m.sys)).sort((a, b) => (a.t || 0) - (b.t || 0)).slice(-150);   /* the hub's list replaces earlier world messages (it includes your own); system lines stay */
     if (st.open && !st.pick) render(); }
+
+  /* ---------- chat rooms: every floor, the Ground Floor, the Pokémon Center, the PokéMart and the Memory Sanctuary ---------- */
+  function roomRaw() {   /* the chat room of the place you are standing in (null = none, or Tower City, which has its own plaza chat) */
+    try { const A = ADV, m = A && A.m; if (!m || !A.S || A.ext) return null; const dv = document.getElementById('adv'); if (dv && dv.hidden) return null;
+      const nm = String(m.name || ''); if (/^Tower City/i.test(nm)) return null;
+      if (m.id === 'memsanct') return { id:'sanct', label:'Memory Sanctuary', tab:'Sanctuary', at:'in the Memory Sanctuary' };
+      if (/pok[eé]mon\s*cent(er|re)/i.test(nm)) return { id:'center', label:'Pokémon Center', tab:'Center', at:'in the Pokémon Center' };
+      if (/pok[eé]\s*mart/i.test(nm)) return { id:'mart', label:'PokéMart', tab:'Mart', at:'in the PokéMart' };   /* also matches the map's "Insde Pokemart" */
+      if (/ground\s*floor/i.test(nm)) return { id:'gf', label:'Ground Floor', tab:'Ground', at:'on the Ground Floor' };
+      const f = Math.floor(+m.floor); if (f >= 1 && f <= 999) return { id:'f' + f, label:'Floor ' + f, tab:'Floor ' + f, at:'on Floor ' + f };   /* a Sanctum (floor + 0.5) shares its floor's room */
+    } catch (e) {} return null; }
+  function roomClose() { const w = ROOM.ws; ROOM.ws = null; ROOM.in = false; ROOM.peers = new Map(); ROOM.id = ''; ROOM.sid = ''; ROOM.full = false; ROOM.tries = 0; ROOM.nextT = 0; if (w) { try { w.onopen = w.onmessage = w.onclose = w.onerror = null; w.close(); } catch (e) {} } }
+  function roomOpen(id) {
+    let url = ''; try { url = String(ADV_HUB_URL || '').replace(/\/$/, '') + '/room/' + id; } catch (e) {} if (!/^wss?:\/\//.test(url)) return;
+    let ws; try { ws = new WebSocket(url); } catch (e) { ROOM.nextT = performance.now() + 30000; return; }
+    ROOM.ws = ws; ROOM.id = id; ROOM.in = false; ROOM.peers = new Map(); ROOM.sid = '';
+    ws.onopen = () => { if (ROOM.ws !== ws) return; const me = G.me(); let vip = 0, vfx = ''; try { vip = advVip() ? 1 : 0; vfx = advVipFx(); } catch (e) {} try { ws.send(JSON.stringify({ t:'hi', pid:me.pid, name:me.name, vip, vfx })); } catch (e) {} };
+    ws.onmessage = ev => { if (ROOM.ws !== ws) return; let d; try { d = JSON.parse(ev.data); } catch (e) { return; } try { roomMsg(d); } catch (e) { console.warn('chat room', e); } };
+    ws.onclose = () => { if (ROOM.ws !== ws) return; ROOM.ws = null; ROOM.in = false; ROOM.peers = new Map(); ROOM.sid = ''; ROOM.id = ''; ROOM.nextT = performance.now() + (ROOM.full ? 20000 : Math.min(30000, 2500 * Math.pow(2, Math.min(ROOM.tries++, 4)))); if (st.open) render(); };   /* try again: soon, then less often */
+    ws.onerror = () => { try { ws.close(); } catch (e) {} }; }
+  const roomPeer = p => p && typeof p === 'object' && p.sid ? { sid:clean(p.sid, 20), pid:clean(p.pid, 24), name:clean(p.name, 20) || 'Trainer', vip:p.vip ? 1 : 0, vfx:clean(p.vfx, 8) } : null;
+  function roomMsg(d) {
+    switch (d && d.t) {
+      case 'you': ROOM.sid = clean(d.sid, 20); break;
+      case 'all': { ROOM.in = true; ROOM.tries = 0; ROOM.full = false; ROOM.peers = new Map(); const me = G.me().pid; for (const p of (Array.isArray(d.list) ? d.list : [])) { const q = roomPeer(p); if (q && q.pid !== me) ROOM.peers.set(q.sid, q); } if (st.open) render(); break; }
+      case 'join': { const q = roomPeer(d.p); if (q) { ROOM.peers.set(q.sid, q); if (q.vip && !G.blocked(q.pid) && typeof window.tcChatVip === 'function') try { window.tcChatVip(q.name, false); } catch (e) {} if (st.open && st.tab === 'p' && !st.cur && !st.pick) render(); } break; }
+      case 'leave': ROOM.peers.delete(String(d.sid)); if (st.open && st.tab === 'p' && !st.cur && !st.pick) render(); break;
+      case 'pf': { const q = roomPeer(d.p); if (q && ROOM.peers.has(q.sid)) ROOM.peers.set(q.sid, q); break; }
+      case 'cw': case 'cp': onMsg(d); break;
+      case 'cwh': onHist(d); break;
+      case 'full': ROOM.full = true; if (st.open) render(); break; } }
 
   /* intercept the hub's incoming messages: chat is ours, everything else goes on to the game */
   try { const orig = window.advHubMsg;
@@ -44305,16 +44352,25 @@ function playComic(done) {
       try { const S = ADV.S; S.blocked = S.blocked || {}; S.blocked[st.cur] = T.name; advSave(); } catch (er) {} delete st.th[st.cur]; st.cur = null; save(); G.toast('Blocked'); render(); } });
 
   /* ---------- called by the game every frame ---------- */
-  let lastN = -1, lastPlace = 0;
+  let lastN = -1, lastPlace = 0, lastPrune = 0;
   window.tcChatSync = function () {
-    const on = G.online() && G.inCity();
+    const now = performance.now(); let pl = null, city = false;
+    try { city = G.inCity(); } catch (e) {} if (city) pl = { kind:'city', key:'city' };
+    /* which room should we be connected to? (kept during a battle, so wild fights do not drop the connection) */
+    const rr = city ? null : roomRaw(); let hubOn = false; try { hubOn = !!ADV_HUB_URL && !advSim(); } catch (e) {}
+    if (rr && hubOn) { ROOM.lostAt = 0; if (ROOM.want !== rr.id) { ROOM.want = rr.id; ROOM.nextT = 0; ROOM.tries = 0; ROOM.full = false; }   /* a different room: its retry timer starts fresh */
+      if (ROOM.id && ROOM.id !== rr.id) roomClose(); if (!ROOM.ws && now > ROOM.nextT) roomOpen(rr.id); }
+    else if (ROOM.ws || ROOM.id) { if (!ROOM.lostAt) ROOM.lostAt = now; else if (now - ROOM.lostAt > 5000) roomClose(); }   /* left the room: let go after 5 s (a short detour keeps the connection) */
+    if (!pl && rr) { let ui = false; try { ui = !!ADV.onMap && !ADV.B; } catch (e) {} if (ui) pl = Object.assign({ kind:'room', key:rr.id }, rr); }   /* no chat button while a battle is on */
+    if (pl && pl.key !== st.plKey) { st.plKey = pl.key; st.pl = pl; st.world = []; st.wi = new Set(); st.unW = 0; st.cur = null; st.pick = null; if (st.open) render(); else badges(); }   /* a new place has its own World chat */
+    const on = !!pl && G.online();
     if (on !== st.vis) { st.vis = on; wrap.style.display = on ? 'block' : 'none'; if (on) place(); if (!on) setOpen(false); }
-    if (on) { const now = performance.now(); if (now - lastPlace > 400) { lastPlace = now; place(); } }
+    if (on) { if (now - lastPlace > 400) { lastPlace = now; place(); } }
+    if (now - lastPrune > 60000) { lastPrune = now; if (prune(Date.now()) && st.open && !st.pick) render(); }   /* messages older than 24 h disappear */
     if (on && st.open && st.tab === 'p' && !st.cur && !st.pick) { const n = G.peers().length; if (n !== lastN) { lastN = n; render(); } }
   };
   place(); badges();
 })();
-
 </script>
 <style id="rphoneFit">
 /* Rotom Phone in portrait: fill the whole screen, centred (the panel's own padding used to push the 100vw phone off to the right) */
