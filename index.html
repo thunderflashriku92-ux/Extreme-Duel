@@ -38758,7 +38758,7 @@ function advTalk(o) { const e = o.e, who = e.name, S = ADV.S; ADV.sp = o; if (e.
   if (e.t === 'evcoach') { ADV.sp = null; return advEvCoach(); }
   if (e.t === 'portal' && e.to === 'evback') { ADV.sp = null; const b = S.evBack, t = b && advMapById(b.map); if (t) advTeleport(t, b.x, b.y); return; }
   if (e.t === 'portal' && e.to === '__mem') { ADV.sp = null; return advMemMenu(); }
-  if (e.t === 'portal') { ADV.sp = null; return advSay(advPages(e.text), () => { if (e.to === '__origin') { const t = advOriginMap(); advTeleport(t, t.origin.back.x, t.origin.back.y - 3); }
+  if (e.t === 'portal') { ADV.sp = null; return advSay(advPages(e.text), () => { if (e.to === '__origin' && !(S.hof && S.hof.done) && typeof hofCeremony === 'function') return hofCeremony(); if (e.to === '__origin') { const t = advOriginMap(); advTeleport(t, t.origin.back.x, t.origin.back.y - 3); }
     else { const t = advMapById(S.t100 && S.t100.map); if (t) { const n = [[0, 1], [1, 0], [-1, 0], [0, -1]].map(([dx, dy]) => [S.t100.x + dx, S.t100.y + dy]).find(([x, y]) => advWalkable(t, x, y)) || [S.reach[t.id].x, S.reach[t.id].y]; advTeleport(t, n[0], n[1]); } } }); }
   o.face = ADV_OPP[ADV.dir];
   if (e.t === 'trainer') return S.beaten[o.key] ? advSay(advPages(e.after || e.lose || '…', who)) : advTrainer(o);
@@ -39529,7 +39529,7 @@ function advTop100() { const S = ADV.S, m = ADV.m; if (m.floor !== 100 || !S.kc)
   const P0 = S.t100; if (!S.kc.done.volo3) { const k = advKcById('volo3'); if (!k) return; const e = advKcEv(k, 100); e.team = ADV_VOLO_TEAM; e.myths = null; e.myth = null;
     e.before = (S.kc.done.volo2 ? "Volo: Ah, there you are, my friend! Thank you for climbing all this way — you've opened every door for me." : "Volo: Oh! A challenger, all the way up here? Volo, at your service… or rather, at Arceus's.") + "\n\nVolo: The god above will answer only to ME. I've trained these Pokémon for years to make sure of it.\n\nVolo: Now… out of my way!";
     ADV.objs.push({ e, key:'kc:volo3', x:P0.x, y:P0.y, px:P0.x, py:P0.y, face:'d', lookT:1 }); return; }
-  ADV.objs.push({ e:{ t:'portal', to:'__origin', text:'A pillar of light pours down from the top of the Tower…\n\nStep into the Hall of Origin?' }, key:'portal100', x:P0.x, y:P0.y, px:P0.x, py:P0.y, face:'d' }); }
+  ADV.objs.push({ e:{ t:'portal', to:'__origin', text:(S.hof && S.hof.done) ? 'A pillar of light pours down from the top of the Tower…\n\nStep into the Hall of Origin?' : 'A pillar of light pours down from the top of the Tower…\n\nBut the light flickers. The Tower wants to know who you are before it lets you pass.' }, key:'portal100', x:P0.x, y:P0.y, px:P0.x, py:P0.y, face:'d' }); }
 let ADV_ORIGIN = null;
 function advOriginMap() { if (ADV_ORIGIN) return ADV_ORIGIN; const w = 15, h = 20, N = w * h, g = new Array(N).fill(-1), c = new Array(N).fill(1), z = new Array(N).fill(-1), RW = [[1233, 1234], [1261, 1262]];
   const open = (x, y) => { const i = y * w + x; g[i] = RW[y % 2][x % 2]; c[i] = 0; };
@@ -39693,7 +39693,7 @@ function advTrainer(o) { const e = o.e, team = advParseTeam(e.team).slice(e.kc ?
   if (e.kc && e.scene) return advSay(advPages(e.scene.replace(/\{player\}/g, ADV.S.name || 'you'), who), () => { ADV.S.kc.done[e.kc] = 1; advFade(0.3); ADV.objs = ADV.objs.filter(q => q !== o); advSave(); });
   if (!team.length) return advSay(advPages(e.before || '…', who));
   if (e.kc) team.forEach(t => t.kc = 1);
-  if (e.kc === 'volo3') { team.length = 0; for (const v of ADV_VOLO_SETS) team.push({ id:v.id, lv:100, kc:1, mon:advVoloMon(v) }); }
+  if (e.kc === 'volo3') { team.length = 0; for (const v of ADV_VOLO_SETS) team.push({ id:v.id, lv:100, kc:1, mon:advVoloMon(v) }); if (typeof hofPre === 'function' && !(ADV.S.hof && ADV.S.hof.pre)) return hofPre(e, () => advBattle('trainer', team, { o })); }
   if ((ADV.m && ADV.m.sky) || e.sky) {   /* sky floors: the trainer always lets you pick the arena */
     const ask = () => advAsk(`${who}: Where shall we battle?`, ['Normal battle', advSkyAny() ? '☁ Sky Arena battle' : '☁ Sky Arena (needs a Flying Pokémon)'], i => {
       if (i === 1 && !advSkyAny()) return advSay(['☁ Only Flying-type and Levitate Pokémon can fight in the Sky Arena — you don\'t have a healthy one in your party.'], ask);
@@ -39898,7 +39898,7 @@ function advEndRest2(out, B) {
     else if (B.kind === 'wild') { advTip('gear', 'Nice! Give Mega Stones, Z-Crystals or the Dynamax Band to your Pokémon in Bag → Held to use them in battle. Auto Battle can grind for you too — but floor bosses must be fought by hand!'); const q = B.ctx.q, w = B.foes[0]; ADV.catch = { id:w.id, lv:w.lv, mon:w, x:q.x, y:q.y, tries:3, anim:null }; advCatchUI(); advTip('catch', 'It fainted! Throw as many Poké Balls as you like. Better balls catch more easily, and legendaries are hard!'); advSay([`The wild ${ROSTER[w.id].name} fainted!`, ...B.log, 'Throw a Poké Ball to catch it!']); }
     else { const o = B.ctx.o, e = o.e; if (!e.evStat && !S.beaten[o.key]) try { advTPGain(advTPts(o), `${e.name || 'Trainer'} (${ADV_TIERS[advTRank(o)].n})`); } catch (er) {} if (!e.evStat) S.beaten[o.key] = 1; try { if (!e.evStat) advFloorNote(ADV.m); } catch (er) {} const pz = advPrize(e.prize) * (advTwist() === 'gold' ? 2 : 1); S.money += pz; const capM = advRaiseCap(e.cap) || advGateCap(e); ADV.sp = o;
       const kw = e.kc ? advKcWin(o) : [];
-      advSay([...advPages(e.lose, e.name || 'Trainer'), pz ? `You got ₽${pz.toLocaleString()} for winning!${advVip() ? ' 👑' : ''}` : '', ...kw, capM, ...B.log], () => { if (e.vanish === 'vanish') { advFade(0.3); ADV.objs = ADV.objs.filter(q => q !== o); } }); }
+      advSay([...advPages(e.lose, e.name || 'Trainer'), pz ? `You got ₽${pz.toLocaleString()} for winning!${advVip() ? ' 👑' : ''}` : '', ...kw, capM, ...B.log], () => { if (e.vanish === 'vanish') { advFade(0.3); ADV.objs = ADV.objs.filter(q => q !== o); } if (e.kc === 'volo3' && typeof hofAfterWin === 'function') hofAfterWin(); }); }
     advSave();
 }
 /* end of battle: every party Pokémon's EXP bar fills up; level-ups wrap the bar and bump the level (tap once to skip, again to go on) */
@@ -41382,8 +41382,8 @@ async function advScoreUp() { const S = ADV.S; if (!S || advSim()) return; try {
 function advCloudTick() { if (!ADV.S || ADV_BETA === undefined) return; clearTimeout(ADV_CLOUD.t); ADV_CLOUD.t = setTimeout(() => { advCloudUp(); if (Date.now() - ADV_CLOUD.sLast > 120000) advScoreUp(); }, 8000); }
 /* Rankings app: Tower boards + the ranked ladder */
 function advRankApp(by) { by = by || 'floor'; const tabs = [['floor', '🗼 Floor'], ['dex', '📖 Pokédex'], ['shiny', '✨ Shinies'], ['alpha', '👑 Alphas']], col = { floor:'Floor', dex:'Caught', shiny:'Shinies', alpha:'Alphas' }[by];
-  const draw = (body) => advPanel(`<h3>🏆 Rankings</h3><div class="acts" style="justify-content:flex-start;flex-wrap:wrap;margin:0 0 8px">${tabs.map(([k, l]) => `<button class="ab${k === by ? ' go' : ''}" data-r="${k}">${l}</button>`).join('')}<button class="ab" data-r="ranked">⚔️ Ranked</button></div>${body}<div class="acts"><button class="ab go" data-r="x">Back</button></div>`,
-    B => B.onclick = e => { const t = e.target.closest('[data-r]'); if (!t) return; SFX.click(); const k = t.dataset.r; if (k === 'x') return advPhone(); if (k === 'ranked') return advRklBoard(); advRankApp(k); });
+  const draw = (body) => advPanel(`<h3>🏆 Rankings</h3><div class="acts" style="justify-content:flex-start;flex-wrap:wrap;margin:0 0 8px">${tabs.map(([k, l]) => `<button class="ab${k === by ? ' go' : ''}" data-r="${k}">${l}</button>`).join('')}<button class="ab" data-r="ranked">⚔️ Ranked</button><button class="ab" data-r="hof">🏛 Hall of Fame</button></div>${body}<div class="acts"><button class="ab go" data-r="x">Back</button></div>`,
+    B => B.onclick = e => { const t = e.target.closest('[data-r]'); if (!t) return; SFX.click(); const k = t.dataset.r; if (k === 'x') return advPhone(); if (k === 'ranked') return advRklBoard(); if (k === 'hof') return hofBoard(); advRankApp(k); });
   draw('<p style="color:#aaa;font-size:13px">Loading…</p>');
   (async () => { try { await advLbReady(); await advScoreUp(); const d = await LB.call(`/tower/top?board=${encodeURIComponent(LB_BOARD)}&by=${by}&me=${encodeURIComponent(prof.lbId || '')}`);
       if (!ADV.panel) return; const rows = d.rows || [];
@@ -42418,10 +42418,11 @@ function advDexEntry(id) { const r = ROSTER[id], d = (ADV.S.dex || {})[id], hab 
     <div class="acts"><button class="ab go" data-x="1">Back</button></div>`, B => B.onclick = e => { if (e.target.dataset.x) advPokedex(); }); }
 function advMapApp() { const m = ADV.m, sc = Math.max(2, Math.min(8, Math.floor(300 / Math.max(m.w, m.h))));
   advPanel(`<h3>Map · ${m.rest ? 'Ground Floor · ' : m.floor > 0 ? 'Floor ' + m.floor + ' · ' : ''}${esc(m.name)}</h3><canvas id="advMini" width="${m.w * sc}" height="${m.h * sc}" style="width:100%;max-width:${m.w * sc}px;image-rendering:pixelated;border-radius:8px;display:block;margin:0 auto"></canvas>
-    <p style="font-size:12px;color:#aaa">🔴 you · 🟣 doors & stairs you've found · ⚫ sealed · 🟠 trainers not beaten yet · 🟡 Totem</p><p style="margin:8px 0 4px"><b>All areas</b></p>${ADV.P.maps.filter(q => !(q.floor > 0) || (ADV.S.reach && ADV.S.reach[q.id])).sort((a, b) => (a.floor || 0) - (b.floor || 0)).map(q => `<div style="font-size:13px">${q === m ? '📍' : '•'} ${q.floor > 0 ? 'F' + q.floor + ' · ' : q.rest ? 'GF · ' : ''}${esc(q.name)}${advParseWild(q.wild).length ? ' <small style="color:#aaa">(wild Pokémon)</small>' : ''}</div>`).join('')}
+    <p style="font-size:12px;color:#aaa">🔴 you · 🟣 doors & stairs you've found · ⚫ sealed · 🟠 trainers not beaten yet · 🟡 Totem · 🔹 items on the floor</p><p style="margin:8px 0 4px"><b>All areas</b></p>${ADV.P.maps.filter(q => !(q.floor > 0) || (ADV.S.reach && ADV.S.reach[q.id])).sort((a, b) => (a.floor || 0) - (b.floor || 0)).map(q => `<div style="font-size:13px">${q === m ? '📍' : '•'} ${q.floor > 0 ? 'F' + q.floor + ' · ' : q.rest ? 'GF · ' : ''}${esc(q.name)}${advParseWild(q.wild).length ? ' <small style="color:#aaa">(wild Pokémon)</small>' : ''}</div>`).join('')}
     <div class="acts"><button class="ab go" data-x="1">Back</button></div>`, B => { const cv = B.querySelector('#advMini'), x = cv.getContext('2d');
       for (let y = 0; y < m.h; y++) for (let X = 0; X < m.w; X++) { const k = advColl(m, X, y); x.fillStyle = { walk:'#7cc98a', grass:'#3f9a52', water:'#4a8fe0', solid:'#2b3a32', ld:'#c9a46a', ll:'#c9a46a', lr:'#c9a46a' }[k] || '#2b3a32'; x.fillRect(X * sc, y * sc, sc, sc); }
       for (const e of m.ev) { if (e.t === 'warp' && (!(m.floor > 0) || (ADV.S.found || {})[m.id + ':' + e.x + ':' + e.y])) { x.fillStyle = advWarpOpen(m, e) ? '#b05aff' : '#777'; x.fillRect(e.x * sc, e.y * sc, sc, sc); } if (e.t === 'trainer' && !ADV.S.beaten[m.id + ':' + e.x + ':' + e.y]) { x.fillStyle = '#ff8a2a'; x.fillRect(e.x * sc, e.y * sc, sc, sc); } }
+      for (const o of ADV.objs) { const e = o.e; if (!e || e.t !== 'item' || e.hidden || (ADV.S.items || {})[o.key || (m.id + ':' + e.x + ':' + e.y)]) continue; x.fillStyle = '#ffffff'; x.fillRect(e.x * sc, e.y * sc, sc, sc); x.fillStyle = '#19d3ff'; const q = Math.max(1, Math.floor(sc / 4)); x.fillRect(e.x * sc + q, e.y * sc + q, sc - 2 * q, sc - 2 * q); }   /* items on the floor */
       if (A3.fog && A3.fog.m === m) { const sn = A3.fog.seen; for (let i = 0; i < m.w * m.h; i++) if (!sn[i]) { x.fillStyle = '#0b0b16'; x.fillRect((i % m.w) * sc, ((i / m.w) | 0) * sc, sc, sc); } }   /* only places you've seen are on the map */
       { const T = advTotem(m); if (T && T.seen) { x.fillStyle = '#ffd166'; x.beginPath(); x.arc((T.x + 0.5) * sc, (T.y + 0.5) * sc, Math.max(3, sc * 1.1), 0, 7); x.fill(); } }
       x.fillStyle = '#ff2b2b'; x.beginPath(); x.arc((ADV.x + 0.5) * sc, (ADV.y + 0.5) * sc, Math.max(2, sc * 0.8), 0, 7); x.fill();
@@ -45139,6 +45140,156 @@ function playComic(done) {
     const g = goalTarget(); if (g) { const t = performance.now() / 1000, a = scr(g.x + 0.5, 1.9 + Math.sin(t * 4) * 0.12, g.y + 0.5), f = scr(g.x + 0.5, 0.05, g.y + 0.5), s = Math.max(8, Math.abs(scr(g.x + 1.5, 0, g.y + 0.5).x - f.x));
       ctx.save(); ctx.strokeStyle = 'rgba(255,215,106,' + (0.55 + 0.35 * Math.sin(t * 4)) + ')'; ctx.lineWidth = 2.5 * dpr; ctx.beginPath(); ctx.ellipse(f.x, f.y, s * 0.55 + Math.sin(t * 3) * s * 0.06, s * 0.3, 0, 0, 7); ctx.stroke();
       ctx.fillStyle = '#ffd76a'; ctx.strokeStyle = '#7a4a12'; ctx.lineWidth = 2 * dpr; ctx.beginPath(); ctx.moveTo(a.x - s * 0.28, a.y - s * 0.4); ctx.lineTo(a.x + s * 0.28, a.y - s * 0.4); ctx.lineTo(a.x, a.y); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); } };
+})();
+
+</script>
+<script id="hof">
+/* ================= Endgame: Volo cutscenes, Hall of Fame registration, public Hall of Fame board ================= */
+(function () {
+  if (window.__hof) return; window.__hof = 1;
+  const css = document.createElement('style');
+  css.textContent = `
+#hofC{position:fixed;inset:0;z-index:99990;display:none;font-family:system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none;overflow:hidden}
+#hofC.on{display:block}
+#hofC .bg{position:absolute;inset:0;transition:background 1.2s ease}
+#hofC .bar{position:absolute;left:0;right:0;height:11vh;background:#000;z-index:2}#hofC .bar.t{top:0}#hofC .bar.b{bottom:0}
+#hofC .fl{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:3}
+#hofC .ttl{position:absolute;left:0;right:0;top:36%;text-align:center;z-index:4;padding:0 20px;animation:hofIn 1.2s ease both}
+#hofC .ttl b{display:block;font:900 clamp(28px,7vw,64px)/1.1 Georgia,serif;letter-spacing:.14em;text-shadow:0 0 24px #ffd76a}
+#hofC .ttl small{display:block;margin-top:12px;font:600 clamp(13px,2.4vw,19px)/1.4 system-ui;letter-spacing:.3em;opacity:.85}
+#hofC .box{position:absolute;left:50%;bottom:14vh;transform:translateX(-50%);width:min(680px,94vw);z-index:4;background:#0b0e1ccc;border:2px solid #ffd76a88;border-radius:14px;padding:14px 18px 20px;box-shadow:0 10px 40px #000a}
+#hofC .box .nm{font:800 14px system-ui;letter-spacing:.08em;color:#ffd76a;margin-bottom:6px}
+#hofC .box .tx{font:600 clamp(15px,2.6vw,19px)/1.55 system-ui;min-height:3.1em;white-space:pre-wrap}
+#hofC .box .ar{position:absolute;right:14px;bottom:6px;color:#ffd76a;animation:hofBlink 1s infinite}
+#hofC .skip{position:absolute;right:12px;top:calc(11vh + 8px);z-index:5;background:#0008;border:1px solid #fff4;color:#fff;border-radius:999px;padding:5px 12px;font:700 12px system-ui;cursor:pointer}
+#hofC.shake{animation:hofShake .5s linear}
+@keyframes hofIn{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes hofBlink{50%{opacity:.2}}
+@keyframes hofShake{0%,100%{transform:none}15%{transform:translate(-9px,5px)}30%{transform:translate(8px,-6px)}45%{transform:translate(-6px,-4px)}60%{transform:translate(7px,6px)}80%{transform:translate(-4px,3px)}}
+#hofReg{position:fixed;inset:0;z-index:99995;display:none;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 20%,#3a2c0acc,#05060df2 70%);padding:12px;box-sizing:border-box;font-family:system-ui,sans-serif;color:#fff}
+#hofReg.on{display:flex}
+#hofReg .card{width:min(560px,100%);max-height:96vh;overflow:auto;background:linear-gradient(170deg,#1b2140,#0e1124);border:2px solid #ffd76a;border-radius:18px;padding:18px 18px 16px;box-shadow:0 0 50px #ffd76a44}
+#hofReg h2{margin:0 0 2px;text-align:center;font:900 24px Georgia,serif;letter-spacing:.14em;color:#ffd76a}
+#hofReg .sub{text-align:center;font:600 12.5px system-ui;opacity:.8;margin:0 0 12px}
+.hofTeam{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 12px}
+.hofTeam div{background:#ffffff10;border-radius:12px;padding:6px 2px;text-align:center;font:700 11.5px/1.3 system-ui}
+.hofTeam img{width:56px;height:56px;image-rendering:pixelated;object-fit:contain;display:block;margin:0 auto}
+.hofTeam small{display:block;opacity:.7;font-weight:600}
+#hofReg label{display:block;font:700 12px system-ui;color:#ffd76a;margin:8px 0 3px}
+#hofReg input{width:100%;box-sizing:border-box;padding:11px;border-radius:10px;border:2px solid #fff3;background:#0b0e18;color:#fff;font:700 17px system-ui}
+#hofReg .acts{display:flex;gap:8px;margin-top:14px}
+#hofReg button{flex:1;padding:12px;border-radius:12px;border:0;font:800 15px system-ui;cursor:pointer;background:#ffffff18;color:#fff}
+#hofReg button.go{background:linear-gradient(180deg,#ffe08a,#e8a923);color:#2a1b00}
+#hofReg button:disabled{opacity:.5}
+#hofReg .note{font:600 11.5px/1.4 system-ui;opacity:.7;margin:10px 0 0;text-align:center}
+.hofRow{display:flex;align-items:center;gap:8px;padding:8px;border-radius:10px;margin:4px 0;background:#ffffff0d}
+.hofRow.me{background:#ffd76a30;outline:1px solid #ffd76a}
+.hofRow .no{width:38px;text-align:right;font:900 14px Georgia,serif;color:#ffd76a}
+.hofRow img.av{width:34px;height:34px;image-rendering:pixelated;object-fit:contain}
+.hofRow .mid{flex:1;min-width:0}.hofRow .mid b{display:block;font-size:14px}.hofRow .mid i{display:block;font:italic 600 11.5px system-ui;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hofRow .pt{display:flex;gap:0}.hofRow .pt img{width:26px;height:26px;image-rendering:pixelated;object-fit:contain}
+`;
+  document.head.appendChild(css);
+  const BG = {
+    dusk:'linear-gradient(180deg,#1a1033,#4a2a5e 60%,#c2603a)', storm:'linear-gradient(180deg,#05060d,#1b1f3a 55%,#2a1030)', void:'radial-gradient(ellipse at 50% 40%,#20104a,#000 75%)',
+    gold:'radial-gradient(ellipse at 50% 35%,#fff2b0,#e8a923 45%,#3a2200)', white:'#fff', dawn:'linear-gradient(180deg,#0c1d4a,#5a7bd0 55%,#ffd9a0)', night:'linear-gradient(180deg,#02030a,#0c1230)' };
+  const $c = () => { let c = document.getElementById('hofC'); if (c) return c; c = document.createElement('div'); c.id = 'hofC';
+    c.innerHTML = '<div class="bg"></div><div class="bar t"></div><div class="bar b"></div><div class="fl"></div><div class="ttl"></div><div class="box"><div class="nm"></div><div class="tx"></div><span class="ar">▼</span></div><button class="skip">Skip ▶▶</button>'; document.body.appendChild(c); return c; };
+  const pn = () => { const S = window.ADV && ADV.S; return (S && S.name) || (typeof prof !== 'undefined' && prof.name) || 'Trainer'; };
+  const R = s => String(s).replace(/\{p\}/g, pn());
+  const snd = n => { try { if (n === 'win') SFX.win(); else if (n === 'blip') SFX.blip && SFX.blip(); else if (n === 'deny') SFX.deny(); else SFX.click(); } catch (e) {} };
+  let active = null;
+  const blockKeys = e => { if (!active) return; if (e.key === ' ' || e.key === 'Enter') active.adv(); e.stopPropagation(); e.preventDefault(); };
+  window.addEventListener('keydown', blockKeys, true); window.addEventListener('keyup', e => { if (active) { e.stopPropagation(); } }, true);
+  /* steps: { t, who, bg, flash, shake, title, sub, wait } ; done() when finished or skipped */
+  window.hofCine = function (steps, done) {
+    const C = $c(), bg = C.querySelector('.bg'), fl = C.querySelector('.fl'), ttl = C.querySelector('.ttl'), box = C.querySelector('.box'), nm = C.querySelector('.nm'), tx = C.querySelector('.tx'), sk = C.querySelector('.skip');
+    let i = -1, full = '', n = 0, tm = 0, typing = false, finished = false; C.classList.add('on'); try { ADV.hold = null; } catch (e) {}
+    const fin = () => { if (finished) return; finished = true; clearInterval(tm); active = null; C.classList.remove('on'); done && done(); };
+    const flash = () => { fl.style.transition = 'none'; fl.style.opacity = '1'; requestAnimationFrame(() => requestAnimationFrame(() => { fl.style.transition = 'opacity .9s ease'; fl.style.opacity = '0'; })); };
+    const show = () => { i++; if (i >= steps.length) return fin(); const s = steps[i]; if (s.bg) bg.style.background = BG[s.bg] || s.bg;
+      if (s.flash) { flash(); snd('win'); } if (s.shake) { C.classList.remove('shake'); void C.offsetWidth; C.classList.add('shake'); }
+      if (s.title) { ttl.innerHTML = `<b>${esc(R(s.title))}</b>${s.sub ? `<small>${esc(R(s.sub))}</small>` : ''}`; ttl.style.display = 'block'; ttl.style.animation = 'none'; void ttl.offsetWidth; ttl.style.animation = ''; } else ttl.style.display = 'none';
+      if (s.t) { box.style.display = 'block'; nm.textContent = s.who || ''; nm.style.display = s.who ? 'block' : 'none'; full = R(s.t); n = 0; typing = true; clearInterval(tm); tm = setInterval(() => { n++; if (n % 3 === 1) snd('blip'); tx.textContent = full.slice(0, n); if (n >= full.length) { typing = false; clearInterval(tm); } }, 24); tx.textContent = ''; }
+      else { box.style.display = 'none'; typing = false; clearInterval(tm); setTimeout(() => { if (steps[i] === s && !finished) adv(true); }, s.wait || 2600); } };
+    const adv = (auto) => { if (finished) return; if (typing && !auto) { clearInterval(tm); typing = false; tx.textContent = full; return; } show(); };
+    C.onclick = e => { if (e.target === sk) return; adv(); }; sk.onclick = e => { e.stopPropagation(); fin(); };
+    active = { adv }; show(); };
+
+  const done100 = () => !!(ADV.S && ADV.S.kc && ADV.S.kc.done && ADV.S.kc.done.volo3), reg = () => !!(ADV.S && ADV.S.hof && ADV.S.hof.done);
+
+  /* ---------- 1. before the Volo battle ---------- */
+  window.hofPre = function (e, go) { const S = ADV.S; S.hof = S.hof || {}; S.hof.pre = 1; try { advSave(); } catch (er) {}
+    const met = S.kc && S.kc.done && S.kc.done.volo2;
+    hofCine([
+      { bg:'night', title:'FLOOR 100', sub:'THE SUMMIT OF THE TOWER', wait:3000 },
+      { bg:'dusk', who:'???', t:'…At last. The hundredth floor. Do you feel it, {p}? The air itself is holding its breath.' },
+      { who:'Volo', t:met ? 'Ah, my dear friend! I knew you would make it. Every Pokémon you defeated, every door you opened… you carried me up here, step by step.' : 'Oh! A challenger, all the way up here? Forgive me. I am Volo — merchant, collector… and, as it happens, the one who has been waiting for you.' },
+      { who:'Volo', t:'The villains of every region. The distortions. The restless legends. Did you truly believe they were chance?' },
+      { bg:'storm', shake:1, who:'Volo', t:'They were my hands, searching. And you were my eyes — walking the Tower so I would not have to.' },
+      { who:'Volo', t:'Above us sleeps the one who shaped this world. Arceus. A god who has watched everything… and answered no one.' },
+      { who:'Volo', t:'I do not wish to destroy it. I wish to stand beside it. To be the one it finally answers.' },
+      { who:'Volo', t:'The god above will answer only to ME. I have trained these six for years to make certain of it.' },
+      { bg:'void', flash:1, who:'Volo', t:'Now, {p}… show me everything you have. Out of my way!' }
+    ], go); };
+
+  /* ---------- 2. after the Volo battle ---------- */
+  window.hofAfterWin = function () { const S = ADV.S; S.hof = S.hof || {}; if (S.hof.post) return reg() ? 0 : hofCeremony(); S.hof.post = 1; try { advSave(); } catch (er) {}
+    hofCine([
+      { bg:'storm', who:'Volo', t:'…Impossible. Six years of preparation… and I lose to a traveller who simply refused to stop.' },
+      { shake:1, who:'Volo', t:'Hah… ha. No. No, I see it now. It was never about strength. The Tower did not climb itself — you did.' },
+      { who:'Volo', t:'I came here wanting a god to answer me. Instead, it seems the Tower answered YOU.' },
+      { bg:'dawn', who:'Volo', t:'Go on, {p}. The light above has opened for you. But the Tower is old, and it keeps its own laws.' },
+      { who:'Volo', t:'Anyone who reaches the summit must first be remembered. Only then will the Hall of Origin open.' },
+      { bg:'gold', flash:1, title:'HALL OF FAME', sub:'THE TOWER REMEMBERS', wait:3200 }
+    ], () => hofCeremony()); };
+
+  /* ---------- 3. registration ---------- */
+  const partySnap = () => ADV.S.party.map(m => ({ id:m.id, lv:m.lv, sh:m.sh ? 1 : 0, mega:/^mega:/.test(m.item || '') ? 1 : 0, nick:m.nick || '' })).slice(0, 6);
+  const ptImg = (id, sh) => { try { return pmdPortraitURL(id, 'Normal'); } catch (e) { return ''; } };
+  window.hofCeremony = function () { const S = ADV.S; if (reg()) return hofFinale(true);
+    S.hof = S.hof || {};
+    hofCine([
+      { bg:'night', who:'Professor Oak', t:'{p}… I felt the Tower go quiet. You did it. You truly reached the top.' },
+      { who:'Professor Oak', t:'Every trainer who stands where you stand is written into the Hall of Fame — their name, their partners, their story. Forever.' },
+      { bg:'gold', who:'Professor Oak', t:'Come. Let the Tower hear your name.' }
+    ], () => hofForm()); };
+  function hofForm() { const S = ADV.S; let o = document.getElementById('hofReg'); if (!o) { o = document.createElement('div'); o.id = 'hofReg'; document.body.appendChild(o); }
+    const party = partySnap(), nameDef = (S.hof && S.hof.name) || pn();
+    o.innerHTML = `<div class="card"><h2>HALL OF FAME</h2><p class="sub">You defeated Volo on Floor 100</p>
+      <div class="hofTeam">${party.map(m => `<div><img src="${ptImg(m.id, m.sh)}" alt=""><b>${esc(m.nick || (ROSTER[m.id] || {}).name || m.id)}</b>${m.sh ? ' ✨' : ''}${m.mega ? ' ⚡' : ''}<small>Lv ${m.lv}</small></div>`).join('')}</div>
+      <label>Name shown to everyone</label><input id="hofN" maxlength="16" value="${esc(nameDef)}" autocomplete="off">
+      <label>A message for future trainers (optional)</label><input id="hofM" maxlength="60" placeholder="e.g. Never stop climbing!" autocomplete="off">
+      <div class="acts"><button class="go" id="hofGo">🏛 Register in the Hall of Fame</button></div>
+      <p class="note">Your name, your six partners and your message become public in the Hall of Fame list. This can only be done once.</p></div>`;
+    o.classList.add('on'); const go = o.querySelector('#hofGo');
+    go.onclick = () => { const name = (o.querySelector('#hofN').value || '').replace(/[<>]/g, '').trim().slice(0, 16), msg = (o.querySelector('#hofM').value || '').replace(/[<>]/g, '').trim().slice(0, 60);
+      if (name.length < 1) { snd('deny'); o.querySelector('#hofN').focus(); return; } go.disabled = true; go.textContent = 'Registering…'; snd('win');
+      S.hof = Object.assign(S.hof || {}, { done:1, name, msg, at:Date.now(), party, sent:0, no:null }); try { advSave(); } catch (e) {}
+      hofSubmit().then(() => { o.classList.remove('on'); hofFinale(false); }); }; }
+  window.hofSubmit = async function () { const S = ADV.S; if (!S || !S.hof || !S.hof.done || S.hof.sent) return false;
+    try { if (typeof advLbReady !== 'function' || !(await advLbReady())) return false; const H = S.hof, all = [...S.party, ...(S.box || [])], c = advDexCount();
+      const d = await LB.call('/hof/add', Object.assign(LB.auth(), { name:H.name, msg:H.msg, av:(typeof prof !== 'undefined' && prof.avatar) || 'red', hero:S.hero || '', floor:S.top || 100, dex:c.caught, party:H.party }));
+      if (d && d.ok) { H.sent = 1; H.no = d.no; try { advSave(); } catch (e) {} return true; } } catch (e) {} return false; };
+  setInterval(() => { try { if (window.ADV && ADV.S && ADV.S.hof && ADV.S.hof.done && !ADV.S.hof.sent) hofSubmit(); } catch (e) {} }, 60000);   /* offline when you registered? it is sent as soon as you are online */
+  window.hofFinale = function (again) { const S = ADV.S, H = S.hof || {}, n = H.no;
+    hofCine(again ? [
+      { bg:'gold', who:'Professor Oak', t:'Your name is already carved into the Hall of Fame, {p}. The light is waiting for you.' }
+    ] : [
+      { bg:'gold', flash:1, title:n ? 'HALL OF FAME  No. ' + n : 'HALL OF FAME', sub:esc0(H.name || pn()), wait:3600 },
+      ...(n ? [] : [{ who:'Professor Oak', t:'You seem to be offline, but the Tower has your name. It will be sent to the public Hall of Fame the moment you reconnect.' }]),
+      { bg:'dawn', who:'Professor Oak', t:'Now your name is remembered by everyone who climbs after you. You can read the list any time in Rankings → Hall of Fame.' },
+      { who:'Professor Oak', t:'And above Floor 100… the pillar of light is open. The one who made this world is waiting, {p}. Whenever you are ready.' }
+    ], () => { try { ADV.hold = null; advBuildObjs(); advSave(); } catch (e) {} }); };
+  const esc0 = s => String(s).replace(/[<>&]/g, '');
+
+  /* ---------- 4. the public board ---------- */
+  window.hofBoard = function () { const draw = body => advPanel(`<h3>🏛 Hall of Fame</h3>${body}<div class="acts"><button class="ab go" data-h="x">Back</button></div>`, B => B.onclick = e => { const t = e.target.closest('[data-h]'); if (!t) return; SFX.click(); advRankApp('floor'); });
+    draw('<p style="color:#aaa;font-size:13px">Loading…</p>');
+    (async () => { try { await advLbReady(); const d = await LB.call(`/hof/list?board=${encodeURIComponent(LB_BOARD)}&me=${encodeURIComponent(prof.lbId || '')}`); if (!ADV.panel) return; const rows = d.rows || [];
+        const row = r => `<div class="hofRow${r.me ? ' me' : ''}"><span class="no">${r.no}</span><img class="av" src="${avURL(r.av || 'red')}" alt=""><div class="mid"><b>${esc(r.name)}</b>${r.msg ? `<i>“${esc(r.msg)}”</i>` : ''}</div><div class="pt">${(r.party || []).map(m => `<img src="${ptImg(m.id, m.sh)}" alt="">`).join('')}</div></div>`;
+        draw(`<p style="font-size:12.5px;color:#ccc;margin:0 0 8px">Trainers who beat Volo on Floor 100 — ${d.total || 0} so far.</p>${rows.length ? rows.map(row).join('') : '<p style="color:#aaa">Nobody yet — be the first!</p>'}`); }
+      catch (e) { if (ADV.panel) draw('<p style="color:#f99;font-size:13px">Couldn\'t reach the Hall of Fame right now. Check your internet connection.</p>'); } })(); };
 })();
 
 </script>
