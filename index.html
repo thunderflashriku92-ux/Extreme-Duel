@@ -44287,7 +44287,7 @@ function playComic(done) {
     let url = ''; try { url = String(ADV_HUB_URL || '').replace(/\/$/, '') + '/room/' + id; } catch (e) {} if (!/^wss?:\/\//.test(url)) return;
     let ws; try { ws = new WebSocket(url); } catch (e) { ROOM.nextT = performance.now() + 30000; return; }
     ROOM.ws = ws; ROOM.id = id; ROOM.in = false; ROOM.peers = new Map(); ROOM.sid = '';
-    ws.onopen = () => { if (ROOM.ws !== ws) return; const me = G.me(); let vip = 0, vfx = ''; try { vip = advVip() ? 1 : 0; vfx = advVipFx(); } catch (e) {} try { ws.send(JSON.stringify({ t:'hi', pid:me.pid, name:me.name, vip, vfx })); } catch (e) {} };
+    ws.onopen = () => { if (ROOM.ws !== ws) return; const me = G.me(); let vip = 0, vfx = '', ex = {}; try { vip = advVip() ? 1 : 0; vfx = advVipFx(); ex = { hero:(ADV.S && ADV.S.hero) || '', av:prof.avatar || 'red', prof:advHubProf() }; } catch (e) {} try { ws.send(JSON.stringify(Object.assign({ t:'hi', pid:me.pid, name:me.name, vip, vfx }, ex))); } catch (e) {} };   /* the profile lets the hub's daily stats and the GM page see players on floors, not only in Tower City */
     ws.onmessage = ev => { if (ROOM.ws !== ws) return; let d; try { d = JSON.parse(ev.data); } catch (e) { return; } try { roomMsg(d); } catch (e) { console.warn('chat room', e); } };
     ws.onclose = () => { if (ROOM.ws !== ws) return; ROOM.ws = null; ROOM.in = false; ROOM.peers = new Map(); ROOM.sid = ''; ROOM.id = ''; ROOM.nextT = performance.now() + (ROOM.full ? 20000 : Math.min(30000, 2500 * Math.pow(2, Math.min(ROOM.tries++, 4)))); if (st.open) render(); };   /* try again: soon, then less often */
     ws.onerror = () => { try { ws.close(); } catch (e) {} }; }
@@ -44415,6 +44415,7 @@ function playComic(done) {
     if (rr && hubOn) { ROOM.lostAt = 0; if (ROOM.want !== rr.id) { ROOM.want = rr.id; ROOM.nextT = 0; ROOM.tries = 0; ROOM.full = false; }   /* a different room: its retry timer starts fresh */
       if (ROOM.id && ROOM.id !== rr.id) roomClose(); if (!ROOM.ws && now > ROOM.nextT) roomOpen(rr.id); }
     else if (ROOM.ws || ROOM.id) { if (!ROOM.lostAt) ROOM.lostAt = now; else if (now - ROOM.lostAt > 5000) roomClose(); }   /* left the room: let go after 5 s (a short detour keeps the connection) */
+    if (ROOM.in && ROOM.ws && ROOM.ws.readyState === 1 && now - (ROOM.hbT || 0) > 45000) { ROOM.hbT = now; let pf = null; try { pf = advHubProf(); } catch (e) {} try { ROOM.ws.send(JSON.stringify({ t:'hb', prof:pf })); } catch (e) {} }   /* heartbeat: the hub (and the GM page) knows you are still here, and your floor / play time stay fresh */
     if (!pl && rr) { let ui = false; try { ui = !!ADV.onMap && !ADV.B; } catch (e) {} if (ui) pl = Object.assign({ kind:'room', key:rr.id }, rr); }   /* no chat button while a battle is on */
     if (pl && pl.key !== st.plKey) { st.plKey = pl.key; st.pl = pl; st.world = []; st.wi = new Set(); st.unW = 0; st.cur = null; st.pick = null; if (st.open) render(); else badges(); }   /* a new place has its own World chat */
     const on = !!pl && G.online();
