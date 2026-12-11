@@ -45481,7 +45481,7 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
 })();
 
 </script>
-<script>if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+<script>try { if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }); } catch (e) {}   /* sandboxed previews block navigator.serviceWorker: just skip it */</script>
 <script id="gm-mode">
 /* ===== GM mode (only does anything when the early GM gate verified the key with the hub) ===== */
 (function () {
@@ -45544,15 +45544,31 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
       S.party = party.concat(S.party).slice(0, 6); S.gmInit = 1;
     }
     /* every floor of the Tower (incl. the Sanctum floors): the Elevator lists them all, and "best floor" is the top one */
+    /* each floor needs a real arrival tile {x, y} (the Elevator teleports there); a bare "1" gave undefined coordinates = black frozen screen */
+    var gmEntry = function (q) {
+      var ws = q.ev.filter(function (e) { return e.t === 'warp'; }).sort(function (a, b) { return ((advMapById(a.to) || {}).floor || 0) - ((advMapById(b.to) || {}).floor || 0); }), at = null, i, d, D = [[0, 1], [1, 0], [-1, 0], [0, -1]];
+      for (i = 0; i < ws.length && !at; i++) for (d = 0; d < 4 && !at; d++) { var x = ws[i].x + D[d][0], y = ws[i].y + D[d][1]; if (x >= 0 && y >= 0 && x < q.w && y < q.h && advWalkable(q, x, y)) at = { x: x, y: y }; }
+      if (!at) for (var yy = q.h - 1; yy >= 0 && !at; yy--) for (var xx = 0; xx < q.w && !at; xx++) if (advWalkable(q, xx, yy)) at = { x: xx, y: yy };
+      return at; };
     S.reach = S.reach || {}; var mx = 0;
-    ADV.P.maps.forEach(function (q) { if (q.floor > 0) { S.reach[q.id] = 1; if (q.floor === Math.floor(q.floor) && q.floor > mx) mx = q.floor; } });
-    S.top = Math.max(S.top || 0, mx);
+    ADV.P.maps.forEach(function (q) { if (!(q.floor > 0)) return; var r = S.reach[q.id];
+      if (!r || typeof r !== 'object' || !isFinite(r.x) || !isFinite(r.y)) { var at = null; try { at = gmEntry(q); } catch (e) {} if (at) S.reach[q.id] = at; else delete S.reach[q.id]; }
+      if (S.reach[q.id] && q.floor === Math.floor(q.floor) && q.floor > mx) mx = q.floor; });
+    S.top = Math.max(S.top || 0, mx); S.cap = 100;   /* GM: highest floor and level cap Lv 100 */
     /* every Memory Sanctuary disc is open, and finished ones can be played again (see the patched Memory Sanctuary code) */
     advMemInit(); ADV_MEM.forEach(function (M) { Object.keys(M.L).forEach(function (h) { S.mem.keys[h] = 1; }); });
     try { advSyncRoster(); } catch (e) {}
     setTimeout(function () { try { toast('🛡 Welcome, GM Necro — everything is unlocked'); } catch (e) {} }, 2200);
   };
 
+  /* GM fullscreen button: the GM tab opens without a tap on the game, so the phone-only "first touch = fullscreen" never fires; this one works on phone and PC and asks Android for landscape */
+  window.addEventListener('DOMContentLoaded', function () { var b = document.createElement('button'); b.type = 'button'; b.id = 'gmFs'; b.textContent = '\u26f6'; b.title = 'Fullscreen';
+    b.style.cssText = 'position:fixed;left:calc(8px + env(safe-area-inset-left,0px));top:calc(8px + env(safe-area-inset-top,0px));z-index:2147483000;width:40px;height:40px;border-radius:12px;border:1px solid #ffe27a99;background:#000a;color:#ffe27a;font-size:20px;line-height:1;cursor:pointer;opacity:.75';
+    var fs = function () { return !!(document.fullscreenElement || document.webkitFullscreenElement); }, sync = function () { b.textContent = fs() ? '\ud83d\uddd7' : '\u26f6'; try { window.dispatchEvent(new Event('resize')); } catch (e) {} setTimeout(function () { try { if (typeof resize === 'function') resize(); } catch (e) {} }, 150); };
+    b.onclick = function (e) { e.stopPropagation(); var el = document.documentElement;
+      try { if (fs()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); try { screen.orientation.unlock(); } catch (er) {} }
+        else { var q = (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI: 'hide' }); var go = function () { try { if (screen.orientation && screen.orientation.lock && /Android|Mobi/i.test(navigator.userAgent)) screen.orientation.lock('landscape').catch(function () {}); } catch (er) {} }; if (q && q.then) q.then(go, function () {}); else go(); } } catch (er) {} };
+    document.addEventListener('fullscreenchange', sync); document.addEventListener('webkitfullscreenchange', sync); document.body.appendChild(b); });
   /* log in directly: no title screen, no registration */
   var enter = function () { try { if (typeof ensureMeta === 'function') ensureMeta(); } catch (e) {} try { openAdventure(); } catch (e) { console.error('GM enter', e); } };
   if (document.readyState === 'complete') setTimeout(enter, 500); else window.addEventListener('load', function () { setTimeout(enter, 500); });
