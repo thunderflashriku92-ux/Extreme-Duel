@@ -1,6 +1,48 @@
 <!DOCTYPE html>
 <html lang="en">
 <head><script>window.ADV_BETA_BUILD=true</script>
+<script id="gm-early">
+/* ===== GM boot gate (runs before the game). Only active when the page is opened as  <game>#gm=<GM key>  (from the GM page) or the tab is already in GM mode.
+   The key is checked by YOUR hub server (Authorization header, never put in a URL that is sent anywhere). Wrong key / no hub => the normal game starts.
+   GM mode uses its own separate save (every localStorage key is stored under "gm:"), so it can never touch your normal save, cloud save or ranked ladder. ===== */
+(function () {
+  var HUB = 'https://tog-hub.thunderflashriku92.workers.dev';
+  var W = window, LS, SS;
+  try { LS = W.localStorage; SS = W.sessionStorage; } catch (e) { return; }
+  var gi = Storage.prototype.getItem, si = Storage.prototype.setItem, ri = Storage.prototype.removeItem;
+  var m = (location.hash || '').match(/[#&]gm(?:=([^&]*))?/), on = false, key = '';
+  try { on = SS.getItem('togGmOn') === '1'; } catch (e) {}
+  if (!m && !on) return;
+  try { if (m && m[1]) key = decodeURIComponent(m[1]); } catch (e) {}
+  if (!key) { try { key = SS.getItem('togGmKey') || ''; } catch (e) {} }
+  var strip = function () { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} };
+  if (!key) { key = (W.prompt('GM key') || '').trim(); }
+  if (!key) { strip(); return; }
+  var status = 0;
+  try {
+    var x = new XMLHttpRequest(); x.open('GET', HUB + '/gm/ping', false); x.setRequestHeader('authorization', 'Bearer ' + key); x.send();
+    status = x.status;
+  } catch (e) { status = -1; }
+  /* every /gm/ path answers 401 to a wrong key before anything else happens, so "not 401 and not a server error" = the key is right (also works on a hub that has no /gm/ping yet) */
+  if (status === 401) { try { SS.removeItem('togGmOn'); SS.removeItem('togGmKey'); } catch (e) {} strip(); W.alert('Wrong GM key.'); return; }
+  if (status < 200 || status >= 500) { strip(); W.alert('Could not reach the hub to check the GM key. Starting the normal game.'); return; }
+  try { SS.setItem('togGmOn', '1'); SS.setItem('togGmKey', key); } catch (e) {}
+  strip();
+  W.__GM = 1; W.__GMKEY = key;
+  /* separate save: everything the game stores in localStorage goes under the "gm:" prefix */
+  Storage.prototype.getItem = function (k) { return this === LS ? gi.call(this, 'gm:' + k) : gi.call(this, k); };
+  Storage.prototype.setItem = function (k, v) { return this === LS ? si.call(this, 'gm:' + k, v) : si.call(this, k, v); };
+  Storage.prototype.removeItem = function (k) { return this === LS ? ri.call(this, 'gm:' + k) : ri.call(this, k); };
+  /* a ready-made trainer profile so the game boots straight into "Continue" */
+  try {
+    var PK = 'pokemon-rumble-profile', p = {};
+    try { p = JSON.parse(LS.getItem(PK) || '{}') || {}; } catch (e) { p = {}; }
+    p.name = 'GM Necro'; p.avatar = p.avatar || 'red'; p.avatars = Array.from(new Set([].concat(p.avatars || [], ['red']))); p.vip = 1; p.gm = 1;
+    LS.setItem(PK, JSON.stringify(p));
+  } catch (e) {}
+})();
+
+</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -32025,6 +32067,7 @@ const LB_BASE = (LEADERBOARD_URL || '').replace(/\/$/, '') + '/api';
 const LB = {
   ok:null,
   async call(p, body) {
+    if (window.__GM && body) throw new Error('GM sandbox: ranked play and cloud saves are off');
     const opt = body ? { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify(Object.assign({ board:LB_BOARD }, body)) } : {};
     const r = await fetch(LB_BASE + p, opt), ct = r.headers.get('content-type') || '';
     if (!ct.includes('json')) throw new Error('no leaderboard server');
@@ -38257,7 +38300,7 @@ const advEvAt = (m, x, y) => m.ev.find(e => e.x === x && e.y === y);
 function openAdventure() {
   try { if (typeof HOME !== 'undefined' && HOME.on) lobbyLeave(); } catch (e) {}
   goFullscreen(); advBuildDom();
-  let go = () => { ADV.P = advLoadProject(); ADV.S = advLoadSave(); if (ADV.S) advWallet(ADV.S); if (!ADV.S || !advMapById(ADV.S.map)) { ADV.S = Object.assign(advNewSave(), ADV.S && ADV.S.party ? { party:ADV.S.party, box:ADV.S.box, bag:ADV.S.bag } : {}); advWallet(ADV.S); if (!prof.towerCash) { prof.towerCash = 1; ADV.S.money += 3000; } } advSyncRoster();
+  let go = () => { ADV.P = advLoadProject(); ADV.S = advLoadSave(); if (ADV.S) advWallet(ADV.S); if (!ADV.S || !advMapById(ADV.S.map)) { ADV.S = Object.assign(advNewSave(), ADV.S && ADV.S.party ? { party:ADV.S.party, box:ADV.S.box, bag:ADV.S.bag } : {}); advWallet(ADV.S); if (!prof.towerCash) { prof.towerCash = 1; ADV.S.money += 3000; } } advSyncRoster(); if (window.__GM) { try { advGmApply(); } catch (e) { console.error('GM apply', e); } }
     if (ADV.S.hero && !ADV.S.kit) { const kit = (() => { try { return advChampKit(); } catch (er) { return []; } })(); if (kit.length) setTimeout(() => toast(`💎 Champion's Kit: ${kit.join(', ')} added to Bag → Held`), 2500); }
     if (!ADV.S.hero) { const pre = prof.towerHero && ADV_HEROES.find(h => h.k === prof.towerHero); delete prof.towerHero; advPickHero(advEnterMap, !!prof.towerNew, pre); } else advEnterMap(); };
   const go0 = go; if (!ADV_BETA) go = () => advIdbLoad(() => advFetchMaps(go0));
@@ -38971,7 +39014,7 @@ function advMemorize(P) { if (!P || !P.maps || P._mem) return; P._mem = 1; const
   for (const M of ADV_MEM) room('mem_' + M.k, 'Memory · ' + M.n.split(' — ')[1], byN(M.biome) || city, { to:'memsanct', x:7, y:10 }); }
 function advMemInit() { const S = ADV.S; S.mem = S.mem || { keys:{}, seen:{} }; if (S.hero && !S.mem.keys[S.hero] && ADV_MEM.some(M => M.L[S.hero])) S.mem.keys[S.hero] = 1;
   for (const M of ADV_MEM) if (M.kc && S.kc && S.kc.done && S.kc.done[M.kc]) for (const h of Object.keys(M.L)) S.mem.keys[h] = 1; }   /* legend groups: beating their key character opens the whole set */   /* your own hero's keepsake is already in your bag */
-const advMemSt = M => { const S = ADV.S, L = Object.entries(M.L), open = L.filter(([h]) => S.mem.keys[h]), left = open.filter(([, l]) => S.legend['mem:' + l.id] !== 'caught');
+const advMemSt = M => { const S = ADV.S, L = Object.entries(M.L), open = L.filter(([h]) => S.mem.keys[h]), left = open.filter(([, l]) => window.__GM || S.legend['mem:' + l.id] !== 'caught');
   return { open, left, done:open.length === L.length && !left.length }; };
 /* the Memory Stone: a shelf of game discs, one per legend. Pick a disc → it is read → the memory plays */
 function advMemCss() { if (document.getElementById('advMemCss')) return; const st = document.createElement('style'); st.id = 'advMemCss'; st.textContent = `
@@ -38997,7 +39040,7 @@ function advMemCss() { if (document.getElementById('advMemCss')) return; const s
 @keyframes memSpin{to{transform:rotate(360deg)}}`; document.head.appendChild(st); }
 function advMemMenu() { advMemInit(); advMemCss(); const S = ADV.S; ADV.msg = { ch:true }; const old = document.getElementById('advMem'); if (old) old.remove();
   const d = document.createElement('div'); d.id = 'advMem'; const hn = h => (ADV_HEROES.find(x => x.k === h) || { name:h[0].toUpperCase() + h.slice(1) }).name;
-  const cards = ADV_MEM.map(M => `<div class="reg">${M.n}</div>` + Object.entries(M.L).map(([h, l]) => { const st = S.legend['mem:' + l.id] === 'caught' ? 'done' : S.mem.keys[h] ? 'open' : 'lock';
+  const cards = ADV_MEM.map(M => `<div class="reg">${M.n}</div>` + Object.entries(M.L).map(([h, l]) => { const st = S.legend['mem:' + l.id] === 'caught' && !window.__GM ? 'done' : S.mem.keys[h] ? 'open' : 'lock';
     let art = ''; try { art = portraitURL(l.id); } catch (e) {}
     return `<div class="cd ${st}" data-h="${h}" style="--c1:${l.c1};--c2:${l.c2}"><div class="disc">${art ? `<img src="${art}" alt="">` : ''}</div><div class="ver">${l.ver}</div><div class="pl">${M.n.split(' — ')[1]}</div>
       <div class="chip">${st === 'done' ? '✔ Cleared' : st === 'open' ? '▶ Ready' : '🔒 ' + esc(l.it)}</div></div>`; }).join('')).join('');
@@ -39005,7 +39048,7 @@ function advMemMenu() { advMemInit(); advMemCss(); const S = ADV.S; ADV.msg = { 
   document.body.appendChild(d); const note = d.querySelector('.note'), close = () => { d.remove(); ADV.msg = null; };
   d.querySelector('.x').onclick = close;
   d.querySelectorAll('.cd').forEach(c => c.onclick = () => { const h = c.dataset.h, M = ADV_MEM.find(q => q.L[h]), l = M.L[h], nm = ROSTER[l.id] ? ROSTER[l.id].name : l.id;
-    if (S.legend['mem:' + l.id] === 'caught') { note.textContent = `This memory is at peace — ${nm} already travels with you.`; return; }
+    if (S.legend['mem:' + l.id] === 'caught' && !window.__GM) { note.textContent = `This memory is at peace — ${nm} already travels with you.`; return; }
     if (!S.mem.keys[h]) { c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake'); try { SFX.error && SFX.error(); } catch (e) {} const who = M.kc ? ((ADV_KC.find(q => q.id === M.kc) || {}).name || M.kc) : hn(h); note.textContent = `The disc won't play… it needs the ${l.it}. ${who} has it — find and beat ${who} in the Tower.`; return; }
     close(); advMemPlay(M, l); }); }
 function advMemPlay(M, l) { ADV.msg = { ch:true }; const d = document.createElement('div'); d.id = 'advMemPlay'; let art = ''; try { art = portraitURL(l.id); } catch (e) {}
@@ -39141,8 +39184,8 @@ function advMemRecap(d, l, M, pages, done) { let i = -1, t = null; d.innerHTML =
 function advMemObjs() { const S = ADV.S, m = ADV.m; if (!m || !m.mem) return; advMemInit();
   if (m.id === 'memsanct') { ADV.objs.push({ e:{ t:'portal', to:'__mem', text:'' }, key:'memstone', x:7, y:6, px:7, py:6, face:'d' }); return; }
   const M = ADV_MEM.find(q => 'mem_' + q.k === m.id); if (!M) return; const t = advMemSt(M);
-  t.left.filter(([, l]) => !ADV.memSel || l.id === ADV.memSel).forEach(([, l], i) => { const key = 'mem:' + l.id; if (ADV.legendAway[key] || !ROSTER[l.id]) return; if (l.form) try { ensureMega(l.id, megaVar(l.form)); } catch (er) {}
-    const x = 7, e = { t:'legend', mon:l.id, lv:Math.max(ADV_MEM_MINLV, l.lv || 0), ko:'return', form:l.form || '', mem:l.id, direct:!!S.mem.seen[l.id], text:S.mem.seen[l.id] ? '' : l.story };
+  t.left.filter(([, l]) => !ADV.memSel || l.id === ADV.memSel).forEach(([, l], i) => { const key = 'mem:' + l.id; if ((ADV.legendAway[key] && !window.__GM) || !ROSTER[l.id]) return; if (l.form) try { ensureMega(l.id, megaVar(l.form)); } catch (er) {}
+    const x = 7, e = { t:'legend', mon:l.id, lv:Math.max(ADV_MEM_MINLV, l.lv || 0), ko:'return', form:l.form || '', mem:l.id, direct:!window.__GM && !!S.mem.seen[l.id], text:(!window.__GM && S.mem.seen[l.id]) ? '' : l.story };
     ADV.objs.push({ e, key, x, y:5, px:x, py:5, face:'d', lookT:1 }); }); }
 /* Floors 91–100: the ten strongest, in their strongest form from the first second (Mega / Primal / Ultra / Crowned / fused Kyurem); Arceus waits on 101 */
 const ADV_GAUNT = { 91:['kyuremblack'], 92:['darkrai', 'mega:darkrai:m'], 93:['zygarde', 'mega:zygarde:m'], 94:['hoopaunbound'], 95:['giratina', 'mega:giratina:origin'],
@@ -41244,7 +41287,7 @@ function advVipFxApp(sel) {   /* ✨ Effects: preview any effect, buy it once, s
         if (row) advVipFxApp(row.dataset.p); }; }); }
 function advVipSelf(ctx, scr, dpr) {   /* your own aura (anywhere in the Tower) and your own name plate (in Tower City) */
   if (!advVip() || ADV.B || !ADV.S) return; advVipAura(ctx, scr, ADV.px, ADV.py, dpr, advVipFx());
-  if (advInHub()) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); advVipTag(ctx, dpr, q.x, q.y, ADV.S.name || prof.name || 'Trainer', '🗼 Floor ' + (ADV.S.top || 0)); } }
+  if (advInHub()) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); (window.__GM ? advGmTag : advVipTag)(ctx, dpr, q.x, q.y, ADV.S.name || prof.name || 'Trainer', window.__GM ? '★ GAME MASTER ★' : '🗼 Floor ' + (ADV.S.top || 0)); } }
 const ADV_VIP_SEEN = {};
 function advVipArrive(p, self) {   /* "👑 VIP … has logged in" in World Chat (and a short toast), at most once per player per 10 minutes */
   try { const k = self ? '_me' : p.pid, now = Date.now(); if (now - (ADV_VIP_SEEN[k] || 0) < 600000) return; ADV_VIP_SEEN[k] = now;
@@ -41425,7 +41468,7 @@ async function advGz(str) { if (typeof CompressionStream === 'undefined') return
 async function advGunz(s) { if (s[0] === 'J') return s.slice(1); const u = Uint8Array.from(atob(s.slice(1)), c => c.charCodeAt(0)); return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
 async function advLbReady() { if (!prof.lbId || !LB.ok) await LB.hello(); return !!(prof.lbId && LB.ok); }
 const advOwner = () => { try { return localStorage.getItem('ebAdvOwner') || ''; } catch (e) { return ''; } }, advSetOwner = () => { try { localStorage.setItem('ebAdvOwner', prof.gSub || ''); } catch (e) {} };   /* which Google account the save on this device was last synced with: signing in with a DIFFERENT one never overwrites silently */
-async function advCloudUp(force) { if (ADV_CLOUD.busy || !ADV.S || !prof.gLinked || advSim() || ADV.noSave) return null; if (!ADV_CLOUD.ok) { advCloudSync(); return null; } const now = Date.now(); if (!force && now - ADV_CLOUD.last < 15000) return null; ADV_CLOUD.busy = true;
+async function advCloudUp(force) { if (ADV_CLOUD.busy || !ADV.S || !prof.gLinked || advSim() || ADV.noSave || window.__GM) return null; if (!ADV_CLOUD.ok) { advCloudSync(); return null; } const now = Date.now(); if (!force && now - ADV_CLOUD.last < 15000) return null; ADV_CLOUD.busy = true;
   try { if (!(await advLbReady())) throw new Error('offline'); const data = await advGz(JSON.stringify(advPackSave(JSON.parse(localStorage.getItem('ebAdvSave') || '{}')))); const d = await LB.call('/save/put', Object.assign(LB.auth(), { data, floor:ADV.S.top || 0 }));
     ADV_CLOUD.last = now; prof.cloudAt = d.at; advSetOwner(); saveProfile(); return d; } catch (e) { if (force) throw e; return null; } finally { ADV_CLOUD.busy = false; } }
 async function advCloudGet() { if (!prof.gLinked || !(await advLbReady())) throw new Error('offline'); const d = await LB.call('/save/get', LB.auth()); if (!d.data) return null; return { json:await advGunz(d.data), floor:d.floor, at:d.at }; }
@@ -41543,7 +41586,7 @@ function advMfxDraw(ctx, c, col, T, born) {   /* 2D view: a soft pulsing glow be
     ctx.restore(); } }; }
 
 const advHubFol = () => { const L = ADV.S.party[0]; return L ? { fol:L.id, fsh:!!L.sh, fm:advFolForm(L) } : { fol:'', fsh:false, fm:'' }; };
-function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, vfx:advVipFx(), bo:advBoothPub(), t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, r:advRiding() ? 1 : 0, rm:advRiding() ? (S.ride.on || '') : '', dnd:!!S.dnd, prof:advHubProf() }); }
+function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, vfx:advVipFx(), bo:advBoothPub(), t:'hi', gk:window.__GMKEY || '', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, r:advRiding() ? 1 : 0, rm:advRiding() ? (S.ride.on || '') : '', dnd:!!S.dnd, prof:advHubProf() }); }
 function advHubPf() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, vfx:advVipFx(), t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
 function advHubOpen() { let ws; try { const pl = advHubPlace(); HUB.key = pl || 'c'; ws = new WebSocket(ADV_HUB_URL.replace(/\/$/, '') + (pl ? '/room/' + pl : '/plaza/' + HUB.ch)); } catch (e) { HUB.nextT = performance.now() + 30000; return; } HUB.ws = ws;
   ws.onopen = () => { HUB.back = 3000; };
@@ -41806,7 +41849,7 @@ function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * d
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#3a2208'; ctx.font = `800 ${f2}px system-ui`; ctx.fillText(txt, x, top + 4 * dpr); ctx.fillStyle = '#7a4a12'; ctx.font = `700 ${s2}px system-ui`; ctx.fillText(sub, x, top + 5 * dpr + f2); ctx.textBaseline = 'alphabetic'; };
   const bsub = it => { const n = it.filter(r => r[1] > 0).length; return n ? `${n} item${n > 1 ? 's' : ''} for sale · tap to shop` : 'Sold out'; };
   if (HUB.boothOn && ADV.S.booth) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55), b = advBoothPub(); sign(q.x, q.y - 6 * dpr, '🏪 ' + b.n, bsub(b.it)); }
-  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; (P.vip ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advVipTag(ctx, dpr, x, y, txt, sub); }) : tag)(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.bo && P.bo.it) sign(q.x, q.y - 38 * dpr, '🏪 ' + (P.bo.n || 'Booth'), bsub(P.bo.it)); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
+  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; (P.gm ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advGmTag(ctx, dpr, x, y, txt, '★ GAME MASTER ★'); }) : P.vip ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advVipTag(ctx, dpr, x, y, txt, sub); }) : tag)(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.bo && P.bo.it) sign(q.x, q.y - 38 * dpr, '🏪 ' + (P.bo.n || 'Booth'), bsub(P.bo.it)); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
   if (HUB.myQcT > 0) { HUB.myQcT -= 0.016; const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); bub(q.x, q.y - (selfTag ? (HUB.myEmT > 0 ? 62 : 34) : 4) * dpr, HUB.myQc); }
   if (HUB.myEmT > 0) { const q = scr(ADV.px + 0.5, selfTag ? 1.3 : 1.75, ADV.py + 0.55); emo(q.x, q.y - (selfTag ? 36 : 6) * dpr, HUB.myEm); } }
 /* small Tower City bar: who's here + emote button */
@@ -41836,7 +41879,7 @@ function advFriendsApp() { let F = []; try { F = socState().friends; } catch (e)
 function advPeerMenu(P) { try { SFX.click(); } catch (e) {} const M = $('#advMsg'); clearInterval(ADV.msgTm); ADV.msg = { ch:true }; M.className = 'box pm'; M.style.left = M.style.top = '';
   const fr = advIsFriend(P.pid), sub = P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer', fol = P.fol && ROSTER[P.fol] ? ` · with ${P.fsh ? '✨' : ''}${esc(ROSTER[P.fol].name)}` : '';
   const A = [['p', '👤', 'Profile', '#6d8cff'], ['c', '⚔️', 'Battle', '#ff6b6b'], ['t', '🔄', 'Trade', '#3ecfb2'], ['g', '🎁', 'Gift', '#ff9ad5'], ['s', '💰', 'Sell', '#ffc94a'], ['m', '💬', 'Chat', '#a78bfa']];
-  M.innerHTML = `<div class="pmh"><img src="${avURL(P.av || 'red')}" alt=""><div class="grow"><b>${P.vip ? advVipLogo(15) + ' ' : ''}${esc(P.name)}${P.dnd ? ' 🔕' : ''}</b>${fr ? '<span class="pmf">FRIEND</span>' : ''}<small>${sub}${fol}</small></div><button class="pmx" data-a="x" aria-label="Close">✕</button></div>
+  M.innerHTML = `<div class="pmh"><img src="${avURL(P.av || 'red')}" alt=""><div class="grow"><b>${P.gm ? advGmBadge() + ' ' : P.vip ? advVipLogo(15) + ' ' : ''}${esc(P.name)}${P.dnd ? ' 🔕' : ''}</b>${fr ? '<span class="pmf">FRIEND</span>' : ''}<small>${sub}${fol}</small></div><button class="pmx" data-a="x" aria-label="Close">✕</button></div>
     <div class="pmg">${A.map(([k, i, t, c]) => `<button data-a="${k}" style="--c:${c}"><i>${i}</i>${t}</button>`).join('')}</div><button class="pmb" data-a="b">🚫 Block</button>`;
   M.classList.add('on');
   M.querySelectorAll('[data-a]').forEach(btn => btn.onclick = () => { SFX.click(); advMsgClose(); const k = btn.dataset.a;
@@ -45439,5 +45482,82 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
 
 </script>
 <script>if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
+<script id="gm-mode">
+/* ===== GM mode (only does anything when the early GM gate verified the key with the hub) ===== */
+(function () {
+  if (!window.__GM) return;
+  var st = document.createElement('style');
+  st.textContent = '@keyframes gmShine{0%{background-position:0% 50%}100%{background-position:200% 50%}}@keyframes gmGlow{0%{filter:hue-rotate(0deg) drop-shadow(0 0 3px #ffd54a)}100%{filter:hue-rotate(360deg) drop-shadow(0 0 5px #ffd54a)}}' +
+    '.gmb{display:inline-block;padding:1px 7px;border-radius:7px;font:900 10px/1.5 system-ui;letter-spacing:.08em;color:#2a1600;vertical-align:1px;background:linear-gradient(100deg,#ffe27a,#fff9d6,#ffb300,#fff9d6,#ffe27a);background-size:200% 100%;animation:gmShine 2.2s linear infinite,gmGlow 5s linear infinite;border:1px solid #7a4a00}';
+  document.head.appendChild(st);
+  window.advGmBadge = function () { return '<span class="gmb" title="Game Master">GM</span>'; };
+
+  /* The GM name plate: a rainbow light runs round the border, a shine sweeps across it, the GM shield sits beside the name and a title line shines underneath. */
+  window.advGmTag = function (ctx, dpr, x, y, txt, sub) {
+    var t = performance.now() / 1000, fs = Math.round(12 * dpr), sfs = Math.round(fs * 0.7), ic = fs * 1.9, pad = 10 * dpr, hue = (t * 80) % 360;
+    ctx.save(); ctx.font = '900 ' + fs + 'px system-ui'; var tw = ctx.measureText(txt).width, gw = tw + ic + 6 * dpr, w = gw;
+    if (sub) { ctx.font = '900 ' + sfs + 'px system-ui'; w = Math.max(w, ctx.measureText(sub).width + 16 * dpr); } w += pad * 2;
+    var h = fs + (sub ? sfs + 4 * dpr : 0) + 13 * dpr, top = y - h, lx = x - w / 2, r = 9 * dpr;
+    var box = function (ix, iy, iw, ih, ir) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(ix, iy, iw, ih, Math.max(1, ir)); else ctx.rect(ix, iy, iw, ih); };
+    ctx.shadowColor = 'hsla(' + hue + ',100%,62%,.95)'; ctx.shadowBlur = (11 + 4 * Math.sin(t * 4)) * dpr; ctx.fillStyle = 'rgba(12,6,30,.94)'; box(lx, top, w, h, r); ctx.fill(); ctx.shadowBlur = 0;
+    var gr = ctx.createLinearGradient(lx, top, lx + w, top + h); for (var i = 0; i <= 6; i++) gr.addColorStop(i / 6, 'hsl(' + ((hue + i * 60) % 360) + ',100%,64%)');
+    ctx.strokeStyle = gr; ctx.lineWidth = 2.6 * dpr; box(lx, top, w, h, r); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,224,120,.75)'; ctx.lineWidth = 0.9 * dpr; box(lx + 3 * dpr, top + 3 * dpr, w - 6 * dpr, h - 6 * dpr, r - 3 * dpr); ctx.stroke();
+    ctx.save(); box(lx, top, w, h, r); ctx.clip(); var sx = lx + (((t * 0.55) % 1.7) - 0.35) * w, sg = ctx.createLinearGradient(sx - 16 * dpr, 0, sx + 16 * dpr, 0);
+    sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,.55)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = sg; ctx.fillRect(sx - 16 * dpr, top, 32 * dpr, h); ctx.restore();
+    ctx.fillStyle = 'hsl(' + hue + ',100%,64%)'; ctx.beginPath(); ctx.moveTo(x - 5 * dpr, y); ctx.lineTo(x + 5 * dpr, y); ctx.lineTo(x, y + 5 * dpr); ctx.closePath(); ctx.fill();
+    var l1 = top + 6.5 * dpr + fs / 2, gx = x - gw / 2, bx = gx, bw = ic, bh = fs * 1.35;
+    var bg = ctx.createLinearGradient(bx, l1 - bh / 2, bx, l1 + bh / 2); bg.addColorStop(0, '#fff3a8'); bg.addColorStop(0.5, '#ffc83a'); bg.addColorStop(1, '#c77700');
+    ctx.fillStyle = bg; box(bx, l1 - bh / 2, bw, bh, 5 * dpr); ctx.fill(); ctx.strokeStyle = '#7a4a00'; ctx.lineWidth = 1.2 * dpr; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#2a1600'; ctx.font = '900 ' + Math.round(fs * 0.78) + 'px system-ui'; ctx.fillText('GM', bx + bw / 2, l1 + dpr * 0.5);
+    ctx.textAlign = 'left'; ctx.font = '900 ' + fs + 'px system-ui'; var ng = ctx.createLinearGradient(0, top, 0, top + fs + 8 * dpr); ng.addColorStop(0, '#ffffff'); ng.addColorStop(0.5, '#ffe27a'); ng.addColorStop(1, '#ffb300');
+    ctx.fillStyle = ng; ctx.fillText(txt, gx + ic + 6 * dpr, l1);
+    if (sub) { var l2 = top + fs + 11 * dpr + sfs / 2, cg = ctx.createLinearGradient(lx, 0, lx + w, 0); for (var j = 0; j <= 4; j++) cg.addColorStop(j / 4, 'hsl(' + ((hue + 120 + j * 70) % 360) + ',100%,72%)');
+      ctx.font = '900 ' + sfs + 'px system-ui'; ctx.textAlign = 'center'; ctx.fillStyle = cg; ctx.fillText(sub, x, l2); }
+    ctx.restore();
+    if (typeof advStar === 'function') {
+      var tw2 = [[lx - 2 * dpr, top - 1 * dpr, 0], [lx + w + 2 * dpr, top + 2 * dpr, 1.3], [lx + w * 0.3, top - 3 * dpr, 2.6], [lx + w * 0.78, top + h + 1 * dpr, 3.9]];
+      for (var k = 0; k < tw2.length; k++) { var ph = Math.sin(t * 3.2 + tw2[k][2]) * 0.5 + 0.5; advStar(ctx, tw2[k][0], tw2[k][1], (2 + 4 * ph) * dpr, 0.35 + 0.65 * ph, '#fff6c2'); }
+    }
+  };
+
+  /* The GM account: everything is already unlocked when you log in. Runs every time the Tower opens, so new items / Pokémon added later are picked up too. */
+  window.advGmApply = function () {
+    var S = ADV.S, NAME = 'GM Necro';
+    try { prof.name = NAME; prof.gm = 1; prof.vip = 1; prof.avatar = prof.avatar || 'red'; prof.money = 999999999; if (typeof saveProfile === 'function') saveProfile(); } catch (e) {}
+    S.name = NAME; S.gm = 1;
+    if (!S.hero) { S.hero = 'red'; S.heroAv = 'red'; }
+    S.bag = S.bag || {}; S.legend = S.legend || {}; S.dex = S.dex || {}; S.box = S.box || []; S.party = S.party || [];
+    /* every item (incl. every Mega Stone and Z-Crystal) */
+    Object.keys(ADV_ITEMS).forEach(function (k) { if ((S.bag[k] || 0) < 999) S.bag[k] = 999; });
+    /* every Pokémon, Lv 100, perfect IVs, 85 EVs in every stat; they all appear in the Pokédex */
+    var have = new Set(S.party.concat(S.box).map(function (m) { return m && m.id; }));
+    Object.keys(ROSTER).forEach(function (id) {
+      S.dex[id] = 2;
+      if (!have.has(id)) { var m = advMakeMon(id, 100, { iv: 31 }); ADV_STATS.forEach(function (k) { m.ev[k] = 85; }); m.hp = 1; try { advFix(m); } catch (e) {} S.box.push(m); }
+    });
+    S.party.concat(S.box).forEach(function (m) { if (!m) return; m.hp = 1; if ((m.lv || 0) < 100) { m.lv = 100; try { m.xp = advXpAt(100); } catch (e) {} } });
+    if (!S.gmInit) {   /* first login: a starting party; after that the GM's own choices are kept */
+      var want = ['charizard', 'mewtwo', 'rayquaza', 'arceus', 'zaciancrowned', 'zacian', 'necrozma'].filter(function (id) { return ROSTER[id]; }), party = [];
+      want.forEach(function (id) { if (party.length >= 6) return; var i = S.box.findIndex(function (m) { return m && m.id === id; }); if (i >= 0) party.push(S.box.splice(i, 1)[0]); });
+      while (party.length < 6 && S.box.length) party.push(S.box.shift());
+      S.party = party.concat(S.party).slice(0, 6); S.gmInit = 1;
+    }
+    /* every floor of the Tower (incl. the Sanctum floors): the Elevator lists them all, and "best floor" is the top one */
+    S.reach = S.reach || {}; var mx = 0;
+    ADV.P.maps.forEach(function (q) { if (q.floor > 0) { S.reach[q.id] = 1; if (q.floor === Math.floor(q.floor) && q.floor > mx) mx = q.floor; } });
+    S.top = Math.max(S.top || 0, mx);
+    /* every Memory Sanctuary disc is open, and finished ones can be played again (see the patched Memory Sanctuary code) */
+    advMemInit(); ADV_MEM.forEach(function (M) { Object.keys(M.L).forEach(function (h) { S.mem.keys[h] = 1; }); });
+    try { advSyncRoster(); } catch (e) {}
+    setTimeout(function () { try { toast('🛡 Welcome, GM Necro — everything is unlocked'); } catch (e) {} }, 2200);
+  };
+
+  /* log in directly: no title screen, no registration */
+  var enter = function () { try { if (typeof ensureMeta === 'function') ensureMeta(); } catch (e) {} try { openAdventure(); } catch (e) { console.error('GM enter', e); } };
+  if (document.readyState === 'complete') setTimeout(enter, 500); else window.addEventListener('load', function () { setTimeout(enter, 500); });
+})();
+
+</script>
 </body>
 </html>
