@@ -40756,7 +40756,7 @@ function a3Frame(dt) { const m = ADV.m; if (A3.m !== m) a3Build(m); a3WaterTick(
     a3OwFrame(s, o.face, o.mv && o.mt < 0.11 ? (o.stepN % 2 ? 0 : 2) : o.wmv && o.wmv.t < 0.18 ? ((o.x + o.y) % 2 ? 0 : 2) : null); s.g.position.set(o.px + 0.5, 0, o.py + 0.55); }
   for (const [o, s] of A3.npc) if (!liveO.has(o)) { a3Dispose(s.g); A3.world.remove(s.g); A3.npc.delete(o); }
   A3.peer = A3.peer || new Map(); for (const [sid, s] of A3.peer) { const P = HUB.peers.get(sid); if (!P || advBlocked(P.pid) || s.hero !== P.hero || A3.m !== ADV.m) { a3Dispose(s.g); A3.world.remove(s.g); A3.peer.delete(sid); } }
-  if (advInCity()) for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; let s = A3.peer.get(P.sid); if (!s) { const h = ADV_HEROES.find(x => x.k === P.hero) || ADV_HEROES[0]; s = h.h == null ? a3Ow(h.ow || 0) : a3HeroOw(h.h); s.hero = P.hero; A3.peer.set(P.sid, s); }
+  if (advInHub()) for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; let s = A3.peer.get(P.sid); if (!s) { const h = ADV_HEROES.find(x => x.k === P.hero) || ADV_HEROES[0]; s = h.h == null ? a3Ow(h.ow || 0) : a3HeroOw(h.h); s.hero = P.hero; A3.peer.set(P.sid, s); }
     const rm = P.r && P.rm && (ROSTER[P.rm] || ADV_MOUNT_X[P.rm]) ? P.rm : ''; if (rm) advMountLoad(rm); const ridng = !!(rm && typeof real !== 'undefined' && real[rm]);
     a3OwFrame(s, P.d || 'd', P.walk && !ridng ? (Math.floor(P.stepT * 7) % 2 ? 0 : 2) : null); s.g.position.set(P.px + 0.5, 0, P.py + 0.55);
     if (ridng) {   /* same seating as your own ride: only the rider's top half shows, sitting on the mount's back */
@@ -40770,8 +40770,8 @@ function a3Frame(dt) { const m = ADV.m; if (A3.m !== m) a3Build(m); a3WaterTick(
   if ((advRiding() && advMountReady() && !A3.surfing) || advSeaRide()) want.set('mount', { id:A3.surfing ? 'lapras' : ADV.S.ride.on, x:ADV.px, y:ADV.py, dir:ADV.dir, mv:ADV.moving, big:ADV_MOUNT_K, hy:A3.surfing ? -0.22 + Math.sin((ADV.time || 0) * 2) * 0.03 : 0 });
   if (lead && !A3.surfing && !(advRiding() && advMountReady()) && !(F.x === ADV.x && F.y === ADV.y && !ADV.moving)) { const fv = advFolForm(lead); want.set('fol', { id:advFolResolve(lead.id, fv, !!lead.sh), x:F.px, y:F.py, dir:F.dir, mv:ADV.moving, sh:!!lead.sh, big:lead.al ? ADV_ALPHA_K : 1, mfx:fv ? advFormFx(lead.id, fv) : null, aura:!!fv && !advIs2D() }); }   /* holding its Mega Stone / signature item: it shows its special form */
   { const T = advTotem(m); if (T) { const d = Math.abs(T.x - ADV.x) + Math.abs(T.y - ADV.y); if (d < 9 && !T.seen) { T.seen = 1; advSave(); toast(`🛡️ You sense a powerful aura… a Totem ${ROSTER[T.id].name}!`); } want.set('totem', { id:T.id, x:T.x, y:T.y, dir:ADV.y > T.y ? 'd' : ADV.y < T.y ? 'u' : ADV.x < T.x ? 'l' : 'r', mv:false, big:ADV_TOTEM_K, aura:true }); } }
-  if (advInCity()) for (const P of HUB.peers.values()) if (P.r && P.rm && !advBlocked(P.pid) && typeof real !== 'undefined' && real[P.rm] && (ROSTER[P.rm] || ADV_MOUNT_X[P.rm])) want.set('pm:' + P.sid, { id:P.rm, x:P.px, y:P.py, dir:P.d || 'd', mv:!!P.walk, big:ADV_MOUNT_K });
-  if (advInCity()) for (const P of HUB.peers.values()) if (P.fol && ROSTER[P.fol] && !advBlocked(P.pid) && !(P.r && P.rm && typeof real !== 'undefined' && real[P.rm]) && !(Math.round(P.fpx) === P.x && Math.round(P.fpy) === P.y && !P.walk)) { const pv = typeof P.fm === 'string' && P.fm && MEGA[P.fol] && MEGA[P.fol][P.fm] ? P.fm : ''; want.set('peer:' + P.sid, { id:advFolResolve(P.fol, pv, !!P.fsh), x:P.fpx, y:P.fpy, dir:P.fdir || P.d || 'd', mv:!!P.fwalk, sh:!!P.fsh, mfx:pv ? advFormFx(P.fol, pv) : null, aura:!!pv && !advIs2D() }); }
+  if (advInHub()) for (const P of HUB.peers.values()) if (P.r && P.rm && !advBlocked(P.pid) && typeof real !== 'undefined' && real[P.rm] && (ROSTER[P.rm] || ADV_MOUNT_X[P.rm])) want.set('pm:' + P.sid, { id:P.rm, x:P.px, y:P.py, dir:P.d || 'd', mv:!!P.walk, big:ADV_MOUNT_K });
+  if (advInHub()) for (const P of HUB.peers.values()) if (P.fol && ROSTER[P.fol] && !advBlocked(P.pid) && !(P.r && P.rm && typeof real !== 'undefined' && real[P.rm]) && !(Math.round(P.fpx) === P.x && Math.round(P.fpy) === P.y && !P.walk)) { const pv = typeof P.fm === 'string' && P.fm && MEGA[P.fol] && MEGA[P.fol][P.fm] ? P.fm : ''; want.set('peer:' + P.sid, { id:advFolResolve(P.fol, pv, !!P.fsh), x:P.fpx, y:P.fpy, dir:P.fdir || P.d || 'd', mv:!!P.fwalk, sh:!!P.fsh, mfx:pv ? advFormFx(P.fol, pv) : null, aura:!!pv && !advIs2D() }); }
   for (const q of ADV.roam) want.set(q, { id:q.id, x:q.px, y:q.py, dir:q.dir, mv:!!q.mv, a:q.born, sh:q.sh, al:q.al, big:q.al ? ADV_ALPHA_K : 1, hy:advSwimY(m, q) });
   if (ADV.amb && ADV.ambM === m) for (const q of ADV.amb) if (q.a > 0.02) want.set(q, { id:q.id, x:q.x - 0.5 + 0.5, y:q.y, dir:q.dir || 'd', mv:q.k === 'sky' || !!q.mv, a:q.a, hy:q.k === 'sky' ? q.h + Math.sin(q.ph) * 0.15 : q.k === 'water' ? -0.15 : q.h || 0 });
   for (const o of ADV.objs) if (o.e.t === 'mon' && ROSTER[o.e.mon]) want.set(o, { id:o.e.form && typeof real !== 'undefined' && real[o.e.mon + '_mega_' + megaVar(o.e.form)] ? o.e.mon + '_mega_' + megaVar(o.e.form) : o.e.mon, x:o.px, y:o.py, dir:o.face, mv:!!o.wmv });
@@ -41244,7 +41244,7 @@ function advVipFxApp(sel) {   /* ✨ Effects: preview any effect, buy it once, s
         if (row) advVipFxApp(row.dataset.p); }; }); }
 function advVipSelf(ctx, scr, dpr) {   /* your own aura (anywhere in the Tower) and your own name plate (in Tower City) */
   if (!advVip() || ADV.B || !ADV.S) return; advVipAura(ctx, scr, ADV.px, ADV.py, dpr, advVipFx());
-  if (advInCity()) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); advVipTag(ctx, dpr, q.x, q.y, ADV.S.name || prof.name || 'Trainer', '🗼 Floor ' + (ADV.S.top || 0)); } }
+  if (advInHub()) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); advVipTag(ctx, dpr, q.x, q.y, ADV.S.name || prof.name || 'Trainer', '🗼 Floor ' + (ADV.S.top || 0)); } }
 const ADV_VIP_SEEN = {};
 function advVipArrive(p, self) {   /* "👑 VIP … has logged in" in World Chat (and a short toast), at most once per player per 10 minutes */
   try { const k = self ? '_me' : p.pid, now = Date.now(); if (now - (ADV_VIP_SEEN[k] || 0) < 600000) return; ADV_VIP_SEEN[k] = now;
@@ -41504,6 +41504,9 @@ const HUB = { ws:null, ch:1, sid:null, peers:new Map(), in:false, nextT:0, back:
 const ADV_QC = ['Hi! 👋', 'Nice team!', 'Want to trade?', 'Want to battle?', 'Good luck on the climb!', 'Thanks!', 'GG!', 'Where did you find that?', "I'm hunting a shiny ✨", 'Wow!', 'See you later!', 'Can you help me?', "Let's go together!", 'Sorry, busy right now', 'Yes!', 'No, thanks'];   /* quick chat: no free typing, by design */
 const ADV_EMOTES = { wave:'👋', heart:'❤️', laugh:'😂', battle:'⚔️', shiny:'✨', gg:'🤝', wow:'😮', sad:'😢' };
 const advInCity = () => !!(ADV.m && /^Tower City/i.test(ADV.m.name || '') && ADV.onMap && !ADV.B && !ADV.ext && !$('#adv').hidden);
+const ADV_HUB_PLACES = { gf:'Ground Floor', center:'Pokémon Center', mart:'PokéMart', sanct:'Memory Sanctuary' };
+const advHubPlace = () => { try { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || $('#adv').hidden) return ''; if (m.id === 'memsanct') return 'sanct'; const n = String(m.name || ''); if (/^Tower City/i.test(n)) return ''; if (/pok[eé]mon\s*cent(er|re)/i.test(n)) return 'center'; if (/pok[eé]\s*mart/i.test(n)) return 'mart'; if (/ground\s*floor/i.test(n)) return 'gf'; } catch (e) {} return ''; };
+const advInHub = () => advInCity() || !!advHubPlace();   /* the Tower City plaza, or one of the four meeting places */
 function advHubPid() { try { socState(); } catch (e) {} if (!prof.pid) { prof.pid = Math.random().toString(36).slice(2, 10).toUpperCase(); } return prof.pid; }   /* same as your friend code */
 const advIsFriend = pid => { try { return socState().friends.some(f => f.pid === pid); } catch (e) { return false; } };
 /* play time: every second the Tower is open and on screen — walking, menus and battles alike */
@@ -41542,7 +41545,7 @@ function advMfxDraw(ctx, c, col, T, born) {   /* 2D view: a soft pulsing glow be
 const advHubFol = () => { const L = ADV.S.party[0]; return L ? { fol:L.id, fsh:!!L.sh, fm:advFolForm(L) } : { fol:'', fsh:false, fm:'' }; };
 function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, vfx:advVipFx(), bo:advBoothPub(), t:'hi', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, r:advRiding() ? 1 : 0, rm:advRiding() ? (S.ride.on || '') : '', dnd:!!S.dnd, prof:advHubProf() }); }
 function advHubPf() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, vfx:advVipFx(), t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
-function advHubOpen() { let ws; try { ws = new WebSocket(ADV_HUB_URL.replace(/\/$/, '') + '/plaza/' + HUB.ch); } catch (e) { HUB.nextT = performance.now() + 30000; return; } HUB.ws = ws;
+function advHubOpen() { let ws; try { const pl = advHubPlace(); HUB.key = pl || 'c'; ws = new WebSocket(ADV_HUB_URL.replace(/\/$/, '') + (pl ? '/room/' + pl : '/plaza/' + HUB.ch)); } catch (e) { HUB.nextT = performance.now() + 30000; return; } HUB.ws = ws;
   ws.onopen = () => { HUB.back = 3000; };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (er) { return; } advHubMsg(d); };
   ws.onclose = () => { if (HUB.ws === ws) { HUB.ws = null; HUB.in = false; HUB.peers.clear(); HUB.nextT = performance.now() + HUB.back; HUB.back = Math.min(30000, HUB.back * 2); } }; }
@@ -41550,7 +41553,7 @@ function advHubClose() { const ws = HUB.ws; HUB.ws = null; HUB.in = false; HUB.p
 const advBlocked = pid => !!(ADV.S.blocked && ADV.S.blocked[pid]);
 function advHubAdd(p) { if (!p || p.sid === HUB.sid) return; const old = HUB.peers.get(p.sid); HUB.peers.set(p.sid, Object.assign(old || { px:p.x, py:p.y, stepT:0, emT:0, fx:p.x, fy:p.y + 1, fpx:p.x, fpy:p.y + 1, fdir:'d' }, p)); if (p.fol && ROSTER[p.fol]) try { ensureSprite(p.fol); if (p.fsh) ensureShiny(p.fol); } catch (e) {}   if (p.fol && p.fm && typeof p.fm === 'string') try { advFolResolve(p.fol, p.fm, !!p.fsh); } catch (e) {} }
 function advHubMsg(d) {
-  if (d.t === 'full') { HUB.ch = HUB.ch >= 20 ? 1 : HUB.ch + 1; HUB.nextT = 0; return; }
+  if (d.t === 'full') { if (HUB.key === 'c') { HUB.ch = HUB.ch >= 20 ? 1 : HUB.ch + 1; HUB.nextT = 0; } return; }
   if (d.t === 'you') { HUB.sid = d.sid; HUB.in = true; advHubHi(); return; }
   if (d.t === 'all') { HUB.peers.clear(); for (const p of d.list || []) advHubAdd(p); if (advVip()) advVipArrive({ name:(ADV.S && ADV.S.name) || prof.name }, true); return; }
   if (d.t === 'join') { advHubAdd(d.p); if (d.p && d.p.vip && !advBlocked(d.p.pid)) advVipArrive(d.p, false); return; }
@@ -41778,7 +41781,8 @@ function advFbApp() {
         catch (er) { toast('Could not reach the hub — try again'); } t.disabled = false; }; }); }
 async function fbPoll() { if (!ADV_HUB_URL || typeof advLoadSave !== 'function' || !(ADV.S || advLoadSave())) return; try { const d = await giftCall('/fb/unread?pid=' + encodeURIComponent(advHubPid())); if (d && d.n > 0 && d.n !== FBK.seen) { FBK.seen = d.n; try { SFX.win(); } catch (e) {} toast('💬 The GM replied! Open Rotom Phone → Mailbox'); try { mailAdd('gm', 'The GM replied', 'There is a new reply in your Bug / Feedback chat.', [], 'fb' + Date.now(), 'fb'); } catch (e) {} } else if (d && d.n === 0) FBK.seen = 0; } catch (e) {} }
 setTimeout(fbPoll, 9000); setInterval(fbPoll, 90000);
-function advHubTick(dt) { const want = !!ADV_HUB_URL && advInCity() && !advSim(), now = performance.now();
+function advHubTick(dt) { const want = !!ADV_HUB_URL && advInHub() && !advSim(), now = performance.now();
+  if (want && HUB.ws && HUB.key !== (advHubPlace() || 'c')) { advHubClose(); HUB.nextT = 0; }   /* walked into another place: join its meeting room */
   if (want && !HUB.ws && now > HUB.nextT) advHubOpen(); if (!want && HUB.ws) advHubClose();
   if (HUB.in && HUB.ws && HUB.ws.readyState === 1) { const rm = advRiding() ? (ADV.S.ride.on || '') : '', k = ADV.x + ',' + ADV.y + ',' + ADV.dir + ',' + rm; if (k !== HUB.lastK && now - HUB.sentT > 120) { HUB.lastK = k; HUB.sentT = now; advHubSend({ t:'mv', x:ADV.x, y:ADV.y, d:ADV.dir, m:ADV.moving ? 1 : 0, r:rm ? 1 : 0, rm }); }   /* rm = the mount you are riding, so others can see it */ }
   for (const P of HUB.peers.values()) { const dx = P.x - P.px, dy = P.y - P.py, L = Math.hypot(dx, dy); if (L > 4) { P.px = P.x; P.py = P.y; } else if (L > 0.001) { const st = Math.min(L, dt * (L > 1.5 ? 9 : 4.4)); P.px += dx / L * st; P.py += dy / L * st; }
@@ -41789,7 +41793,7 @@ function advHubTick(dt) { const want = !!ADV_HUB_URL && advInCity() && !advSim()
   if (HUB.boothOn && !advInCity()) advBoothClose('left town');
   advHubHud(want); if (typeof window.tcChatSync === 'function') window.tcChatSync(); }
 /* names and emotes over heads; remembers where each one is on screen so you can tap them */
-function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * dpr), selfTag = advVip() && advInCity();
+function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * dpr), selfTag = advVip() && advInHub();
   const tag = (x, y, txt, col, sub) => { ctx.font = `800 ${fs}px system-ui`; const sfs = Math.round(fs * 0.78); let w = ctx.measureText(txt).width; if (sub) { ctx.font = `600 ${sfs}px system-ui`; w = Math.max(w, ctx.measureText(sub).width); } w += 14 * dpr; const h = fs + (sub ? sfs + 3 * dpr : 0) + 8 * dpr, top = y - h, r = 6 * dpr;
     ctx.fillStyle = 'rgba(12,14,34,.82)'; ctx.strokeStyle = col; ctx.lineWidth = 1.5 * dpr; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, top, w, h, r); else ctx.rect(x - w / 2, top, w, h); ctx.fill(); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(x - 4 * dpr, y); ctx.lineTo(x + 4 * dpr, y); ctx.lineTo(x, y + 4 * dpr); ctx.closePath(); ctx.fillStyle = col; ctx.fill();
@@ -41817,7 +41821,7 @@ function advHubHud(on) { let el = document.getElementById('advHubB'); if (!on) {
     el.querySelector('.hq').onclick = e => { e.stopPropagation(); ql.hidden = !ql.hidden; ql.style.display = ql.hidden ? 'none' : 'flex'; };
     ql.onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; e.stopPropagation(); const k = +b.dataset.q; if (performance.now() - (HUB.qcSent || 0) < 1500) return; HUB.qcSent = performance.now(); advHubSend({ t:'qc', k }); HUB.myQc = ADV_QC[k]; HUB.myQcT = 4.5; ql.hidden = true; ql.style.display = 'none'; };
     el.addEventListener('pointerdown', e => e.stopPropagation()); $('#adv').appendChild(el); }
-  el.hidden = false; const n = [...HUB.peers.values()].filter(P => !advBlocked(P.pid)).length, t = HUB.in ? `🌐 ${n} other trainer${n === 1 ? '' : 's'} here · Ch.${HUB.ch}` : '🌐 Connecting…';
+  el.hidden = false; const n = [...HUB.peers.values()].filter(P => !advBlocked(P.pid)).length, t = HUB.in ? `🌐 ${n} other trainer${n === 1 ? '' : 's'} here · ${HUB.key && HUB.key !== 'c' ? ADV_HUB_PLACES[HUB.key] || 'Room' : 'Ch.' + HUB.ch}` : '🌐 Connecting…';
   const c = el.querySelector('.hc'); if (c.textContent !== t) c.textContent = t; const hb = el.querySelector('.hb'); hb.style.borderColor = HUB.boothOn ? '#ffc94a' : '#fff5'; hb.style.background = HUB.boothOn ? '#5a3d0ae6' : '#1d1b38e6'; if (HUB.myEmT > 0) HUB.myEmT -= 0.016; }
 /* tap a trainer */
 function advHubTap(e) { if (!HUB.in || !HUB.peers.size || ADV.msg || ADV.panel || ADV.B) return false; const d = HUB.dpr || 1, x = e.clientX * d, y = e.clientY * d, r = 44 * d; let best = null, bd = r;
@@ -43892,7 +43896,7 @@ function playComic(done) {
     me: () => { let pid = '', name = 'Trainer'; try { pid = advHubPid(); } catch (e) {}
       try { name = (ADV.S && ADV.S.name) || (prof && prof.name) || 'Trainer'; } catch (e) {} return { pid, name: String(name).slice(0, 20) }; },
     online: () => { try { if (G.inCity()) { const h = G.hub(); return !!(h && h.in && h.ws && h.ws.readyState === 1); } return !!(ROOM.in && ROOM.ws && ROOM.ws.readyState === 1); } catch (e) { return false; } },
-    inCity: () => { try { return !!advInCity(); } catch (e) { return false; } },
+    inCity: () => { try { return !!advInHub(); } catch (e) { return false; } },
     send: o => { try { if (G.inCity()) advHubSend(o); else if (ROOM.ws && ROOM.ws.readyState === 1) ROOM.ws.send(JSON.stringify(o)); } catch (e) {} },
     blocked: pid => { try { return !!advBlocked(pid); } catch (e) { return false; } },
     dnd: () => { try { return !!ADV.S.dnd; } catch (e) { return false; } },
@@ -44273,7 +44277,8 @@ function playComic(done) {
     if (st.open && !st.pick) render(); }
 
   /* ---------- chat rooms: every floor, the Ground Floor, the Pokémon Center, the PokéMart and the Memory Sanctuary ---------- */
-  function roomRaw() {   /* the chat room of the place you are standing in (null = none, or Tower City, which has its own plaza chat) */
+  function roomRaw() { const r = roomInfo(); return r && !ADV_HUB_PLACES[r.id] ? r : null; }   /* the four meeting places use the plaza connection instead */
+  function roomInfo() {   /* the chat room of the place you are standing in (null = none, or Tower City, which has its own plaza chat) */
     try { const A = ADV, m = A && A.m; if (!m || !A.S || A.ext) return null; const dv = document.getElementById('adv'); if (dv && dv.hidden) return null;
       const nm = String(m.name || ''); if (/^Tower City/i.test(nm)) return null;
       if (m.id === 'memsanct') return { id:'sanct', label:'Memory Sanctuary', tab:'Sanctuary', at:'in the Memory Sanctuary' };
@@ -44287,7 +44292,7 @@ function playComic(done) {
     let url = ''; try { url = String(ADV_HUB_URL || '').replace(/\/$/, '') + '/room/' + id; } catch (e) {} if (!/^wss?:\/\//.test(url)) return;
     let ws; try { ws = new WebSocket(url); } catch (e) { ROOM.nextT = performance.now() + 30000; return; }
     ROOM.ws = ws; ROOM.id = id; ROOM.in = false; ROOM.peers = new Map(); ROOM.sid = '';
-    ws.onopen = () => { if (ROOM.ws !== ws) return; const me = G.me(); let vip = 0, vfx = '', ex = {}; try { vip = advVip() ? 1 : 0; vfx = advVipFx(); ex = { hero:(ADV.S && ADV.S.hero) || '', av:prof.avatar || 'red', prof:advHubProf() }; } catch (e) {} try { ws.send(JSON.stringify(Object.assign({ t:'hi', pid:me.pid, name:me.name, vip, vfx }, ex))); } catch (e) {} };   /* the profile lets the hub's daily stats and the GM page see players on floors, not only in Tower City */
+    ws.onopen = () => { if (ROOM.ws !== ws) return; const me = G.me(); let vip = 0, vfx = ''; try { vip = advVip() ? 1 : 0; vfx = advVipFx(); } catch (e) {} try { let pf2 = null; try { pf2 = advHubProf(); } catch (e) {} ws.send(JSON.stringify({ t:'hi', pid:me.pid, name:me.name, vip, vfx, prof:pf2 })); } catch (e) {} };
     ws.onmessage = ev => { if (ROOM.ws !== ws) return; let d; try { d = JSON.parse(ev.data); } catch (e) { return; } try { roomMsg(d); } catch (e) { console.warn('chat room', e); } };
     ws.onclose = () => { if (ROOM.ws !== ws) return; ROOM.ws = null; ROOM.in = false; ROOM.peers = new Map(); ROOM.sid = ''; ROOM.id = ''; ROOM.nextT = performance.now() + (ROOM.full ? 20000 : Math.min(30000, 2500 * Math.pow(2, Math.min(ROOM.tries++, 4)))); if (st.open) render(); };   /* try again: soon, then less often */
     ws.onerror = () => { try { ws.close(); } catch (e) {} }; }
@@ -44409,13 +44414,13 @@ function playComic(done) {
   let lastN = -1, lastPlace = 0, lastPrune = 0;
   window.tcChatSync = function () {
     const now = performance.now(); let pl = null, city = false;
-    try { city = G.inCity(); } catch (e) {} if (city) pl = { kind:'city', key:'city' };
+    try { city = G.inCity(); } catch (e) {} if (city) { let ri = null; try { ri = advHubPlace() ? roomInfo() : null; } catch (e) {} pl = ri ? Object.assign({ kind:'room', key:ri.id }, ri) : { kind:'city', key:'city' }; }
     /* which room should we be connected to? (kept during a battle, so wild fights do not drop the connection) */
     const rr = city ? null : roomRaw(); let hubOn = false; try { hubOn = !!ADV_HUB_URL && !advSim(); } catch (e) {}
     if (rr && hubOn) { ROOM.lostAt = 0; if (ROOM.want !== rr.id) { ROOM.want = rr.id; ROOM.nextT = 0; ROOM.tries = 0; ROOM.full = false; }   /* a different room: its retry timer starts fresh */
       if (ROOM.id && ROOM.id !== rr.id) roomClose(); if (!ROOM.ws && now > ROOM.nextT) roomOpen(rr.id); }
     else if (ROOM.ws || ROOM.id) { if (!ROOM.lostAt) ROOM.lostAt = now; else if (now - ROOM.lostAt > 5000) roomClose(); }   /* left the room: let go after 5 s (a short detour keeps the connection) */
-    if (ROOM.in && ROOM.ws && ROOM.ws.readyState === 1 && now - (ROOM.hbT || 0) > 45000) { ROOM.hbT = now; let pf = null; try { pf = advHubProf(); } catch (e) {} try { ROOM.ws.send(JSON.stringify({ t:'hb', prof:pf })); } catch (e) {} }   /* heartbeat: the hub (and the GM page) knows you are still here, and your floor / play time stay fresh */
+    if (ROOM.in && ROOM.ws && ROOM.ws.readyState === 1 && now - (ROOM.hbT || 0) > 45000) { ROOM.hbT = now; let pf2 = null; try { pf2 = advHubProf(); } catch (e) {} try { ROOM.ws.send(JSON.stringify({ t:'hb', prof:pf2 })); } catch (e) {} }   /* heartbeat: the GM page sees you while you stand on a floor */
     if (!pl && rr) { let ui = false; try { ui = !!ADV.onMap && !ADV.B; } catch (e) {} if (ui) pl = Object.assign({ kind:'room', key:rr.id }, rr); }   /* no chat button while a battle is on */
     if (pl && pl.key !== st.plKey) { st.plKey = pl.key; st.pl = pl; st.world = []; st.wi = new Set(); st.unW = 0; st.cur = null; st.pick = null; if (st.open) render(); else badges(); }   /* a new place has its own World chat */
     const on = !!pl && G.online();
