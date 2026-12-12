@@ -38313,7 +38313,7 @@ const advEvAt = (m, x, y) => m.ev.find(e => e.x === x && e.y === y);
 /* ---------- entry ---------- */
 function openAdventure() {
   if (!window.__GM && !advSim()) { if (!prof.gLinked) { toast('Sign in with Google to play. Your save lives in your Google account.'); try { showScreen('start'); } catch (e) {} return; }
-    if (!CSAVE.state) { stLoad().then(() => { if (['ready', 'none'].includes(CSAVE.state)) openAdventure(); }); return; } if (!['ready', 'none'].includes(CSAVE.state)) { toast('Your Google save is not loaded yet'); try { showScreen('start'); } catch (e) {} return; } }
+    if (!CSAVE.state) { stLoad().then(() => { if (['ready', 'none'].includes(CSAVE.state)) openAdventure(); }); return; } if (!['ready', 'none'].includes(CSAVE.state)) { if (CSAVE.state === 'pick') { try { showScreen('start'); } catch (e) {} stLoad(true); return; } toast('Your Google save is not loaded yet'); try { showScreen('start'); } catch (e) {} return; } }
   try { if (typeof HOME !== 'undefined' && HOME.on) lobbyLeave(); } catch (e) {}
   goFullscreen(); advBuildDom();
   let go = () => { ADV.P = advLoadProject(); ADV.S = advLoadSave(); if (ADV.S) advWallet(ADV.S); if (!ADV.S || !advMapById(ADV.S.map)) { ADV.S = Object.assign(advNewSave(), ADV.S && ADV.S.party ? { party:ADV.S.party, box:ADV.S.box, bag:ADV.S.bag } : {}); advWallet(ADV.S); if (!prof.towerCash) { prof.towerCash = 1; ADV.S.money += 3000; } } advSyncRoster(); if (window.__GM) { try { advGmApply(); } catch (e) { console.error('GM apply', e); } }
@@ -41501,7 +41501,7 @@ async function advCloudGet() { if (!prof.gLinked || !(await advLbReady())) throw
    from the background, and uploaded right away when it goes to the background. ---------- */
 const advAgo = t => { if (!t) return 'a while ago'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
 function advCloudLoad(json) { ADV.noSave = true; clearTimeout(ADV_CLOUD.t); try { const o = JSON.parse(json); advApplyProf(o); advStorePut(JSON.stringify(o)); advSetOwner(); } catch (e) { ADV.noSave = false; return toast('Could not write the save'); } toast('☁️ Loading your cloud save…'); setTimeout(() => location.reload(), 700); }
-async function advCloudSync() { if (ADV_CLOUD.ok || ADV_CLOUD.sync || !prof.gLinked || advSim() || ADV.noSave) return; ADV_CLOUD.sync = true;
+async function advCloudSync() { if (ADV_CLOUD.ok || ADV_CLOUD.sync || !prof.gLinked || advSim() || ADV.noSave || (ADV_CLOUD.defer && Date.now() < ADV_CLOUD.defer)) return; ADV_CLOUD.sync = true;
   try { const c = await advCloudGet(); if (!c) { ADV_CLOUD.ok = true; ADV_CLOUD.sync = false; return advCloudUp(true); }
     const cs = JSON.parse(c.json), loc = ADV.S || advLoadSave(); if (!loc) return advCloudLoad(c.json);
     if (cs.svAt && cs.svAt === loc.svAt) { advSetOwner(); ADV_CLOUD.ok = true; ADV_CLOUD.sync = false; return; }
@@ -41509,16 +41509,14 @@ async function advCloudSync() { if (ADV_CLOUD.ok || ADV_CLOUD.sync || !prof.gLin
     const foreign = advOwner() !== (prof.gSub || '');   /* this device's save was NOT synced with this Google account: always ask */
     if (!foreign && !(cTop > lTop || cAt > lAt + 10000)) { ADV_CLOUD.ok = true; ADV_CLOUD.sync = false; return advCloudUp(true); }
     const ask = () => { if (ADV.B || ADV.msg || ADV.panel || ADV.cine) return setTimeout(ask, 4000);
-      const n = (cs.party || []).length, text = foreign
-        ? `☁️ This Google account (${prof.gName || 'you'}) already has a cloud save.\n\nGoogle account: Floor ${cTop}, ${n} Pokémon in party, saved ${advAgo(cAt)}.\nThis device (a different save): Floor ${lTop}, saved ${advAgo(lAt)}.\n\nWhich one do you want to play?`
-        : `☁️ Your Google save was played on another device.\n\nCloud: Floor ${cTop}, ${n} Pokémon in party, saved ${advAgo(cAt)}.\nThis device: Floor ${lTop}, saved ${advAgo(lAt)}.\n\nWhich one do you want to continue?`;
-      advAsk(text, [foreign ? '☁️ Play this Google account\'s save' : '☁️ Continue cloud save', foreign ? 'Keep this device (replaces the cloud save)' : 'Keep this device'], i => {
-        if (i === 1 && foreign && !confirm(`This replaces the cloud save of ${prof.gName || 'this Google account'} with the save on this device. Continue?`)) return ask();
-        ADV_CLOUD.sync = false; if (i === 0) return advCloudLoad(c.json); ADV_CLOUD.ok = true; advSave(); advCloudUp(true); toast('Keeping this device — the cloud now has this save'); }); };
+      advBindPick({ dev:loc, cloud:cs, cloudAt:c.at, foreign }).then(ch => { ADV_CLOUD.sync = false;
+        if (ch === 'cloud') return advCloudLoad(c.json);
+        if (ch === 'device') { ADV_CLOUD.ok = true; advSave(); advCloudUp(true); toast('Bound this save to Google — the cloud now has it'); return; }
+        ADV_CLOUD.defer = Date.now() + 600000; toast('Nothing changed — you will be asked again later'); }); };
     ask(); }
   catch (e) { ADV_CLOUD.sync = false; } }
 /* after Google sign-in: check the cloud right away */
-async function advCloudOffer() { ADV_CLOUD.ok = false; ADV_CLOUD.sync = false; advCloudSync(); }   /* the sync compares this device's save with the Google account's cloud save (and loads it when this device has none) */
+async function advCloudOffer() { ADV_CLOUD.ok = false; ADV_CLOUD.sync = false; ADV_CLOUD.defer = 0; advCloudSync(); }   /* the sync compares this device's save with the Google account's cloud save (and loads it when this device has none) */
 document.addEventListener('visibilitychange', () => { if (!prof.gLinked || advSim()) return;
   if (document.hidden) { ADV_CLOUD.hid = Date.now(); if (ADV.S && ADV_CLOUD.ok) { advSave(); advCloudUp(true); } }
   else if (ADV.S && Date.now() - ADV_CLOUD.hid > 60000) { ADV_CLOUD.ok = false; advCloudSync(); } });
@@ -43798,6 +43796,75 @@ async function stSignOut() {
   clearTimeout(ADV_CLOUD.t); prof.gName = ''; prof.gPic = ''; prof.gLinked = false; prof.gSub = '';
   ADV_CLOUD.ok = false; ADV_CLOUD.sync = false; ADV_CLOUD.dirty = false; ADV.S = null; advStoreDel(); CSAVE.state = 'out';
   saveProfile(); gRenderWho(); stRender(); toast('Signed out of Google'); }
+/* ===== Save chooser: a browser save AND a Google (login) save exist -> show both trainer cards and ask which one is the real account to bind to Google ===== */
+function advBindCss() { if (document.getElementById('bpCss')) return; const st = document.createElement('style'); st.id = 'bpCss'; st.textContent = `
+#bindPick{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 0,#2b1a52 0,#120a24 65%,#06030d 100%);color:#fff;font-family:inherit;overflow:auto;padding:16px;box-sizing:border-box}
+#bindPick .bpBox{width:100%;max-width:760px;margin:auto}
+#bindPick h2{margin:0 0 4px;font-size:21px;text-align:center;letter-spacing:.02em;text-shadow:0 0 12px #8f6bff}
+#bindPick .bpSub{margin:0 0 14px;text-align:center;font-size:13px;opacity:.82;line-height:1.4}
+#bindPick .bpCards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#bindPick .bpCards.one{grid-template-columns:minmax(0,340px);justify-content:center}
+@media (max-width:560px){#bindPick .bpCards{grid-template-columns:1fr}}
+#bindPick .bpCard{background:#ffffff10;border:1px solid #ffffff2a;border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:9px;position:relative}
+#bindPick .bpCard.cloud{border-color:#6aa8ff88;background:linear-gradient(#6aa8ff18,#ffffff0a)}
+#bindPick .bpCard.dev{border-color:#ffc94a88;background:linear-gradient(#ffc94a18,#ffffff0a)}
+#bindPick .bpKind{font-size:11px;letter-spacing:.1em;text-transform:uppercase;opacity:.8;font-weight:800}
+#bindPick .bpHead{display:flex;gap:10px;align-items:center}
+#bindPick .bpHead img{width:56px;height:56px;object-fit:contain;image-rendering:pixelated;background:#0005;border-radius:12px}
+#bindPick .bpHead b{display:block;font-size:17px;line-height:1.15;word-break:break-word}
+#bindPick .bpHead span{display:block;font-size:12.5px;opacity:.85;margin-top:2px}
+#bindPick .bpParty{display:flex;gap:4px;flex-wrap:wrap;min-height:42px}
+#bindPick .bpParty img{width:40px;height:40px;object-fit:contain;background:#0004;border-radius:9px}
+#bindPick .bpStats{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;font-size:12px}
+#bindPick .bpStats div{display:flex;justify-content:space-between;gap:6px;border-bottom:1px solid #ffffff14;padding:2px 0}
+#bindPick .bpStats i{font-style:normal;opacity:.7}
+#bindPick .bpBadges{display:flex;gap:5px;flex-wrap:wrap;min-height:20px}
+#bindPick .bpBadges em{font-style:normal;font-size:11px;font-weight:800;padding:2px 8px;border-radius:9px;background:#2e9b55}
+#bindPick button{font:inherit;color:#fff;cursor:pointer;border:0;border-radius:12px;padding:11px 14px;font-weight:800;font-size:14px}
+#bindPick .bpGo{background:linear-gradient(#7a5cff,#5a3bd6);margin-top:auto}#bindPick .bpConf .bpGo{margin-top:0}
+#bindPick .bpGo.dev{background:linear-gradient(#e0a020,#b87a08)}
+#bindPick .bpGhost{background:#ffffff1c}
+#bindPick .bpConf{margin-top:12px;background:#ffffff12;border:1px solid #ffffff30;border-radius:14px;padding:12px;font-size:13.5px;line-height:1.45}
+#bindPick .bpConf label{display:flex;gap:8px;align-items:center;margin:9px 0;font-size:13px}
+#bindPick .bpRow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+#bindPick .bpFoot{display:flex;justify-content:center;margin-top:12px}`; document.head.appendChild(st); }
+function advBindInfo(S, kind, at) {   /* everything shown on a trainer card, read from a save object (not from the running game) */
+  S = S || {}; const P = S._prof || {}, d = S.dex || {}, rec = S.rec || {}, party = (S.party || []).filter(p => p && ROSTER[p.id]).slice(0, 6);
+  const name = kind === 'cloud' ? (P.name || S.name || prof.gName || 'Trainer') : (S.name || prof.name || P.name || 'Trainer');
+  const av = kind === 'cloud' ? (P.avatar || S.heroAv || 'red') : (S.heroAv || prof.avatar || P.avatar || 'red');
+  let caught = 0; for (const k in d) if (d[k] >= 2) caught++;
+  return { kind, name, av, party, top:S.top || 0, owned:(S.party || []).length + (S.box || []).length, caught, total:Object.keys(ROSTER).length, play:rec.play || 0, wins:rec.wins || 0, at:S.svAt || at || 0, raw:S }; }
+function advBindCard(I, other) {
+  const b = []; if (other) { if (I.top > other.top) b.push('⭐ Further up the Tower'); if (I.at > other.at + 10000) b.push('🕒 Saved most recently'); if (I.play > other.play + 600) b.push('⏱ Played longer'); if (I.caught > other.caught) b.push('📖 More Pokémon caught'); }
+  return `<div class="bpCard ${I.kind === 'cloud' ? 'cloud' : 'dev'}" data-k="${I.kind}"><div class="bpKind">${I.kind === 'cloud' ? '☁️ Google account save' : '💾 This browser\'s save'}</div>
+    <div class="bpHead"><img src="${esc(avURL(I.av))}" alt="" onerror="this.style.visibility='hidden'"><div><b>${esc(I.name)}</b><span>🗼 Floor ${I.top || 1} · saved ${esc(advAgo(I.at))}</span></div></div>
+    <div class="bpParty">${I.party.map(p => `<div title="${esc((ROSTER[p.id] || {}).name || '')}">${advPort(p.id)}</div>`).join('') || '<span style="opacity:.6;font-size:12px">No Pokémon in the party</span>'}</div>
+    <div class="bpStats"><div><i>Pokémon owned</i><b>${I.owned}</b></div><div><i>Pokédex</i><b>${I.caught}/${I.total}</b></div><div><i>Play time</i><b>${esc(advFmtT(I.play))}</b></div><div><i>Battles won</i><b>${I.wins}</b></div></div>
+    <div class="bpBadges">${b.map(x => `<em>${x}</em>`).join('')}</div>
+    <button type="button" class="bpGo ${I.kind === 'cloud' ? '' : 'dev'}" data-pick="${I.kind}">${I.kind === 'cloud' ? 'This is my account — keep the Google save' : 'This is my account — bind this browser save'}</button></div>`; }
+function advBindBackup(I) {   /* a restorable copy of the save that is about to be replaced (same format as Rotom → Save code → Download) */
+  try { const o = JSON.parse(JSON.stringify(I.raw || {})); if (!o._prof) o._prof = advProfPick(); const code = 'TOG1.' + btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([code], { type:'text/plain' })); a.download = `TowerOfGods-backup-${String(I.name).replace(/[^\w-]+/g, '_')}-F${I.top || 0}.txt`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); } catch (e) { console.warn('backup', e); } }
+/* opts: { dev: browser save | null, cloud: Google save | null, cloudAt, foreign } -> Promise<'cloud' | 'device' | null>  (null = decide later, nothing changed) */
+function advBindPick(opts) {
+  return new Promise(res => { advBindCss(); const old = document.getElementById('bindPick'); if (old) old.remove();
+    const dev = opts.dev ? advBindInfo(opts.dev, 'dev') : null, cloud = opts.cloud ? advBindInfo(opts.cloud, 'cloud', opts.cloudAt) : null, both = !!(dev && cloud), who = esc(prof.gName || 'your Google account');
+    const o = document.createElement('div'); o.id = 'bindPick'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true');
+    const head = both ? `<h2>Two saves found</h2><p class="bpSub">${who} can hold only <b>one</b> adventure. Which of these is your real account?<br>The one you choose is bound to Google and follows you to every device.</p>`
+      : `<h2>Bind this save to Google?</h2><p class="bpSub">This browser has a save that belongs to a different Google account (or none yet).<br>Bind it to <b>${who}</b>?</p>`;
+    o.innerHTML = `<div class="bpBox">${head}<div class="bpCards${both ? '' : ' one'}">${cloud ? advBindCard(cloud, dev) : ''}${dev ? advBindCard(dev, cloud) : ''}</div><div id="bpConfWrap"></div>
+      <div class="bpFoot"><button type="button" class="bpGhost" id="bpLater">${both ? 'Decide later (nothing changes)' : 'Not now'}</button></div></div>`;
+    document.body.appendChild(o); const close = v => { o.remove(); res(v); };
+    o.querySelector('#bpLater').onclick = () => { try { SFX.click(); } catch (e) {} close(null); };
+    o.querySelectorAll('[data-pick]').forEach(btn => btn.onclick = () => { try { SFX.click(); } catch (e) {} const kind = btn.dataset.pick, mine = kind === 'cloud' ? cloud : dev, lost = both ? (kind === 'cloud' ? dev : cloud) : null, W = o.querySelector('#bpConfWrap');
+      const txt = lost ? `Bind <b>${esc(mine.name)}</b> (Floor ${mine.top || 1}, ${mine.owned} Pokémon) to ${who}.<br><b>${esc(lost.name)}</b> (Floor ${lost.top || 1}, ${lost.owned} Pokémon) will be <b>replaced</b> ${kind === 'cloud' ? 'and removed from this browser' : 'in the Google account'}.`
+        : `Bind <b>${esc(mine.name)}</b> (Floor ${mine.top || 1}, ${mine.owned} Pokémon) to ${who}? It will be uploaded to Google and removed from this browser.`;
+      W.innerHTML = `<div class="bpConf">${txt}${lost ? `<label><input type="checkbox" id="bpBk" checked> Download a backup file of ${esc(lost.name)}'s save first</label>` : ''}<div class="bpRow"><button type="button" class="bpGhost" id="bpBack">Back</button><button type="button" class="bpGo ${kind === 'cloud' ? '' : 'dev'}" id="bpYes">Yes, bind ${esc(mine.name)}</button></div></div>`;
+      W.scrollIntoView({ block:'nearest', behavior:'smooth' });
+      W.querySelector('#bpBack').onclick = () => { try { SFX.click(); } catch (e) {} W.innerHTML = ''; };
+      W.querySelector('#bpYes').onclick = () => { try { SFX.click(); } catch (e) {} const bk = W.querySelector('#bpBk'); if (lost && bk && bk.checked) advBindBackup(lost); close(kind === 'cloud' ? 'cloud' : 'device'); }; }); });
+}
+
 async function stLoad(force) {
   const C = CSAVE; if (C.busy) return;
   if (window.__GM) { C.state = advStoreGet() ? 'ready' : 'none'; return stRender(); }
@@ -43808,10 +43875,12 @@ async function stLoad(force) {
     const c = await advCloudGet(); let leg = null, cs = null;
     try { leg = JSON.parse(localStorage.getItem('ebAdvSave') || 'null'); if (!(leg && leg.v === 1)) leg = null; } catch (e) {}
     if (c) try { cs = JSON.parse(c.json); } catch (e) {}
-    const foreign = !!advOwner() && advOwner() !== (prof.gSub || ''); let useLeg = false;
-    if (leg && !cs) { useLeg = !foreign || confirm(`This device has an older save (Floor ${leg.top || 0}) from another Google account. Move it into ${prof.gName || 'this account'}'s cloud save?`); keepLeg = !useLeg; }
-    else if (leg && cs && !foreign && leg.svAt !== cs.svAt && ((leg.top || 0) > (cs.top || 0) || (leg.svAt || 0) > (cs.svAt || c.at || 0) + 10000))
-      useLeg = confirm(`This device has a NEWER offline save (Floor ${leg.top || 0}, saved ${advAgo(leg.svAt)}) than your Google account (Floor ${cs.top || 0}, saved ${advAgo(cs.svAt || c.at)}).\n\nOK = upload this device's save to Google.\nCancel = use the Google save.`);
+    const owner = advOwner(), unsynced = owner !== (prof.gSub || ''), foreign = !!owner && unsynced; let useLeg = false;
+    if (leg && !cs) { if (foreign) { const ch = await advBindPick({ dev:leg, cloud:null, foreign:true }); useLeg = ch === 'device'; keepLeg = !useLeg; } else useLeg = true; }
+    else if (leg && cs && leg.svAt !== cs.svAt && (unsynced || (leg.top || 0) > (cs.top || 0) || (leg.svAt || 0) > (cs.svAt || c.at || 0) + 10000)) {   /* a browser save AND a Google save: show both trainer cards and let the player choose which one is the real account */
+      const ch = await advBindPick({ dev:leg, cloud:cs, cloudAt:c.at, foreign:unsynced });
+      if (!ch) { C.busy = false; C.state = 'pick'; return stRender(); }   /* decide later: nothing was changed */
+      useLeg = ch === 'device'; }
     if (useLeg) { const j = JSON.stringify(leg); await advCloudPush(j, leg.top); C.s = j; }
     else if (cs) { advApplyProf(cs); C.s = JSON.stringify(cs); } else C.s = null;
     if (leg && !keepLeg) { try { localStorage.removeItem('ebAdvSave'); } catch (e) {} }   /* old browser copy is gone once Google has the save */
@@ -43826,6 +43895,7 @@ function stRender() {
     card.innerHTML = `<div class="stHead"><canvas id="stHero" width="48" height="48"></canvas><div><b>${esc(prof.name || 'Trainer')}</b><span>🗼 Floor ${S.top || 1} · ☁️ Google save</span></div></div><div class="stParty">${party.map(p => `<div title="${esc((ROSTER[p.id] || {}).name || '')}">${advPort(p.id)}</div>`).join('')}</div>`;
     stHero(h); }
   else if (st === 'loading') card.innerHTML = '<div class="stMsg">☁️ Loading your save from Google…</div>';
+  else if (st === 'pick') { card.innerHTML = '<div class="stMsg">Two saves found: a browser save and your Google save.<small>Choose which one is your real account. Nothing has been changed yet.</small><button type="button" id="stPick">Choose</button></div>'; $('#stPick').onclick = () => stLoad(true); }
   else if (st === 'err') { card.innerHTML = '<div class="stMsg">Could not load your Google save.<small>Check your connection, then retry. Nothing was changed.</small><button type="button" id="stRetry">Retry</button></div>'; $('#stRetry').onclick = () => stLoad(true); }
   else if (st === 'none') card.innerHTML = `<div class="stMsg">Signed in as <b>${esc(prof.gName || 'you')}</b>.<small>No adventure in this Google account yet. Start a New Game.</small></div>`;
   else card.innerHTML = '<div class="stMsg">Sign in with Google to load your save.<small>Your progress is stored only in your Google account, never in this browser.</small></div>'; }
