@@ -30635,8 +30635,9 @@ function startNewGame() {
   if (!name) { toast('Please enter your trainer name'); $('#ngName').focus(); return; }
   if (!ngAv) ngAv = 'red';
   const keepVip = prof.vip ? { vip:prof.vip, vipDay:prof.vipDay, vfx:prof.vfx, vfxOn:prof.vfxOn } : {};   /* VIP is bought once and kept forever, even through a New Game */
+  const keepLogin = {}; try { for (const k of ADV_PROF_LOCAL) if (k in prof) keepLogin[k] = prof[k]; } catch (e) {}   /* the Google login + ranked identity belong to this device/account, not to the character: a New Game must not sign you out */
   for (const k of Object.keys(prof)) delete prof[k];
-  Object.assign(prof, keepVip, { name, cardNo:ngNo || undefined, avatar:ngAv, towerHero:ngHero, wins:0, losses:0, draws:0, survivalBest:0, usage:{}, battles:[], badges:[], money:0, avatars:[...new Set(['red', ngAv])], plv:1, pxp:0, story:{ started:false, unlocked:[], cleared:{} }, towerNew:1 });
+  Object.assign(prof, keepVip, keepLogin, { name, cardNo:ngNo || undefined, avatar:ngAv, towerHero:ngHero, wins:0, losses:0, draws:0, survivalBest:0, usage:{}, battles:[], badges:[], money:0, avatars:[...new Set(['red', ngAv])], plv:1, pxp:0, story:{ started:false, unlocked:[], cleared:{} }, towerNew:1 });
   advStoreDel(); CSAVE.state = 'ready'; try { ADV_CLOUD.ok = true; ADV_CLOUD.dirty = false; } catch (e) {}
   saveProfile(); sel.team = []; sel.items = {}; SFX.unlock(); goFullscreen();
   if (IS_PROTO && pendingInvite) { protoUnlock(); LB.hello(); showScreen('title'); setTimeout(tryInvite, 300); }
