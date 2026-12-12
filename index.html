@@ -30439,10 +30439,14 @@ document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', 
 /* modes unlock as you climb: highest Tower floor reached */
 /* ===== the adventure save lives ONLY in the Google account: this is the in-memory copy for this session (the GM sandbox keeps its own localStorage) ===== */
 const CSAVE = { s:null, state:'', busy:false };   /* state: '' | out | loading | err | none | ready */
-const advStoreGet = () => { if (window.__GM) { try { return localStorage.getItem('ebAdvSave'); } catch (e) { return null; } } return CSAVE.s; };
-const advStorePut = j => { if (window.__GM) { try { localStorage.setItem('ebAdvSave', j); } catch (e) {} } else CSAVE.s = j; };
-const advStoreDel = () => { CSAVE.s = null; try { localStorage.removeItem('ebAdvSave'); } catch (e) {} };
-const advStoreWrite = S => { const j = JSON.stringify(S); advStorePut(j); if (!window.__GM && prof.gLinked) advCloudPush(j, S.top).catch(() => {}); };
+/* Two ways to play: (1) signed in with Google = the save lives in the Google account (in memory here); (2) "Play on this browser" (CSAVE.device) = the save lives in this browser's localStorage 'ebAdvSave'.
+   The browser save is NEVER deleted by signing in, binding, choosing the Google save or signing out. A New Game in browser mode keeps the replaced save as 'ebAdvSaveOld'. */
+const advDev = () => !!(window.__GM || CSAVE.device);
+const advStoreGet = () => { if (advDev()) { try { return localStorage.getItem('ebAdvSave'); } catch (e) { return null; } } return CSAVE.s; };
+const advStorePut = j => { if (advDev()) { try { localStorage.setItem('ebAdvSave', j); } catch (e) {} } else CSAVE.s = j; };
+const advStoreDel = () => { CSAVE.s = null; if (advDev()) { try { const o = localStorage.getItem('ebAdvSave'); if (o) localStorage.setItem('ebAdvSaveOld', o); localStorage.removeItem('ebAdvSave'); } catch (e) {} } };
+const advStoreWrite = S => { const j = JSON.stringify(S); advStorePut(j); if (!advDev() && prof.gLinked) advCloudPush(j, S.top).catch(() => {}); };
+const advDevInfo = () => { try { const o = JSON.parse(localStorage.getItem('ebAdvSave') || 'null'); return o && o.v === 1 ? o : null; } catch (e) { return null; } };
 function towerTop() { try { const s = JSON.parse(advStoreGet() || 'null'); return (s && s.top) || 0; } catch (e) { return 0; } }
 const ROYALE_ON = false;   /* Battle Royale is switched off: its code is still here, only the entry points are closed */
 function goMode(g) {
@@ -30638,7 +30642,7 @@ function startNewGame() {
 }
 $('#ngName').addEventListener('input', () => { const el = null; if (el) el.textContent = (($('#ngName').value || 'T').trim()[0] || 'T').toUpperCase(); });
 $('#ngStart').addEventListener('click', () => { SFX.click(); startNewGame(); });
-$('#goNew').addEventListener('click', () => { SFX.unlock(); SFX.click(); if (!window.__GM && !['ready', 'none'].includes(CSAVE.state)) return; if (!window.__GM && CSAVE.state === 'ready' && !confirm('Start a new game? This permanently replaces the save in your Google account.')) return; openNewGame(); });
+$('#goNew').addEventListener('click', () => { SFX.unlock(); SFX.click(); if (!window.__GM && !['ready', 'none'].includes(CSAVE.state)) return; if (!window.__GM && CSAVE.state === 'ready' && !confirm(CSAVE.device ? 'Start a new game? It replaces the save in this browser (a backup copy is kept).' : 'Start a new game? This permanently replaces the save in your Google account.')) return; openNewGame(); });
 $('#goContinue').addEventListener('click', () => { SFX.unlock(); SFX.click(); if (!window.__GM && CSAVE.state !== 'ready') return; if (!prof.name || !prof.avatar) { toast('Finish creating your trainer first'); openNewGame(); return; } ensureMeta(); if (IS_PROTO || INVITE) { goFullscreen(); showScreen('title'); } else openAdventure(); });
 
 function enterAfterAuth() {
@@ -38312,7 +38316,7 @@ const advEvAt = (m, x, y) => m.ev.find(e => e.x === x && e.y === y);
 
 /* ---------- entry ---------- */
 function openAdventure() {
-  if (!window.__GM && !advSim()) { if (!prof.gLinked) { toast('Sign in with Google to play. Your save lives in your Google account.'); try { showScreen('start'); } catch (e) {} return; }
+  if (!window.__GM && !advSim() && !CSAVE.device) { if (!prof.gLinked) { toast('Sign in with Google to play. Your save lives in your Google account.'); try { showScreen('start'); } catch (e) {} return; }
     if (!CSAVE.state) { stLoad().then(() => { if (['ready', 'none'].includes(CSAVE.state)) openAdventure(); }); return; } if (!['ready', 'none'].includes(CSAVE.state)) { if (CSAVE.state === 'pick') { try { showScreen('start'); } catch (e) {} stLoad(true); return; } toast('Your Google save is not loaded yet'); try { showScreen('start'); } catch (e) {} return; } }
   try { if (typeof HOME !== 'undefined' && HOME.on) lobbyLeave(); } catch (e) {}
   goFullscreen(); advBuildDom();
@@ -38590,7 +38594,7 @@ function advSaveApp() { advSave();
 function advSaveRestore(code) { let S = null; try { code = String(code || '').trim(); if (code.startsWith('TOG1.')) S = JSON.parse(decodeURIComponent(escape(atob(code.slice(5))))); } catch (e) {}
   if (!S || S.v !== 1 || !Array.isArray(S.party)) { SFX.deny && SFX.deny(); return toast("That isn't a valid save code"); }
   if (!confirm(`Replace this device's save with that one (best floor ${S.top || 0}, ${S.party.length} Pokémon in party)? This can't be undone.`)) return;
-  ADV.noSave = true; advApplyProf(S); const j = JSON.stringify(S); advStorePut(j); toast('☁️ Uploading the restored save…'); (window.__GM ? Promise.resolve() : advCloudPush(j, S.top)).then(() => { toast('Save restored, reloading…'); setTimeout(() => location.reload(), 700); }, () => { ADV.noSave = false; toast('Could not upload the save to Google. Nothing was changed.'); }); }
+  ADV.noSave = true; advApplyProf(S); const j = JSON.stringify(S); advStorePut(j); toast(advDev() ? 'Restoring the save…' : '☁️ Uploading the restored save…'); (advDev() || !prof.gLinked ? Promise.resolve() : advCloudPush(j, S.top)).then(() => { toast('Save restored, reloading…'); setTimeout(() => location.reload(), 700); }, () => { ADV.noSave = false; toast('Could not upload the save to Google. Nothing was changed.'); }); }
 /* ---------- records, daily goals, boxed Pokémon healing as you climb ---------- */
 function advRec() { const S = ADV.S; S.rec = S.rec || { play:0, wins:0, wild:0, trainers:0, caught:0, legends:0, goals:0, ms:{} }; return S.rec; }
 const advFmtT = s => { s = Math.floor(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m ${String(s % 60).padStart(2, '0')}s`; };
@@ -43785,6 +43789,7 @@ function gRenderWho() {
 async function gOnCredential(r) {
   const t = r && r.credential; if (!t) return; const P = gDecode(t);
   prof.gName = P.given_name || P.name || 'Trainer'; prof.gPic = P.picture || ''; prof.gSub = String(P.sub || ''); if (!prof.name) prof.name = String(prof.gName).slice(0, 16); saveProfile(); gRenderWho();
+  if (CSAVE.device) { CSAVE.device = false; CSAVE.s = null; CSAVE.state = ''; ADV.S = null; }   /* leaving browser mode: the browser save stays untouched and is offered for binding to this Google account */
   const d = await LB.hello(t);
   toast(!d ? 'Signed in, but the leaderboard server could not be reached' : !d.google ? 'Signed in, but the server did not accept the Google login (update the hub)' : d.switched ? 'Signed in — switched to your Google account' : d.isNew ? 'Signed in — your ranked account is now linked to Google' : 'Signed in — ranked progress loaded');
   if (d && d.google) try { if (ADV.S) advCloudOffer(); else stLoad(true); } catch (e) {}
@@ -43857,8 +43862,8 @@ function advBindPick(opts) {
     document.body.appendChild(o); const close = v => { o.remove(); res(v); };
     o.querySelector('#bpLater').onclick = () => { try { SFX.click(); } catch (e) {} close(null); };
     o.querySelectorAll('[data-pick]').forEach(btn => btn.onclick = () => { try { SFX.click(); } catch (e) {} const kind = btn.dataset.pick, mine = kind === 'cloud' ? cloud : dev, lost = both ? (kind === 'cloud' ? dev : cloud) : null, W = o.querySelector('#bpConfWrap');
-      const txt = lost ? `Bind <b>${esc(mine.name)}</b> (Floor ${mine.top || 1}, ${mine.owned} Pokémon) to ${who}.<br><b>${esc(lost.name)}</b> (Floor ${lost.top || 1}, ${lost.owned} Pokémon) will be <b>replaced</b> ${kind === 'cloud' ? 'and removed from this browser' : 'in the Google account'}.`
-        : `Bind <b>${esc(mine.name)}</b> (Floor ${mine.top || 1}, ${mine.owned} Pokémon) to ${who}? It will be uploaded to Google and removed from this browser.`;
+      const txt = lost ? `Bind <b>${esc(mine.name)}</b> (Floor ${mine.top || 1}, ${mine.owned} Pokémon) to ${who}.<br><b>${esc(lost.name)}</b> (Floor ${lost.top || 1}, ${lost.owned} Pokémon) will be <b>replaced</b> ${kind === 'cloud' ? 'as your Google save (the browser copy is kept on this device)' : 'in the Google account'}.`
+        : `Bind <b>${esc(mine.name)}</b> (Floor ${mine.top || 1}, ${mine.owned} Pokémon) to ${who}? It will be uploaded to Google. A copy stays in this browser.`;
       W.innerHTML = `<div class="bpConf">${txt}${lost ? `<label><input type="checkbox" id="bpBk" checked> Download a backup file of ${esc(lost.name)}'s save first</label>` : ''}<div class="bpRow"><button type="button" class="bpGhost" id="bpBack">Back</button><button type="button" class="bpGo ${kind === 'cloud' ? '' : 'dev'}" id="bpYes">Yes, bind ${esc(mine.name)}</button></div></div>`;
       W.scrollIntoView({ block:'nearest', behavior:'smooth' });
       W.querySelector('#bpBack').onclick = () => { try { SFX.click(); } catch (e) {} W.innerHTML = ''; };
@@ -43867,23 +43872,25 @@ function advBindPick(opts) {
 
 async function stLoad(force) {
   const C = CSAVE; if (C.busy) return;
-  if (window.__GM) { C.state = advStoreGet() ? 'ready' : 'none'; return stRender(); }
+  if (window.__GM || C.device) { C.state = advStoreGet() ? 'ready' : 'none'; return stRender(); }
   if (!prof.gLinked) { C.s = null; C.state = 'out'; return stRender(); }
   if (!force && (C.state === 'ready' || C.state === 'none')) return stRender();
   C.busy = true; C.state = 'loading'; stRender(); let keepLeg = false;
   try {
     const c = await advCloudGet(); let leg = null, cs = null;
     try { leg = JSON.parse(localStorage.getItem('ebAdvSave') || 'null'); if (!(leg && leg.v === 1)) leg = null; } catch (e) {}
+    const dkey = leg ? (prof.gSub || '') + ':' + (leg.svAt || 0) : '', decide = () => { try { if (dkey) localStorage.setItem('ebAdvDecided', dkey); } catch (e) {} };
+    if (leg) { let dd = ''; try { dd = localStorage.getItem('ebAdvDecided') || ''; } catch (e) {} if (dd === dkey) leg = null; }   /* this browser save was already decided for this account: don't ask again (it is never deleted) */
     if (c) try { cs = JSON.parse(c.json); } catch (e) {}
     const owner = advOwner(), unsynced = owner !== (prof.gSub || ''), foreign = !!owner && unsynced; let useLeg = false;
-    if (leg && !cs) { if (foreign) { const ch = await advBindPick({ dev:leg, cloud:null, foreign:true }); useLeg = ch === 'device'; keepLeg = !useLeg; } else useLeg = true; }
+    if (leg && !cs) { const ch = await advBindPick({ dev:leg, cloud:null, foreign }); useLeg = ch === 'device'; if (ch) decide(); }
     else if (leg && cs && leg.svAt !== cs.svAt && (unsynced || (leg.top || 0) > (cs.top || 0) || (leg.svAt || 0) > (cs.svAt || c.at || 0) + 10000)) {   /* a browser save AND a Google save: show both trainer cards and let the player choose which one is the real account */
       const ch = await advBindPick({ dev:leg, cloud:cs, cloudAt:c.at, foreign:unsynced });
       if (!ch) { C.busy = false; C.state = 'pick'; return stRender(); }   /* decide later: nothing was changed */
-      useLeg = ch === 'device'; }
+      useLeg = ch === 'device'; decide(); }
     if (useLeg) { const j = JSON.stringify(leg); await advCloudPush(j, leg.top); C.s = j; }
     else if (cs) { advApplyProf(cs); C.s = JSON.stringify(cs); } else C.s = null;
-    if (leg && !keepLeg) { try { localStorage.removeItem('ebAdvSave'); } catch (e) {} }   /* old browser copy is gone once Google has the save */
+    /* the browser save is kept (never deleted) */
     advSetOwner(); ADV_CLOUD.ok = true; ADV_CLOUD.dirty = false; C.state = C.s ? 'ready' : 'none';
   } catch (e) { console.warn('cloud load', e); C.state = 'err'; }
   C.busy = false; stRender(); }
@@ -43892,13 +43899,14 @@ function stRender() {
   const play = $('#goContinue'), nw = $('#goNew'); play.hidden = st !== 'ready'; nw.hidden = !(st === 'ready' || st === 'none'); nw.classList.toggle('primary', st === 'none'); play.classList.toggle('primary', st === 'ready');
   if (st === 'ready' && S) {
     const h = (typeof ADV_HEROES !== 'undefined') && ADV_HEROES.find(x => x.k === S.hero), party = (S.party || []).filter(p => ROSTER[p.id]).slice(0, 6);
-    card.innerHTML = `<div class="stHead"><canvas id="stHero" width="48" height="48"></canvas><div><b>${esc(prof.name || 'Trainer')}</b><span>🗼 Floor ${S.top || 1} · ☁️ Google save</span></div></div><div class="stParty">${party.map(p => `<div title="${esc((ROSTER[p.id] || {}).name || '')}">${advPort(p.id)}</div>`).join('')}</div>`;
+    card.innerHTML = `<div class="stHead"><canvas id="stHero" width="48" height="48"></canvas><div><b>${esc(prof.name || 'Trainer')}</b><span>🗼 Floor ${S.top || 1} · ${advDev() ? '💾 Saved in this browser' : '☁️ Google save'}</span></div></div><div class="stParty">${party.map(p => `<div title="${esc((ROSTER[p.id] || {}).name || '')}">${advPort(p.id)}</div>`).join('')}</div>`;
     stHero(h); }
   else if (st === 'loading') card.innerHTML = '<div class="stMsg">☁️ Loading your save from Google…</div>';
   else if (st === 'pick') { card.innerHTML = '<div class="stMsg">Two saves found: a browser save and your Google save.<small>Choose which one is your real account. Nothing has been changed yet.</small><button type="button" id="stPick">Choose</button></div>'; $('#stPick').onclick = () => stLoad(true); }
   else if (st === 'err') { card.innerHTML = '<div class="stMsg">Could not load your Google save.<small>Check your connection, then retry. Nothing was changed.</small><button type="button" id="stRetry">Retry</button></div>'; $('#stRetry').onclick = () => stLoad(true); }
-  else if (st === 'none') card.innerHTML = `<div class="stMsg">Signed in as <b>${esc(prof.gName || 'you')}</b>.<small>No adventure in this Google account yet. Start a New Game.</small></div>`;
-  else card.innerHTML = '<div class="stMsg">Sign in with Google to load your save.<small>Your progress is stored only in your Google account, never in this browser.</small></div>'; }
+  else if (st === 'none' && advDev() && !window.__GM) card.innerHTML = '<div class="stMsg">Playing on this browser.<small>No adventure saved here yet. Start a New Game. Sign in with Google any time to keep it in the cloud.</small><button type="button" id="stGo">Sign in with Google instead</button></div>'; const gb = $('#stGo'); if (gb) gb.onclick = () => { CSAVE.device = false; CSAVE.s = null; CSAVE.state = ''; stLoad(true); };
+  else if (st === 'none') { const dv = advDevInfo(); card.innerHTML = `<div class="stMsg">Signed in as <b>${esc(prof.gName || 'you')}</b>.<small>No adventure in this Google account yet. Start a New Game${dv ? '' : '.'}${dv ? ' or bind your browser save.' : ''}</small>${dv ? `<button type="button" id="stBind">💾 Bind my browser save (Floor ${dv.top || 1}) to Google</button>` : ''}</div>`; const bb = $('#stBind'); if (bb) bb.onclick = () => stLoad(true); }
+  else { const dv = advDevInfo(); card.innerHTML = `<div class="stMsg">Sign in with Google to load your save, or play on this browser.<small>${dv ? `A save is kept in this browser: Floor ${dv.top || 1}.` : 'Your Google save follows you to every device.'}</small><button type="button" id="stDev">💾 Play on this browser${dv ? ' (continue Floor ' + (dv.top || 1) + ')' : ''}</button></div>`; $('#stDev').onclick = () => { try { SFX.click(); } catch (e) {} CSAVE.device = true; CSAVE.state = ''; stLoad(true); }; } }
 function stHero(h) {
   clearInterval(ST.t); if (!h) return;
   for (const [n, src] of [['hero', ADV_HERO_IMG], ['ow', ADV_IMG.ow]]) if (!NG_IMG[n]) { NG_IMG[n] = new Image(); NG_IMG[n].src = src; }
