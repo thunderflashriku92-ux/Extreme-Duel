@@ -2505,7 +2505,14 @@ body.demoRec #hud{opacity:0;pointer-events:none}
 #start .smenu{top:auto!important;bottom:auto}#start .smenu{top:34%!important}@media (orientation:portrait){#start .smenu{top:40%!important;bottom:auto!important}}
 #start .tline{text-shadow:0 2px 0 #000,0 0 12px #000,0 0 24px #000c}
 .gAuth{display:flex;flex-direction:column;align-items:center;gap:6px;margin:4px 0}.gWho{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:999px;background:rgba(10,14,24,.65);color:#e8eefc;font-size:13px}
-.gWho img{width:24px;height:24px;border-radius:50%}.gWho button{border:1px solid rgba(255,255,255,.3);background:transparent;color:#ffd27a;border-radius:999px;padding:3px 10px;font-size:12px}
+.stCard{width:100%;box-sizing:border-box;margin:0 0 6px;padding:10px 12px;border-radius:14px;background:rgba(10,14,24,.72);border:1px solid rgba(255,255,255,.16);color:#e8eefc;text-align:left}
+.stCard .stHead{display:flex;align-items:center;gap:10px}.stCard canvas{width:48px;height:48px;image-rendering:pixelated;flex:none}
+.stCard .stHead b{display:block;font-size:17px;line-height:1.2}.stCard .stHead span{font-size:12px;color:#ffd27a}
+.stCard .stParty{display:flex;gap:4px;margin-top:8px}.stCard .stParty div{flex:0 0 calc((100% - 20px) / 6);height:52px;min-width:0;border-radius:8px;background:rgba(255,255,255,.08);overflow:hidden}
+.stCard .stParty img{width:100%;height:100%;object-fit:cover;display:block}
+.stCard .stMsg{font-size:13px;line-height:1.4;text-align:center}.stCard .stMsg small{display:block;margin-top:4px;color:#9fb0d0;font-size:11px}
+.stCard .stMsg button{margin-top:8px;border:1px solid rgba(255,255,255,.3);background:transparent;color:#ffd27a;border-radius:999px;padding:4px 14px;font-size:12px}
+.gWho[hidden]{display:none}.gWho img{width:24px;height:24px;border-radius:50%}.gWho button{border:1px solid rgba(255,255,255,.3);background:transparent;color:#ffd27a;border-radius:999px;padding:3px 10px;font-size:12px}
 .bpvWrap{margin:0 0 12px;padding:10px 12px;border-radius:14px;background:rgba(10,8,30,.55);border:1px solid rgba(180,140,255,.25)}
 .bpvHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.bpvHead b{font-weight:900;letter-spacing:.08em;color:#ffd76a;font-size:13px}
 .bpvTot{display:flex;gap:6px;flex-wrap:wrap}.bpvTot i{font-style:normal;font-weight:800;font-size:12px;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.08);color:#fff}
@@ -2650,9 +2657,10 @@ if(document.readyState!=='loading')done();else document.addEventListener('DOMCon
     <div class="protobadge" id="protoBadge" hidden>Prototype</div>
     <div class="onlinecount oc-bottom" data-online hidden></div>
     <nav class="tmenu smenu" aria-label="Start">
-      <button class="tbtn tline primary" id="goContinue" hidden><span>Continue</span></button>
+      <div id="stCard" class="stCard"></div>
       <div class="gAuth" id="gAuth"><div id="gBtn"></div><div class="gWho" id="gWho" hidden></div></div>
-      <button class="tbtn tline" id="goNew"><span>New Game</span></button>
+      <button class="tbtn tline primary" id="goContinue" hidden><span>▶ Play</span></button>
+      <button class="tbtn tline" id="goNew" hidden><span>New Game</span></button>
       <button class="tbtn tline" data-go="credits"><span>Credits</span></button>
     </nav>
 
@@ -30413,7 +30421,7 @@ function showScreen(id) {
   surv.active = false; if (game.pickups && game.pickups.length) clearPickups();
   if (id === 'title' || id === 'start') presPing();
   if (id === 'title') { renderTitleProfile(); requestAnimationFrame(() => Wheel.focus()); }
-  if (id === 'start') { try { titleRecast(); } catch (e) {} const sv = hasSave(); $('#goContinue').hidden = !sv; $('#goNew').classList.toggle('primary', !sv); }
+  if (id === 'start') { try { titleRecast(); } catch (e) {} try { stLoad(); } catch (e) { console.warn(e); } }
   BattleBGM.stop();
   const _f = $('#flashfx'); if (_f) { _f.style.transition='none'; _f.style.opacity='0'; }
   try { MenuBGM.play(); } catch (e) { SFX.music(TITLE_SONG); }
@@ -30429,7 +30437,13 @@ function showScreen(id) {
 document.querySelectorAll('[data-nav]').forEach(b => b.addEventListener('click', () => { SFX.click(); showScreen(b.dataset.nav); }));
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => goMode(b.dataset.go)));
 /* modes unlock as you climb: highest Tower floor reached */
-function towerTop() { try { const s = JSON.parse(localStorage.getItem('ebAdvSave') || 'null'); return (s && s.top) || 0; } catch (e) { return 0; } }
+/* ===== the adventure save lives ONLY in the Google account: this is the in-memory copy for this session (the GM sandbox keeps its own localStorage) ===== */
+const CSAVE = { s:null, state:'', busy:false };   /* state: '' | out | loading | err | none | ready */
+const advStoreGet = () => { if (window.__GM) { try { return localStorage.getItem('ebAdvSave'); } catch (e) { return null; } } return CSAVE.s; };
+const advStorePut = j => { if (window.__GM) { try { localStorage.setItem('ebAdvSave', j); } catch (e) {} } else CSAVE.s = j; };
+const advStoreDel = () => { CSAVE.s = null; try { localStorage.removeItem('ebAdvSave'); } catch (e) {} };
+const advStoreWrite = S => { const j = JSON.stringify(S); advStorePut(j); if (!window.__GM && prof.gLinked) advCloudPush(j, S.top).catch(() => {}); };
+function towerTop() { try { const s = JSON.parse(advStoreGet() || 'null'); return (s && s.top) || 0; } catch (e) { return 0; } }
 const ROYALE_ON = false;   /* Battle Royale is switched off: its code is still here, only the entry points are closed */
 function goMode(g) {
   SFX.unlock();
@@ -30617,15 +30631,15 @@ function startNewGame() {
   const keepVip = prof.vip ? { vip:prof.vip, vipDay:prof.vipDay, vfx:prof.vfx, vfxOn:prof.vfxOn } : {};   /* VIP is bought once and kept forever, even through a New Game */
   for (const k of Object.keys(prof)) delete prof[k];
   Object.assign(prof, keepVip, { name, cardNo:ngNo || undefined, avatar:ngAv, towerHero:ngHero, wins:0, losses:0, draws:0, survivalBest:0, usage:{}, battles:[], badges:[], money:0, avatars:[...new Set(['red', ngAv])], plv:1, pxp:0, story:{ started:false, unlocked:[], cleared:{} }, towerNew:1 });
-  try { localStorage.removeItem('ebAdvSave'); } catch (e) {}
+  advStoreDel(); CSAVE.state = 'ready'; try { ADV_CLOUD.ok = true; ADV_CLOUD.dirty = false; } catch (e) {}
   saveProfile(); sel.team = []; sel.items = {}; SFX.unlock(); goFullscreen();
   if (IS_PROTO && pendingInvite) { protoUnlock(); LB.hello(); showScreen('title'); setTimeout(tryInvite, 300); }
   else if (IS_PROTO) { protoUnlock(); LB.hello(); showScreen('title'); ensureMeta(); if (!prof.meta.tutDone) setTimeout(() => { if (confirm('Play the 2-minute tutorial? Recommended for new players.')) startTutorialBattle(); }, 500); } else { ngIntroMode(false); const go = () => openAdventure(); try { profTalk([`Registration complete, ${name}.`, 'Welcome, Challenger. The Tower of Gods awaits!'], go); } catch (e) { go(); } }
 }
 $('#ngName').addEventListener('input', () => { const el = null; if (el) el.textContent = (($('#ngName').value || 'T').trim()[0] || 'T').toUpperCase(); });
 $('#ngStart').addEventListener('click', () => { SFX.click(); startNewGame(); });
-$('#goNew').addEventListener('click', () => { SFX.unlock(); SFX.click(); openNewGame(); });
-$('#goContinue').addEventListener('click', () => { SFX.unlock(); SFX.click(); if (!prof.name || !prof.avatar) { toast('Finish creating your trainer first'); openNewGame(); return; } ensureMeta(); if (IS_PROTO || INVITE) { goFullscreen(); showScreen('title'); } else openAdventure(); });
+$('#goNew').addEventListener('click', () => { SFX.unlock(); SFX.click(); if (!window.__GM && !['ready', 'none'].includes(CSAVE.state)) return; if (!window.__GM && CSAVE.state === 'ready' && !confirm('Start a new game? This permanently replaces the save in your Google account.')) return; openNewGame(); });
+$('#goContinue').addEventListener('click', () => { SFX.unlock(); SFX.click(); if (!window.__GM && CSAVE.state !== 'ready') return; if (!prof.name || !prof.avatar) { toast('Finish creating your trainer first'); openNewGame(); return; } ensureMeta(); if (IS_PROTO || INVITE) { goFullscreen(); showScreen('title'); } else openAdventure(); });
 
 function enterAfterAuth() {
   try { saveProfile(); } catch (e) {}
@@ -38239,8 +38253,8 @@ function advFetchMaps(cb) { if (ADV.online !== undefined || !/^https?:/.test(loc
   setTimeout(() => { if (ADV.online === undefined) ADV.online = null; fin(); }, 4000);
   fetch('eb-maps.json?v=' + Date.now(), { cache:'no-store' }).then(r => r.ok ? r.json() : null).then(p => { ADV.online = p && p.maps && p.maps.length && p.start ? p : null; fin(); }).catch(() => { ADV.online = null; fin(); }); }
 function advNewSave() { const P = ADV.P; return { v:1, map:P.start.map, x:P.start.x, y:P.start.y, dir:'d', party:[], box:[], bag:{ pokeball:5, potion:3 }, beaten:{}, given:{}, chapter:1, center:null }; }
-function advLoadSave() { try { const s = JSON.parse(localStorage.getItem('ebAdvSave') || 'null'); if (s && s.v === 1) return s; } catch (e) {} return null; }
-function advSave() { if (ADV.noSave) return; try { const S = ADV.S; S.svAt = Date.now(); S.map = ADV.m.id; S.x = ADV.x; S.y = ADV.y; S.dir = ADV.dir; localStorage.setItem('ebAdvSave', JSON.stringify(S)); } catch (e) {} try { advCloudTick(); } catch (e) {} }
+function advLoadSave() { try { const s = JSON.parse(advStoreGet() || 'null'); if (s && s.v === 1) return s; } catch (e) {} return null; }
+function advSave() { if (ADV.noSave) return; try { const S = ADV.S; S.svAt = Date.now(); S.map = ADV.m.id; S.x = ADV.x; S.y = ADV.y; S.dir = ADV.dir; advStorePut(JSON.stringify(S)); if (!window.__GM) { ADV_CLOUD.seq = (ADV_CLOUD.seq || 0) + 1; ADV_CLOUD.dirty = true; } } catch (e) {} try { advCloudTick(); } catch (e) {} }
 const advMapById = id => id === '__origin' ? advOriginMap() : id === '__evroom' ? advEvRoomMap() : ADV.P.maps.find(m => m.id === id);
 function advParseTeam(s) { return String(s || '').split(',').map(x => x.trim()).filter(Boolean).map(x => { const [k, l] = x.split(':'); return { id:advMonKey(k), lv:+l || 5 }; }).filter(t => t.id).slice(0, 6); }
 function advMonKey(n) { n = String(n || '').trim().toLowerCase(); if (!n) return null; if (ROSTER[n]) return n; const k = n.replace(/[^a-z0-9]/g, ''); if (ROSTER[k]) return k; const hit = Object.keys(ROSTER).find(id => ROSTER[id].name.toLowerCase() === n); return hit || null; }
@@ -38298,6 +38312,8 @@ const advEvAt = (m, x, y) => m.ev.find(e => e.x === x && e.y === y);
 
 /* ---------- entry ---------- */
 function openAdventure() {
+  if (!window.__GM && !advSim()) { if (!prof.gLinked) { toast('Sign in with Google to play. Your save lives in your Google account.'); try { showScreen('start'); } catch (e) {} return; }
+    if (!CSAVE.state) { stLoad().then(() => { if (['ready', 'none'].includes(CSAVE.state)) openAdventure(); }); return; } if (!['ready', 'none'].includes(CSAVE.state)) { toast('Your Google save is not loaded yet'); try { showScreen('start'); } catch (e) {} return; } }
   try { if (typeof HOME !== 'undefined' && HOME.on) lobbyLeave(); } catch (e) {}
   goFullscreen(); advBuildDom();
   let go = () => { ADV.P = advLoadProject(); ADV.S = advLoadSave(); if (ADV.S) advWallet(ADV.S); if (!ADV.S || !advMapById(ADV.S.map)) { ADV.S = Object.assign(advNewSave(), ADV.S && ADV.S.party ? { party:ADV.S.party, box:ADV.S.box, bag:ADV.S.bag } : {}); advWallet(ADV.S); if (!prof.towerCash) { prof.towerCash = 1; ADV.S.money += 3000; } } advSyncRoster(); if (window.__GM) { try { advGmApply(); } catch (e) { console.error('GM apply', e); } }
@@ -38530,6 +38546,7 @@ const ADV_BWX = { pts:[], k:null, t:0 };
     for (const p of P) { p.a += dt; p.y -= (12 + 18 * p.v) * dt; p.x += Math.sin(p.a) * 8 * dt; if (p.y < -5) { p.y = H + 5; p.x = R() * W; } g.fillStyle = `rgba(255,230,160,${0.25 + 0.3 * Math.sin(p.a * 2) ** 2})`; g.beginPath(); g.arc(p.x, p.y, 1.5 + 2 * p.v, 0, 7); g.fill(); } } };
   requestAnimationFrame(step); })();
 function advWxTick(dt) { const cv = $('#advWx'); if (!cv) return; const off = ADV.S && ADV.S.wxOff, kind = off || ADV.B || ADV.panel === 'x' ? null : advWxKind(ADV.m);
+  if (!kind && !ADV_WX.dirty) { ADV_WX.pts.length = 0; return; } ADV_WX.dirty = !!kind;
   const W = cv.clientWidth, H = cv.clientHeight; if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.clearRect(0, 0, W, H); if (!kind || ADV.B) { ADV_WX.pts.length = 0; return; }
   if (ADV_WX.kind !== kind) { ADV_WX.kind = kind; ADV_WX.pts.length = 0; }
   const want = { rain:110, snow:70, embers:40, sand:60, leaves:18, petals:22, pollen:30, wisps:10, sparks:14, dust:26, wind:16, spray:20 }[kind] * Math.min(1.4, W * H / 700000), P = ADV_WX.pts, R = Math.random;
@@ -38556,7 +38573,7 @@ function advPackSave(S) { const o = JSON.parse(JSON.stringify(S || {})); o._prof
 function advApplyProf(o) { const P = o && o._prof; if (o) delete o._prof; if (!P || typeof P !== 'object') return; try { const keep = {}; for (const k of ADV_PROF_LOCAL) if (k in prof) keep[k] = prof[k]; for (const k of Object.keys(P)) prof[k] = P[k]; Object.assign(prof, keep); saveProfile(); } catch (e) {} }
 const advSaveCode = () => { advSave(); return 'TOG1.' + btoa(unescape(encodeURIComponent(JSON.stringify(advPackSave(ADV.S))))); };
 function advSaveApp() { advSave();
-  advPanel(`<h3>💾 Save</h3><p style="font-size:13px;color:#ccc;margin:0 0 10px">Your game saves on this device automatically. Clearing browser data deletes it, so keep a save code somewhere safe to move or restore your progress.</p>
+  advPanel(`<h3>💾 Save</h3><p style="font-size:13px;color:#ccc;margin:0 0 10px">Your game is saved in your Google account automatically (nothing is kept in this browser). A save code is an extra copy you can keep yourself.</p>
     <div class="acts" style="flex-wrap:wrap;justify-content:flex-start"><button class="ab go" data-s="now">Save now</button><button class="ab" data-s="copy">Copy save code</button><button class="ab" data-s="dl">Download save file</button></div>
     <h4 style="margin:14px 0 6px">Restore a save</h4><textarea id="advSc" rows="3" placeholder="Paste a save code here" style="width:100%;box-sizing:border-box;border-radius:9px;background:#0b0e18;color:#fff;border:1px solid #fff3;padding:8px;font-size:12px"></textarea>
     <div class="acts" style="justify-content:flex-start"><button class="ab" data-s="load">Restore from code</button><button class="ab" data-s="file">Open save file</button></div>
@@ -38573,7 +38590,7 @@ function advSaveApp() { advSave();
 function advSaveRestore(code) { let S = null; try { code = String(code || '').trim(); if (code.startsWith('TOG1.')) S = JSON.parse(decodeURIComponent(escape(atob(code.slice(5))))); } catch (e) {}
   if (!S || S.v !== 1 || !Array.isArray(S.party)) { SFX.deny && SFX.deny(); return toast("That isn't a valid save code"); }
   if (!confirm(`Replace this device's save with that one (best floor ${S.top || 0}, ${S.party.length} Pokémon in party)? This can't be undone.`)) return;
-  ADV.noSave = true; advApplyProf(S); try { localStorage.setItem('ebAdvSave', JSON.stringify(S)); } catch (e) { ADV.noSave = false; return toast('Could not write the save'); } toast('Save restored, reloading…'); setTimeout(() => location.reload(), 700); }
+  ADV.noSave = true; advApplyProf(S); const j = JSON.stringify(S); advStorePut(j); toast('☁️ Uploading the restored save…'); (window.__GM ? Promise.resolve() : advCloudPush(j, S.top)).then(() => { toast('Save restored, reloading…'); setTimeout(() => location.reload(), 700); }, () => { ADV.noSave = false; toast('Could not upload the save to Google. Nothing was changed.'); }); }
 /* ---------- records, daily goals, boxed Pokémon healing as you climb ---------- */
 function advRec() { const S = ADV.S; S.rec = S.rec || { play:0, wins:0, wild:0, trainers:0, caught:0, legends:0, goals:0, ms:{} }; return S.rec; }
 const advFmtT = s => { s = Math.floor(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m}m ${String(s % 60).padStart(2, '0')}s`; };
@@ -39841,7 +39858,7 @@ function advBattle(kind, foes, ctx) { if (ADV.B || (ADV.fx && ADV.fx.bt)) return
       kind !== 'trainer' ? { intro:'send', sides:{ p:true, o:false } } : { intro:'send', sides:{ p:true, o:true } }));
     if (kind === 'legend') setTimeout(() => { try { banner(`⚡ ${ROSTER[foes[0].id].name} appeared!`, '#ffd166', 1.6); } catch (e) {} }, 400);
     advApplyLv(); a3Stage();
-  });
+  }, kind === 'wild');
 }
 /* called from showResult() at the end of each round */
 function advRoundEnd(res) { ADV.swUsed = false;
@@ -40054,8 +40071,9 @@ function advMenu() { advPhone(); }
 const ADV_HUD = {};
 function advHudPort(id) { const t = ROSTER[id].types, c = (typeof TYPE_COLOR !== 'undefined' && TYPE_COLOR[t[0]]) || '#667';
   return `<img src="${pmdPortraitURL(id, 'Normal')}" alt="" onerror="if(!this.dataset.f){this.dataset.f=1;this.src='${portraitURL(id)}'}else{this.outerHTML='<div class=ini style=background:${c}>${esc(ROSTER[id].name[0])}</div>'}">`; }
-function advHud() { const S = ADV.S, m = ADV.m, d = $('#adv'); if (!S || !d) return; d.classList.toggle('inb', !!ADV.B);
-  $('#advMoney').textContent = '₽' + (S.money || 0).toLocaleString();
+function advHud() { const S = ADV.S, m = ADV.m, d = ADV_EL(); if (!S || !d) return; d.classList.toggle('inb', !!ADV.B);
+  { const t0 = performance.now(); if (ADV_HUD.sig && t0 - (ADV_HUD.t || 0) < 200) return; ADV_HUD.t = t0; }   /* PERF: the HUD does not need rebuilding 60 times a second */
+  { const el = $('#advMoney'), tx = '₽' + (S.money || 0).toLocaleString(); if (el.textContent !== tx) el.textContent = tx; }
   const h = ADV_HEROES.find(x => x.k === S.hero) || {}, nm = advPName() + (advVip() ? ' 👑' : '');
   if (ADV_HUD.nm !== nm) { ADV_HUD.nm = nm; $('#advNm').textContent = nm; }
   if (ADV_HUD.av !== h.av) { ADV_HUD.av = h.av; const im = $('#advAv'); im.style.display = h.av ? '' : 'none'; if (h.av) { im.onerror = () => { im.style.display = 'none'; }; im.src = avURL(h.av); } }
@@ -40388,7 +40406,7 @@ function advLoadMaps() { const inp = document.createElement('input'); inp.type =
 
 /* ---------- effects ---------- */
 function advFade(d) { ADV.fade = { t:0, d }; }
-function advTransition(done) { ADV.fx = { t:0, done }; ADV.hold = null; try { SFX.deny(); } catch (e) {} }
+function advTransition(done, fast) { ADV.fx = { t:0, done, fast:!!fast }; ADV.hold = null; try { SFX.deny(); } catch (e) {} }
 
 /* ---------- drawing ---------- */
 function advTile(ctx, id, x, y, sz) { if (id < 0) return; const s = Math.floor(id / ADV_SHM), i = id % ADV_SHM, c = ADV_COLS[s], im = ADV.img['s' + s]; if (!im) return; ctx.drawImage(im, (i % c) * ADV_T, Math.floor(i / c) * ADV_T, ADV_T, ADV_T, x, y, sz, sz); }
@@ -40448,10 +40466,10 @@ function advFrame(now) {
       if (A.ok && A.t > 0.55 + 0.45 * A.shakes + 0.8) { ctx.fillStyle = '#ffe14a'; for (let i = 0; i < 3; i++) { const a2 = -Math.PI / 2 + (i - 1) * 0.7, d = sz * 0.6 * Math.min(1, (A.t - 1.35 - 0.45 * A.shakes) * 4); ctx.font = `${sz * 0.4}px system-ui`; ctx.textAlign = 'center'; ctx.fillText('★', bx + Math.cos(a2) * d, by + Math.sin(a2) * d); } } } }
   /* screen effects */
   if (ADV.fade) { ADV.fade.t += dt; const k = 1 - ADV.fade.t / ADV.fade.d; if (k <= 0) ADV.fade = null; else { ctx.fillStyle = `rgba(0,0,0,${k})`; ctx.fillRect(0, 0, W, H); } }
-  if (ADV.fx) { const F = ADV.fx; F.t += dt;
-    if (F.t < 0.45) { if (Math.floor(F.t / 0.11) % 2 === 0) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); } }
-    else { const k = Math.min(1, (F.t - 0.45) / 0.6), n = 12, bh = H / n; ctx.fillStyle = '#000'; for (let i = 0; i < n; i++) { const w = W * k; if (i % 2) ctx.fillRect(0, i * bh, w, bh + 1); else ctx.fillRect(W - w, i * bh, w, bh + 1); } }
-    if (F.t >= 1.15) { ADV.fx = null; F.done(); } }
+  if (ADV.fx) { const F = ADV.fx; F.t += dt; const fl = F.fast ? 0.28 : 0.45, wl = F.fast ? 0.32 : 0.6;   /* wild encounters use a shorter wipe */
+    if (F.t < fl) { if (Math.floor(F.t / (F.fast ? 0.07 : 0.11)) % 2 === 0) { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); } }
+    else { const k = Math.min(1, (F.t - fl) / wl), n = 12, bh = H / n; ctx.fillStyle = '#000'; for (let i = 0; i < n; i++) { const w = W * k; if (i % 2) ctx.fillRect(0, i * bh, w, bh + 1); else ctx.fillRect(W - w, i * bh, w, bh + 1); } }
+    if (F.t >= fl + wl + (F.fast ? 0.05 : 0.1)) { ADV.fx = null; F.done(); } }
 }
 
 /* ================= Classic 2D view (Settings → View) =================
@@ -40503,11 +40521,12 @@ function a2Card(ctx, g, mesh, native, k2 = 1) { if (!g || !mesh || !g.visible ||
     if (sink) { const t = (ADV.time || 0) * 2 + X * 0.01, rw = Math.max(T * 0.45, w * 0.36); ctx.save(); ctx.strokeStyle = 'rgba(235,248,255,.85)'; ctx.lineWidth = Math.max(1, T / 14); ctx.beginPath(); ctx.ellipse(X, Yw, rw * (1 + 0.06 * Math.sin(t)), T * 0.16, 0, 0, 7); ctx.stroke();
       ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.ellipse(X, Yw + T * 0.02, rw * (1.25 + 0.1 * Math.sin(t * 1.3)), T * 0.22, 0, 0, 7); ctx.stroke(); ctx.restore(); } },
     gx:Math.floor(g.position.x), gy:Math.floor(g.position.z), X, Y }; }
+function a2Blit(ctx, img, s, W, H) { const ox = A2.ox, oy = A2.oy, sx = Math.max(0, Math.floor(-ox / s)), sy = Math.max(0, Math.floor(-oy / s)), dx = ox + sx * s, dy = oy + sy * s, sw = Math.min(img.width - sx, Math.ceil((W - dx) / s)), sh = Math.min(img.height - sy, Math.ceil((H - dy) / s)); if (sw > 0 && sh > 0) ctx.drawImage(img, sx, sy, sw, sh, dx, dy, sw * s, sh * s); }   /* same pixels as before, only the visible window */
 function a2Draw(ctx, W, H) { const m = ADV.m; if (A2.m !== m || !A2.low) a2Build(m); ctx.imageSmoothingEnabled = false;
   const s = Math.max(1, Math.round(Math.min(W / (15 * ADV_T), H / (10 * ADV_T)))), T = ADV_T * s, mw = m.w * T, mh = m.h * T; A2.T = T;
   let cx = (ADV.px + 0.5) * T, cy = (ADV.py + 0.5) * T; cx = mw > W ? Math.max(W / 2, Math.min(mw - W / 2, cx)) : mw / 2; cy = mh > H ? Math.max(H / 2, Math.min(mh - H / 2, cy)) : mh / 2;
   A2.ox = Math.round(W / 2 - cx); A2.oy = Math.round(H / 2 - cy);
-  ctx.fillStyle = m.sky ? '#9fd8ff' : '#000'; ctx.fillRect(0, 0, W, H); ctx.drawImage(A2.low, A2.ox, A2.oy, mw, mh);
+  ctx.fillStyle = m.sky ? '#9fd8ff' : '#000'; ctx.fillRect(0, 0, W, H); a2Blit(ctx, A2.low, s, W, H);
   const L = [];
   const meX = (ADV.px + 0.5) * T + A2.ox, meY = (ADV.py + 0.5) * T + A2.oy;
   for (const p of A2.props) { const k = p.k || 1, pw = p.c.width * s * k, ph = p.c.height * s * k, X = p.x * T + A2.ox + (p.c.width * s - pw) / 2, Y = (p.y + 1) * T + A2.oy; if (X > W || X + pw < 0 || Y < 0 || Y - ph > H) continue;
@@ -40536,7 +40555,7 @@ function a2Draw(ctx, W, H) { const m = ADV.m; if (A2.m !== m || !A2.low) a2Build
   if (A3.ball && A3.ball.parent) { const q = a2Scr(A3.ball.position.x, A3.ball.position.y, A3.ball.position.z), r = T * 0.2, col = A3.ball.children[0] && A3.ball.children[0].material.map ? '#e8302a' : '#e8302a';
     ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(A3.ball.rotation.z || 0); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(0, 0, r, Math.PI, 0); ctx.fill(); ctx.fillStyle = '#f6f6f6'; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI); ctx.fill();
     ctx.strokeStyle = '#222'; ctx.lineWidth = Math.max(1, T / 24); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.moveTo(-r, 0); ctx.lineTo(r, 0); ctx.stroke(); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, 7); ctx.fill(); ctx.stroke(); ctx.restore(); }
-  ctx.drawImage(A2.high, A2.ox, A2.oy, mw, mh); }
+  a2Blit(ctx, A2.high, s, W, H); }
 /* ================= Adventure 3D world =================
    Built from the same map data: ground tiles → one flat textured floor, Buildings-sheet stamps → folded boxes
    (front wall + slanted roof from the 2D art), tree tiles → standing cards that fold away near the player,
@@ -41468,16 +41487,20 @@ async function advGz(str) { if (typeof CompressionStream === 'undefined') return
 async function advGunz(s) { if (s[0] === 'J') return s.slice(1); const u = Uint8Array.from(atob(s.slice(1)), c => c.charCodeAt(0)); return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
 async function advLbReady() { if (!prof.lbId || !LB.ok) await LB.hello(); return !!(prof.lbId && LB.ok); }
 const advOwner = () => { try { return localStorage.getItem('ebAdvOwner') || ''; } catch (e) { return ''; } }, advSetOwner = () => { try { localStorage.setItem('ebAdvOwner', prof.gSub || ''); } catch (e) {} };   /* which Google account the save on this device was last synced with: signing in with a DIFFERENT one never overwrites silently */
-async function advCloudUp(force) { if (ADV_CLOUD.busy || !ADV.S || !prof.gLinked || advSim() || ADV.noSave || window.__GM) return null; if (!ADV_CLOUD.ok) { advCloudSync(); return null; } const now = Date.now(); if (!force && now - ADV_CLOUD.last < 15000) return null; ADV_CLOUD.busy = true;
-  try { if (!(await advLbReady())) throw new Error('offline'); const data = await advGz(JSON.stringify(advPackSave(JSON.parse(localStorage.getItem('ebAdvSave') || '{}')))); const d = await LB.call('/save/put', Object.assign(LB.auth(), { data, floor:ADV.S.top || 0 }));
-    ADV_CLOUD.last = now; prof.cloudAt = d.at; advSetOwner(); saveProfile(); return d; } catch (e) { if (force) throw e; return null; } finally { ADV_CLOUD.busy = false; } }
+async function advCloudUp(force) { if (ADV_CLOUD.busy || !ADV.S || !prof.gLinked || advSim() || ADV.noSave || window.__GM) return null; if (!ADV_CLOUD.ok) { advCloudSync(); return null; } const now = Date.now(); if (!force && now - ADV_CLOUD.last < 3000) return null; ADV_CLOUD.busy = true;
+  try { if (!(await advLbReady())) throw new Error('offline'); const sq0 = ADV_CLOUD.seq || 0; const data = await advGz(JSON.stringify(advPackSave(JSON.parse(advStoreGet() || '{}')))); const d = await LB.call('/save/put', Object.assign(LB.auth(), { data, floor:ADV.S.top || 0 }));
+    ADV_CLOUD.last = now; ADV_CLOUD.fails = 0; if ((ADV_CLOUD.seq || 0) === sq0) ADV_CLOUD.dirty = false; prof.cloudAt = d.at; advSetOwner(); saveProfile(); return d; } catch (e) { if (force) throw e;
+    if (Date.now() - (ADV_CLOUD.warnAt || 0) > 30000) { ADV_CLOUD.warnAt = Date.now(); toast('⚠️ Could not reach Google to save. Keep the game open, retrying…'); } clearTimeout(ADV_CLOUD.t); ADV_CLOUD.t = setTimeout(() => advCloudUp(), 8000); return null; } finally { ADV_CLOUD.busy = false; } }
+async function advCloudPush(str, top) { if (!prof.gLinked || !(await advLbReady())) throw new Error('offline'); const o = JSON.parse(str); const data = await advGz(JSON.stringify(advPackSave(o)));
+  const d = await LB.call('/save/put', Object.assign(LB.auth(), { data, floor:top || o.top || 0 })); prof.cloudAt = d.at; advSetOwner(); saveProfile(); return d; }
+window.addEventListener('beforeunload', e => { if (ADV_CLOUD.dirty && prof.gLinked && !window.__GM) { e.preventDefault(); e.returnValue = ''; } });
 async function advCloudGet() { if (!prof.gLinked || !(await advLbReady())) throw new Error('offline'); const d = await LB.call('/save/get', LB.auth()); if (!d.data) return null; return { json:await advGunz(d.data), floor:d.floor, at:d.at }; }
 /* ---------- keeping one save across devices ----------
    Before this device uploads anything, it checks the cloud first. If the cloud save is further along or newer (played on another device),
    the player chooses which to keep — so an older device can never quietly overwrite newer progress. Re-checked when the game comes back
    from the background, and uploaded right away when it goes to the background. ---------- */
 const advAgo = t => { if (!t) return 'a while ago'; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`; };
-function advCloudLoad(json) { ADV.noSave = true; clearTimeout(ADV_CLOUD.t); try { const o = JSON.parse(json); advApplyProf(o); localStorage.setItem('ebAdvSave', JSON.stringify(o)); advSetOwner(); } catch (e) { ADV.noSave = false; return toast('Could not write the save'); } toast('☁️ Loading your cloud save…'); setTimeout(() => location.reload(), 700); }
+function advCloudLoad(json) { ADV.noSave = true; clearTimeout(ADV_CLOUD.t); try { const o = JSON.parse(json); advApplyProf(o); advStorePut(JSON.stringify(o)); advSetOwner(); } catch (e) { ADV.noSave = false; return toast('Could not write the save'); } toast('☁️ Loading your cloud save…'); setTimeout(() => location.reload(), 700); }
 async function advCloudSync() { if (ADV_CLOUD.ok || ADV_CLOUD.sync || !prof.gLinked || advSim() || ADV.noSave) return; ADV_CLOUD.sync = true;
   try { const c = await advCloudGet(); if (!c) { ADV_CLOUD.ok = true; ADV_CLOUD.sync = false; return advCloudUp(true); }
     const cs = JSON.parse(c.json), loc = ADV.S || advLoadSave(); if (!loc) return advCloudLoad(c.json);
@@ -41502,7 +41525,7 @@ document.addEventListener('visibilitychange', () => { if (!prof.gLinked || advSi
 /* scores: highest floor, Pokédex caught, shinies and Alphas you own */
 async function advScoreUp() { const S = ADV.S; if (!S || advSim()) return; try { if (!(await advLbReady())) return; const all = [...S.party, ...S.box], c = advDexCount();
     await LB.call('/tower/score', Object.assign(LB.auth(), { name:prof.name || 'Trainer', av:prof.avatar || 'red', hero:S.hero || '', floor:S.top || 0, dex:c.caught, shiny:all.filter(m => m.sh).length, alpha:all.filter(m => m.al).length })); ADV_CLOUD.sLast = Date.now(); } catch (e) {} }
-function advCloudTick() { if (!ADV.S || ADV_BETA === undefined) return; clearTimeout(ADV_CLOUD.t); ADV_CLOUD.t = setTimeout(() => { advCloudUp(); if (Date.now() - ADV_CLOUD.sLast > 120000) advScoreUp(); }, 8000); }
+function advCloudTick() { if (!ADV.S || ADV_BETA === undefined) return; clearTimeout(ADV_CLOUD.t); ADV_CLOUD.t = setTimeout(() => { advCloudUp(); if (Date.now() - ADV_CLOUD.sLast > 120000) advScoreUp(); }, 4000); }
 /* Rankings app: Tower boards + the ranked ladder */
 function advRankApp(by) { by = by || 'floor'; const tabs = [['floor', '🗼 Floor'], ['dex', '📖 Pokédex'], ['shiny', '✨ Shinies'], ['alpha', '👑 Alphas']], col = { floor:'Floor', dex:'Caught', shiny:'Shinies', alpha:'Alphas' }[by];
   const draw = (body) => advPanel(`<h3>🏆 Rankings</h3><div class="acts" style="justify-content:flex-start;flex-wrap:wrap;margin:0 0 8px">${tabs.map(([k, l]) => `<button class="ab${k === by ? ' go' : ''}" data-r="${k}">${l}</button>`).join('')}<button class="ab" data-r="ranked">⚔️ Ranked</button><button class="ab" data-r="hof">🏛 Hall of Fame</button></div>${body}<div class="acts"><button class="ab go" data-r="x">Back</button></div>`,
@@ -41546,9 +41569,10 @@ const ADV_HUB_URL = 'wss://tog-hub.thunderflashriku92.workers.dev';   /* set aft
 const HUB = { ws:null, ch:1, sid:null, peers:new Map(), in:false, nextT:0, back:3000, lastK:'', sentT:0, out:null, req:null, duelHost:false };
 const ADV_QC = ['Hi! 👋', 'Nice team!', 'Want to trade?', 'Want to battle?', 'Good luck on the climb!', 'Thanks!', 'GG!', 'Where did you find that?', "I'm hunting a shiny ✨", 'Wow!', 'See you later!', 'Can you help me?', "Let's go together!", 'Sorry, busy right now', 'Yes!', 'No, thanks'];   /* quick chat: no free typing, by design */
 const ADV_EMOTES = { wave:'👋', heart:'❤️', laugh:'😂', battle:'⚔️', shiny:'✨', gg:'🤝', wow:'😮', sad:'😢' };
-const advInCity = () => !!(ADV.m && /^Tower City/i.test(ADV.m.name || '') && ADV.onMap && !ADV.B && !ADV.ext && !$('#adv').hidden);
+const ADV_EL = () => ADV_EL.e || (ADV_EL.e = $('#adv'));
+const advInCity = () => { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || ADV_EL().hidden) return false; if (m._tc === undefined) Object.defineProperty(m, '_tc', { value:/^Tower City/i.test(m.name || ''), writable:true, enumerable:false }); return m._tc; };
 const ADV_HUB_PLACES = { gf:'Ground Floor', center:'Pokémon Center', mart:'PokéMart', sanct:'Memory Sanctuary' };
-const advHubPlace = () => { try { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || $('#adv').hidden) return ''; if (m.id === 'memsanct') return 'sanct'; const n = String(m.name || ''); if (/^Tower City/i.test(n)) return ''; if (/pok[eé]mon\s*cent(er|re)/i.test(n)) return 'center'; if (/pok[eé]\s*mart/i.test(n)) return 'mart'; if (/ground\s*floor/i.test(n)) return 'gf'; } catch (e) {} return ''; };
+const advHubPlace = () => { try { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || ADV_EL().hidden) return ''; if (m._hp === undefined) { const n = String(m.name || ''); Object.defineProperty(m, '_hp', { value:m.id === 'memsanct' ? 'sanct' : /^Tower City/i.test(n) ? '' : /pok[eé]mon\s*cent(er|re)/i.test(n) ? 'center' : /pok[eé]\s*mart/i.test(n) ? 'mart' : /ground\s*floor/i.test(n) ? 'gf' : '', writable:true, enumerable:false }); } return m._hp; } catch (e) {} return ''; };
 const advInHub = () => advInCity() || !!advHubPlace();   /* the Tower City plaza, or one of the four meeting places */
 function advHubPid() { try { socState(); } catch (e) {} if (!prof.pid) { prof.pid = Math.random().toString(36).slice(2, 10).toUpperCase(); } return prof.pid; }   /* same as your friend code */
 const advIsFriend = pid => { try { return socState().friends.some(f => f.pid === pid); } catch (e) { return false; } };
@@ -41632,7 +41656,7 @@ const giftLabel = (k, n) => k === 'cash' ? '₽' + (n * 1000).toLocaleString() :
 function giftGive(items) {   /* adds to the Tower bag (also when the Tower isn't open: edits the saved game) — returns the list of what was added, or null if there is no Tower save yet */
   const live = !!ADV.S, S = ADV.S || advLoadSave(); if (!S) return null; S.bag = S.bag || {}; const got = [], raw = []; got.raw = raw;
   for (const it of items || []) { const k = it && it[0], n = Math.max(1, Math.min(999, (it && it[1]) | 0)); if (!giftOkItem(k)) continue; if (k === 'cash') S.money = Math.max(0, S.money || 0) + n * 1000; else S.bag[k] = (S.bag[k] || 0) + n; got.push(giftLabel(k, n)); raw.push([k, n]); }
-  if (got.length) { if (live) advSave(); else try { localStorage.setItem('ebAdvSave', JSON.stringify(S)); } catch (e) {} }
+  if (got.length) { if (live) advSave(); else advStoreWrite(S); }
   return got; }
 function giftAnnounce(got, msg, title) { try { SFX.win(); } catch (e) {} if (got && got.raw && got.raw.length) { giftPopup(title || 'Gift from the GM', msg, got.raw); return; } toast('🎁 ' + (title ? title + ': ' : 'Gift from the GM: ') + got.join(', ')); if (msg) setTimeout(() => toast('💬 ' + msg), 3300); }
 /* ===== Item previews: a gift shows each item as a picture tile with how many you get (×n). Used in the Mailbox and in the popup after you collect. ===== */
@@ -41683,7 +41707,7 @@ function giftClaimCard(o) { return new Promise(res => { gpInit(); { const f = gp
 const MAIL = { pend:[], seen:new Set(), busy:false, draw:null };
 const MAIL_ICON = { gift:'🎁', code:'🔑', gm:'🛡️', player:'🤝', ref:'📣', rank:'🏆', system:'📢' };
 const mailS = () => ADV.S || (typeof advLoadSave === 'function' ? advLoadSave() : null);
-const mailPut = S => { if (ADV.S === S) advSave(); else try { localStorage.setItem('ebAdvSave', JSON.stringify(S)); } catch (e) {} };
+const mailPut = S => { if (ADV.S === S) advSave(); else advStoreWrite(S); };
 const mailUnread = () => { const S = ADV.S; return ((S && S.mail) || []).filter(m => !m.rd).length + MAIL.pend.length; };
 function mailBadge() { try { const n = mailUnread(), b = document.querySelector('#adv [data-a=menu]'); if (b) { b.classList.toggle('mbd', n > 0); b.dataset.mn = n > 99 ? '99+' : String(n); } const hb = document.querySelector('#advParty .pm'); if (hb) { hb.classList.toggle('mbd', n > 0); hb.dataset.mn = n > 99 ? '99+' : String(n); } const t = document.querySelector('.rp-app[data-p=mail]'); if (t) { let m = t.querySelector('.mb'); if (n > 0) { if (!m) { m = document.createElement('b'); m.className = 'mb'; t.insertBefore(m, t.querySelector('em')); } m.textContent = n > 99 ? '99+' : n; } else if (m) m.remove(); } } catch (e) {} }
 function mailAdd(k, ti, tx, items, id, go, rd) { const S = mailS(); if (!S) return false; S.mail = S.mail || []; if (id && S.mail.some(m => m.id === id)) return false;
@@ -41831,10 +41855,11 @@ function advHubTick(dt) { const want = !!ADV_HUB_URL && advInHub() && !advSim(),
   for (const P of HUB.peers.values()) { const dx = P.x - P.px, dy = P.y - P.py, L = Math.hypot(dx, dy); if (L > 4) { P.px = P.x; P.py = P.y; } else if (L > 0.001) { const st = Math.min(L, dt * (L > 1.5 ? 9 : 4.4)); P.px += dx / L * st; P.py += dy / L * st; }
     P.walk = L > 0.02; if (P.walk) P.stepT += dt; if (P.emT > 0) P.emT -= dt; if (P.qcT > 0) P.qcT -= dt;
     { const fx = P.fx - P.fpx, fy = P.fy - P.fpy, fl = Math.hypot(fx, fy); if (fl > 4) { P.fpx = P.fx; P.fpy = P.fy; } else if (fl > 0.001) { const st = Math.min(fl, dt * (fl > 1.5 ? 9 : 4.4)); P.fpx += fx / fl * st; P.fpy += fy / fl * st; } P.fwalk = fl > 0.02; } }
-  if (HUB.in && HUB.ws && HUB.ws.readyState === 1 && HUB.folK !== JSON.stringify(advHubFol())) advHubPf();   /* lead Pokémon changed: show the new partner */
+  if (HUB.in && HUB.ws && HUB.ws.readyState === 1 && now - (HUB.fkT || 0) > 500 && ((HUB.fkT = now), HUB.folK !== JSON.stringify(advHubFol()))) advHubPf();   /* lead Pokémon changed: show the new partner */
   if (HUB.in && HUB.ws && HUB.ws.readyState === 1 && now - (HUB.pfT || 0) > 60000) { HUB.pfT = now; advHubPf(); }   /* refresh your profile every minute so floor / play time stay current */
   if (HUB.boothOn && !advInCity()) advBoothClose('left town');
-  advHubHud(want); if (typeof window.tcChatSync === 'function') window.tcChatSync(); }
+  if (HUB.myEmT > 0) HUB.myEmT -= dt;
+  if (now - (HUB.hudT || 0) > 120) { HUB.hudT = now; advHubHud(want); if (typeof window.tcChatSync === 'function') window.tcChatSync(); } }
 /* names and emotes over heads; remembers where each one is on screen so you can tap them */
 function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * dpr), selfTag = advVip() && advInHub();
   const tag = (x, y, txt, col, sub) => { ctx.font = `800 ${fs}px system-ui`; const sfs = Math.round(fs * 0.78); let w = ctx.measureText(txt).width; if (sub) { ctx.font = `600 ${sfs}px system-ui`; w = Math.max(w, ctx.measureText(sub).width); } w += 14 * dpr; const h = fs + (sub ? sfs + 3 * dpr : 0) + 8 * dpr, top = y - h, r = 6 * dpr;
@@ -41849,7 +41874,7 @@ function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * d
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#3a2208'; ctx.font = `800 ${f2}px system-ui`; ctx.fillText(txt, x, top + 4 * dpr); ctx.fillStyle = '#7a4a12'; ctx.font = `700 ${s2}px system-ui`; ctx.fillText(sub, x, top + 5 * dpr + f2); ctx.textBaseline = 'alphabetic'; };
   const bsub = it => { const n = it.filter(r => r[1] > 0).length; return n ? `${n} item${n > 1 ? 's' : ''} for sale · tap to shop` : 'Sold out'; };
   if (HUB.boothOn && ADV.S.booth) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55), b = advBoothPub(); sign(q.x, q.y - 6 * dpr, '🏪 ' + b.n, bsub(b.it)); }
-  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; (P.gm ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advGmTag(ctx, dpr, x, y, txt, '★ GAME MASTER ★'); }) : P.vip ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advVipTag(ctx, dpr, x, y, txt, sub); }) : tag)(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.bo && P.bo.it) sign(q.x, q.y - 38 * dpr, '🏪 ' + (P.bo.n || 'Booth'), bsub(P.bo.it)); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
+  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; if (q.x < -160 * dpr || q.x > ctx.canvas.width + 160 * dpr || q.y < -60 * dpr || q.y > ctx.canvas.height + 220 * dpr) continue; (P.gm ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advGmTag(ctx, dpr, x, y, txt, '★ GAME MASTER ★'); }) : P.vip ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advVipTag(ctx, dpr, x, y, txt, sub); }) : tag)(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.bo && P.bo.it) sign(q.x, q.y - 38 * dpr, '🏪 ' + (P.bo.n || 'Booth'), bsub(P.bo.it)); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
   if (HUB.myQcT > 0) { HUB.myQcT -= 0.016; const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); bub(q.x, q.y - (selfTag ? (HUB.myEmT > 0 ? 62 : 34) : 4) * dpr, HUB.myQc); }
   if (HUB.myEmT > 0) { const q = scr(ADV.px + 0.5, selfTag ? 1.3 : 1.75, ADV.py + 0.55); emo(q.x, q.y - (selfTag ? 36 : 6) * dpr, HUB.myEm); } }
 /* small Tower City bar: who's here + emote button */
@@ -41865,7 +41890,7 @@ function advHubHud(on) { let el = document.getElementById('advHubB'); if (!on) {
     ql.onclick = e => { const b = e.target.closest('[data-q]'); if (!b) return; e.stopPropagation(); const k = +b.dataset.q; if (performance.now() - (HUB.qcSent || 0) < 1500) return; HUB.qcSent = performance.now(); advHubSend({ t:'qc', k }); HUB.myQc = ADV_QC[k]; HUB.myQcT = 4.5; ql.hidden = true; ql.style.display = 'none'; };
     el.addEventListener('pointerdown', e => e.stopPropagation()); $('#adv').appendChild(el); }
   el.hidden = false; const n = [...HUB.peers.values()].filter(P => !advBlocked(P.pid)).length, t = HUB.in ? `🌐 ${n} other trainer${n === 1 ? '' : 's'} here · ${HUB.key && HUB.key !== 'c' ? ADV_HUB_PLACES[HUB.key] || 'Room' : 'Ch.' + HUB.ch}` : '🌐 Connecting…';
-  const c = el.querySelector('.hc'); if (c.textContent !== t) c.textContent = t; const hb = el.querySelector('.hb'); hb.style.borderColor = HUB.boothOn ? '#ffc94a' : '#fff5'; hb.style.background = HUB.boothOn ? '#5a3d0ae6' : '#1d1b38e6'; if (HUB.myEmT > 0) HUB.myEmT -= 0.016; }
+  const c = el.querySelector('.hc'); if (c.textContent !== t) c.textContent = t; const hb = el.querySelector('.hb'); hb.style.borderColor = HUB.boothOn ? '#ffc94a' : '#fff5'; hb.style.background = HUB.boothOn ? '#5a3d0ae6' : '#1d1b38e6'; }
 /* tap a trainer */
 function advHubTap(e) { if (!HUB.in || !HUB.peers.size || ADV.msg || ADV.panel || ADV.B) return false; const d = HUB.dpr || 1, x = e.clientX * d, y = e.clientY * d, r = 44 * d; let best = null, bd = r;
   for (const P of HUB.peers.values()) { if (advBlocked(P.pid) || P.sx == null) continue; const L = Math.hypot(P.sx - x, P.sy - y); if (L < bd) { bd = L; best = P; } }
@@ -43757,15 +43782,60 @@ function gRenderWho() {
   const who = $('#gWho'), btn = $('#gBtn'); if (!who || !btn) return; const on = !!prof.gName;
   who.hidden = !on; btn.style.display = on ? 'none' : '';
   if (on) { who.innerHTML = `${prof.gPic ? `<img src="${esc(prof.gPic)}" alt="" referrerpolicy="no-referrer">` : ''}<span>Signed in as <b>${esc(prof.gName)}</b></span><button type="button" id="gOut">Sign out</button>`;
-    $('#gOut').onclick = () => { SFX.click(); try { google.accounts.id.disableAutoSelect(); } catch (e) {} prof.gName = ''; prof.gPic = ''; prof.gLinked = false; prof.gSub = ''; try { ADV_CLOUD.ok = false; ADV_CLOUD.sync = false; } catch (e) {} saveProfile(); gRenderWho(); toast('Signed out of Google'); }; }
+    $('#gOut').onclick = () => { SFX.click(); try { google.accounts.id.disableAutoSelect(); } catch (e) {} stSignOut(); }; }
 }
 async function gOnCredential(r) {
   const t = r && r.credential; if (!t) return; const P = gDecode(t);
   prof.gName = P.given_name || P.name || 'Trainer'; prof.gPic = P.picture || ''; prof.gSub = String(P.sub || ''); if (!prof.name) prof.name = String(prof.gName).slice(0, 16); saveProfile(); gRenderWho();
   const d = await LB.hello(t);
   toast(!d ? 'Signed in, but the leaderboard server could not be reached' : !d.google ? 'Signed in, but the server did not accept the Google login (update the hub)' : d.switched ? 'Signed in — switched to your Google account' : d.isNew ? 'Signed in — your ranked account is now linked to Google' : 'Signed in — ranked progress loaded');
-  if (d && d.google) try { if (typeof advCloudOffer === 'function') advCloudOffer(); } catch (e) {}
+  if (d && d.google) try { if (ADV.S) advCloudOffer(); else stLoad(true); } catch (e) {}
 }
+/* ---------- start card: who you are, loaded from Google ---------- */
+const ST = { t:0 };
+async function stSignOut() {
+  if (ADV_CLOUD.dirty && ADV.S && prof.gLinked) { toast('☁️ Saving your progress…'); try { await advCloudUp(true); } catch (e) { if (!confirm('Your latest progress could not be uploaded. Sign out anyway and lose it?')) return; } }
+  clearTimeout(ADV_CLOUD.t); prof.gName = ''; prof.gPic = ''; prof.gLinked = false; prof.gSub = '';
+  ADV_CLOUD.ok = false; ADV_CLOUD.sync = false; ADV_CLOUD.dirty = false; ADV.S = null; advStoreDel(); CSAVE.state = 'out';
+  saveProfile(); gRenderWho(); stRender(); toast('Signed out of Google'); }
+async function stLoad(force) {
+  const C = CSAVE; if (C.busy) return;
+  if (window.__GM) { C.state = advStoreGet() ? 'ready' : 'none'; return stRender(); }
+  if (!prof.gLinked) { C.s = null; C.state = 'out'; return stRender(); }
+  if (!force && (C.state === 'ready' || C.state === 'none')) return stRender();
+  C.busy = true; C.state = 'loading'; stRender(); let keepLeg = false;
+  try {
+    const c = await advCloudGet(); let leg = null, cs = null;
+    try { leg = JSON.parse(localStorage.getItem('ebAdvSave') || 'null'); if (!(leg && leg.v === 1)) leg = null; } catch (e) {}
+    if (c) try { cs = JSON.parse(c.json); } catch (e) {}
+    const foreign = !!advOwner() && advOwner() !== (prof.gSub || ''); let useLeg = false;
+    if (leg && !cs) { useLeg = !foreign || confirm(`This device has an older save (Floor ${leg.top || 0}) from another Google account. Move it into ${prof.gName || 'this account'}'s cloud save?`); keepLeg = !useLeg; }
+    else if (leg && cs && !foreign && leg.svAt !== cs.svAt && ((leg.top || 0) > (cs.top || 0) || (leg.svAt || 0) > (cs.svAt || c.at || 0) + 10000))
+      useLeg = confirm(`This device has a NEWER offline save (Floor ${leg.top || 0}, saved ${advAgo(leg.svAt)}) than your Google account (Floor ${cs.top || 0}, saved ${advAgo(cs.svAt || c.at)}).\n\nOK = upload this device's save to Google.\nCancel = use the Google save.`);
+    if (useLeg) { const j = JSON.stringify(leg); await advCloudPush(j, leg.top); C.s = j; }
+    else if (cs) { advApplyProf(cs); C.s = JSON.stringify(cs); } else C.s = null;
+    if (leg && !keepLeg) { try { localStorage.removeItem('ebAdvSave'); } catch (e) {} }   /* old browser copy is gone once Google has the save */
+    advSetOwner(); ADV_CLOUD.ok = true; ADV_CLOUD.dirty = false; C.state = C.s ? 'ready' : 'none';
+  } catch (e) { console.warn('cloud load', e); C.state = 'err'; }
+  C.busy = false; stRender(); }
+function stRender() {
+  const C = CSAVE, card = $('#stCard'); if (!card) return; const st = C.state || (window.__GM ? 'ready' : 'out'); let S = null; try { S = JSON.parse(advStoreGet() || 'null'); } catch (e) {}
+  const play = $('#goContinue'), nw = $('#goNew'); play.hidden = st !== 'ready'; nw.hidden = !(st === 'ready' || st === 'none'); nw.classList.toggle('primary', st === 'none'); play.classList.toggle('primary', st === 'ready');
+  if (st === 'ready' && S) {
+    const h = (typeof ADV_HEROES !== 'undefined') && ADV_HEROES.find(x => x.k === S.hero), party = (S.party || []).filter(p => ROSTER[p.id]).slice(0, 6);
+    card.innerHTML = `<div class="stHead"><canvas id="stHero" width="48" height="48"></canvas><div><b>${esc(prof.name || 'Trainer')}</b><span>🗼 Floor ${S.top || 1} · ☁️ Google save</span></div></div><div class="stParty">${party.map(p => `<div title="${esc((ROSTER[p.id] || {}).name || '')}">${advPort(p.id)}</div>`).join('')}</div>`;
+    stHero(h); }
+  else if (st === 'loading') card.innerHTML = '<div class="stMsg">☁️ Loading your save from Google…</div>';
+  else if (st === 'err') { card.innerHTML = '<div class="stMsg">Could not load your Google save.<small>Check your connection, then retry. Nothing was changed.</small><button type="button" id="stRetry">Retry</button></div>'; $('#stRetry').onclick = () => stLoad(true); }
+  else if (st === 'none') card.innerHTML = `<div class="stMsg">Signed in as <b>${esc(prof.gName || 'you')}</b>.<small>No adventure in this Google account yet. Start a New Game.</small></div>`;
+  else card.innerHTML = '<div class="stMsg">Sign in with Google to load your save.<small>Your progress is stored only in your Google account, never in this browser.</small></div>'; }
+function stHero(h) {
+  clearInterval(ST.t); if (!h) return;
+  for (const [n, src] of [['hero', ADV_HERO_IMG], ['ow', ADV_IMG.ow]]) if (!NG_IMG[n]) { NG_IMG[n] = new Image(); NG_IMG[n].src = src; }
+  let k = 0; const draw = () => { const c = $('#stHero'); if (!c || $('#start').hidden) return clearInterval(ST.t); const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.clearRect(0, 0, 48, 48); const f = ADV_DB.d + [0, 1, 2, 1][k++ % 4];
+    if (h.h != null) { const im = NG_IMG.hero, r = Math.max(0, ADV_HERO_KEYS.indexOf(h.h)); if (im.complete && im.naturalWidth) x.drawImage(im, f * 32, r * 32, 32, 32, 0, 0, 48, 48); }
+    else { const im = NG_IMG.ow; if (im.complete && im.naturalWidth) x.drawImage(im, f * 16, (h.ow || 0) * 24, 16, 24, 12, 6, 24, 36); } };
+  draw(); ST.t = setInterval(draw, 220); }
 function gInit() {
   gRenderWho(); if (!$('#gBtn')) return;
   const go = () => { try { google.accounts.id.initialize({ client_id:GOOGLE_CLIENT_ID, callback:gOnCredential, auto_select:false, ux_mode:'popup', itp_support:true });
@@ -44582,6 +44652,7 @@ function playComic(done) {
   /* ---------- hub (HTTP) ---------- */
   const base = () => String(ADV_HUB_URL || '').replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '');
   async function call(path, body) {
+    if (window.__GM && body) throw new Error('GM sandbox: the GM is not on the ladder');
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000), tk = advHubTk();   /* the hub checks your private token, like the gift / feedback calls */
     if (body) body = Object.assign({ tk }, body); else path += (path.indexOf('?') < 0 ? '?' : '&') + 'tk=' + tk;
     try { const r = await fetch(base() + path, body ? { method:'POST', body:JSON.stringify(body), signal:ctl.signal, headers:{ 'content-type':'text/plain' } } : { signal:ctl.signal }); if (!r.ok) throw new Error('http ' + r.status); return await r.json(); }
