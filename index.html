@@ -30643,7 +30643,8 @@ function startNewGame() {
 $('#ngName').addEventListener('input', () => { const el = null; if (el) el.textContent = (($('#ngName').value || 'T').trim()[0] || 'T').toUpperCase(); });
 $('#ngStart').addEventListener('click', () => { SFX.click(); startNewGame(); });
 $('#goNew').addEventListener('click', () => { SFX.unlock(); SFX.click(); if (!window.__GM && !['ready', 'none'].includes(CSAVE.state)) return; if (!window.__GM && CSAVE.state === 'ready' && !confirm(CSAVE.device ? 'Start a new game? It replaces the save in this browser (a backup copy is kept).' : 'Start a new game? This permanently replaces the save in your Google account.')) return; openNewGame(); });
-$('#goContinue').addEventListener('click', () => { SFX.unlock(); SFX.click(); if (!window.__GM && CSAVE.state !== 'ready') return; if (!prof.name || !prof.avatar) { toast('Finish creating your trainer first'); openNewGame(); return; } ensureMeta(); if (IS_PROTO || INVITE) { goFullscreen(); showScreen('title'); } else openAdventure(); });
+$('#goContinue').addEventListener('click', () => { SFX.unlock(); SFX.click(); if (!window.__GM && CSAVE.state === 'out' && !prof.gLinked && advDevInfo()) { CSAVE.device = true; CSAVE.s = null; CSAVE.state = 'ready'; try { advApplyProf(advDevInfo()); } catch (e) {} }   /* Continue with the save kept in this browser */
+  if (!window.__GM && CSAVE.state !== 'ready') return; if (!prof.name || !prof.avatar) { toast('Finish creating your trainer first'); openNewGame(); return; } ensureMeta(); if (IS_PROTO || INVITE) { goFullscreen(); showScreen('title'); } else openAdventure(); });
 
 function enterAfterAuth() {
   try { saveProfile(); } catch (e) {}
@@ -43896,7 +43897,7 @@ async function stLoad(force) {
   C.busy = false; stRender(); }
 function stRender() {
   const C = CSAVE, card = $('#stCard'); if (!card) return; const st = C.state || (window.__GM ? 'ready' : 'out'); let S = null; try { S = JSON.parse(advStoreGet() || 'null'); } catch (e) {}
-  const play = $('#goContinue'), nw = $('#goNew'); play.hidden = st !== 'ready'; nw.hidden = !(st === 'ready' || st === 'none'); nw.classList.toggle('primary', st === 'none'); play.classList.toggle('primary', st === 'ready');
+  const play = $('#goContinue'), nw = $('#goNew'), dvOut = st === 'out' && !window.__GM && !!advDevInfo(); play.hidden = !(st === 'ready' || dvOut); { const sp = play.querySelector('span'); if (sp) sp.textContent = dvOut ? '▶ Continue (this browser)' : '▶ Play'; } nw.hidden = !(st === 'ready' || st === 'none'); nw.classList.toggle('primary', st === 'none'); play.classList.toggle('primary', st === 'ready');
   if (st === 'ready' && S) {
     const h = (typeof ADV_HEROES !== 'undefined') && ADV_HEROES.find(x => x.k === S.hero), party = (S.party || []).filter(p => ROSTER[p.id]).slice(0, 6);
     card.innerHTML = `<div class="stHead"><canvas id="stHero" width="48" height="48"></canvas><div><b>${esc(prof.name || 'Trainer')}</b><span>🗼 Floor ${S.top || 1} · ${advDev() ? '💾 Saved in this browser' : '☁️ Google save'}</span></div></div><div class="stParty">${party.map(p => `<div title="${esc((ROSTER[p.id] || {}).name || '')}">${advPort(p.id)}</div>`).join('')}</div>`;
