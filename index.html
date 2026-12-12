@@ -41529,7 +41529,7 @@ document.addEventListener('visibilitychange', () => { if (!prof.gLinked || advSi
   if (document.hidden) { ADV_CLOUD.hid = Date.now(); if (ADV.S && ADV_CLOUD.ok) { advSave(); advCloudUp(true); } }
   else if (ADV.S && Date.now() - ADV_CLOUD.hid > 60000) { ADV_CLOUD.ok = false; advCloudSync(); } });
 /* scores: highest floor, Pokédex caught, shinies and Alphas you own */
-async function advScoreUp() { const S = ADV.S; if (!S || advSim()) return; try { if (!(await advLbReady())) return; const all = [...S.party, ...S.box], c = advDexCount();
+async function advScoreUp() { const S = ADV.S; if (!S || advSim() || window.__GM) return;   /* the GM is on no ranking list */ try { if (!(await advLbReady())) return; const all = [...S.party, ...S.box], c = advDexCount();
     await LB.call('/tower/score', Object.assign(LB.auth(), { name:prof.name || 'Trainer', av:prof.avatar || 'red', hero:S.hero || '', floor:S.top || 0, dex:c.caught, shiny:all.filter(m => m.sh).length, alpha:all.filter(m => m.al).length })); ADV_CLOUD.sLast = Date.now(); } catch (e) {} }
 function advCloudTick() { if (!ADV.S || ADV_BETA === undefined) return; clearTimeout(ADV_CLOUD.t); ADV_CLOUD.t = setTimeout(() => { advCloudUp(); if (Date.now() - ADV_CLOUD.sLast > 120000) advScoreUp(); }, 4000); }
 /* Rankings app: Tower boards + the ranked ladder */
@@ -42503,9 +42503,9 @@ const ADV_APPS = { dex:['📖', 'Pokédex', '#e8473c'], party:['<svg viewBox="0 
   goals:['📅', 'Daily Goals', '#e0a024'], card:['🪪', 'Trainer Card', '#3d7fd1'], vip:['👑', 'VIP', '#a55be0'], tips:['💡', 'Tips', '#e8c13a'], set:['⚙️', 'Settings', '#6b7385'], save:['💾', 'Save', '#5560a8'],
   cred:['📜', 'Credits', '#b5824a'], maps:['📂', 'Load maps', '#d0a03a'], exit:['🏟️', 'Lobby', '#7b5cc4'], friends:['👥', 'Friends', '#2bb3a3'], fb:['🐞', 'Bug / Feedback', '#e0573b'], mail:['📬', 'Mailbox', '#e8a33c'], quest:['🎯', 'Journey', '#e0457b'], gift:['🎁', 'Mystery Gift', '#e0457b'], wiki:['📚', 'Wiki', '#2d7ff9'], board:['🏆', 'Rankings', '#e0a024'] };
 function advPhoneOpen(k) { ADV.inPhone = true; if (ADV_APP_TIPS[k]) setTimeout(() => { try { advTip('app_' + k, ADV_APP_TIPS[k]); } catch (e) {} }, 400); if (ADV_APPS[k] && !['maps', 'exit'].includes(k)) { ADV.recent = [k, ...(ADV.recent || []).filter(x => x !== k)].slice(0, 6); } if (k === 'x') advPanelClose(); else if (k === 'dex') advPokedex(); else if (k === 'party') advParty(); else if (k === 'bag') advBag(); else if (k === 'map') advMapApp(); else if (k === 'pc') advPC(true); else if (k === 'lift') advElevator(); else if (k === 'card') advCard(); else if (k === 'goals') advGoalsApp(); else if (k === 'tips') advTipsApp();
-  else if (k === 'save') advSaveApp(); else if (k === 'maps') advMapsMenu(); else if (k === 'exit') { advPanelClose(); advExit(); } else if (k === 'vip') advVipApp(); else if (k === 'set') advSettings(); else if (k === 'cred') advCredits(); else if (k === 'ob') advOutbreakApp(); else if (k === 'friends') advFriendsApp(); else if (k === 'board') advRankApp(); else if (k === 'quest') advQuestApp(); else if (k === 'mail') advMailApp(); else if (k === 'fb') advFbApp(); else if (k === 'gift') advGiftApp(); else if (k === 'radar') advRadarApp(); else if (k === 'ranked') advRklOpen(); else if (k === 'wiki') { advPanelClose(); try { window.open('https://tog-wiki.pages.dev/', '_blank', 'noopener'); } catch (e) { location.href = 'https://tog-wiki.pages.dev/'; } } }
+  else if (k === 'gmt') { try { advGmTools(); } catch (e) { console.error(e); } } else if (k === 'save') advSaveApp(); else if (k === 'maps') advMapsMenu(); else if (k === 'exit') { advPanelClose(); advExit(); } else if (k === 'vip') advVipApp(); else if (k === 'set') advSettings(); else if (k === 'cred') advCredits(); else if (k === 'ob') advOutbreakApp(); else if (k === 'friends') advFriendsApp(); else if (k === 'board') advRankApp(); else if (k === 'quest') advQuestApp(); else if (k === 'mail') advMailApp(); else if (k === 'fb') advFbApp(); else if (k === 'gift') advGiftApp(); else if (k === 'radar') advRadarApp(); else if (k === 'ranked') advRklOpen(); else if (k === 'wiki') { advPanelClose(); try { window.open('https://tog-wiki.pages.dev/', '_blank', 'noopener'); } catch (e) { location.href = 'https://tog-wiki.pages.dev/'; } } }
 function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.inPhone = true; const S = ADV.S, c = advDexCount(), h = ADV_HEROES.find(x => x.k === S.hero), m = ADV.m;
-  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'wiki', 'set', 'cred', ...(ADV_BETA ? [] : ['maps', 'exit'])];
+  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])];
   { const av = new Set([...dock, ...more]), ord = advAppOrder().filter(k => av.has(k)); dock = ord.slice(0, 4); more = ord.slice(4); }   /* the player's own arrangement (hold an icon, drag it onto another to swap) */
   const icon = k => { const [i, n, col] = ADV_APPS[k], mu = k === 'mail' ? mailUnread() : k === 'quest' ? questClaimable() : 0; return `<button class="rp-app" data-p="${k}"><span style="--c:${col}">${i}</span>${mu ? `<b class="mb">${mu > 99 ? '99+' : mu}</b>` : ''}<em>${n}</em></button>`; };
   const where = m.rest ? 'Ground Floor' : m.floor > 0 ? `Floor ${m.floor}` : m.name, sub = m.floor > 0 ? m.name : m.rest ? m.name : '';
@@ -42596,7 +42596,7 @@ function advTipsApp() { const T = ADV.S.tips || {}, list = Object.values(T).filt
   advPanel(`<h3>💡 Tips</h3>${list.length ? list.map(t => `<div class="arow"><div class="grow" style="font-size:13px">${esc(t)}</div></div>`).join('') : '<p>No tips yet.</p>'}<div class="acts"><button class="ab go" data-x="1">Back</button></div>`, B => B.onclick = e => { if (e.target.dataset.x) advPhone(); }); }
 /* ---------- shortcut apps: up to 5 Rotom apps shown as buttons beside the Rotom button (Rotom → Settings → Shortcut apps) ---------- */
 const ADV_SC_MAX = 5;
-function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'wiki', 'set', 'cred', ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
+function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
 function advShortcuts() { const S = ADV.S; if (!S) return []; const av = new Set(advAvailApps()), L = Array.isArray(S.shortcuts) ? S.shortcuts : ['bag', 'dex']; return L.filter((k, i, a) => av.has(k) && a.indexOf(k) === i).slice(0, ADV_SC_MAX); }
 function advShortcutsApp() { const S = ADV.S; ADV.inPhone = true; const cur = Array.isArray(S.shortcuts) ? S.shortcuts.filter(k => ADV_APPS[k]).slice(0, ADV_SC_MAX) : ['bag', 'dex'], av = advAvailApps();
   advPanel(`<h3>⭐ Shortcut apps</h3><p style="margin:0 0 8px;font-size:12px;opacity:.8">Pick up to ${ADV_SC_MAX} apps. They appear as buttons next to Rotom. ${cur.length}/${ADV_SC_MAX} chosen.</p>
@@ -45653,7 +45653,7 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
     if (sub) { ctx.font = '900 ' + sfs + 'px system-ui'; w = Math.max(w, ctx.measureText(sub).width + 16 * dpr); } w += pad * 2;
     var h = fs + (sub ? sfs + 4 * dpr : 0) + 13 * dpr, top = y - h, lx = x - w / 2, r = 9 * dpr;
     var box = function (ix, iy, iw, ih, ir) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(ix, iy, iw, ih, Math.max(1, ir)); else ctx.rect(ix, iy, iw, ih); };
-    ctx.shadowColor = 'hsla(' + hue + ',100%,62%,.95)'; ctx.shadowBlur = (11 + 4 * Math.sin(t * 4)) * dpr; ctx.fillStyle = 'rgba(12,6,30,.94)'; box(lx, top, w, h, r); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.fillStyle = 'hsla(' + hue + ',100%,62%,' + (0.22 + 0.08 * Math.sin(t * 4)) + ')'; box(lx - 3 * dpr, top - 3 * dpr, w + 6 * dpr, h + 6 * dpr, r + 3 * dpr); ctx.fill(); ctx.fillStyle = 'rgba(12,6,30,.94)'; box(lx, top, w, h, r); ctx.fill();   /* glow without shadowBlur (shadowBlur is very slow on phones, and this is drawn every frame) */
     var gr = ctx.createLinearGradient(lx, top, lx + w, top + h); for (var i = 0; i <= 6; i++) gr.addColorStop(i / 6, 'hsl(' + ((hue + i * 60) % 360) + ',100%,64%)');
     ctx.strokeStyle = gr; ctx.lineWidth = 2.6 * dpr; box(lx, top, w, h, r); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,224,120,.75)'; ctx.lineWidth = 0.9 * dpr; box(lx + 3 * dpr, top + 3 * dpr, w - 6 * dpr, h - 6 * dpr, r - 3 * dpr); ctx.stroke();
@@ -45685,10 +45685,14 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
     /* every item (incl. every Mega Stone and Z-Crystal) */
     Object.keys(ADV_ITEMS).forEach(function (k) { if ((S.bag[k] || 0) < 999) S.bag[k] = 999; });
     /* every Pokémon, Lv 100, perfect IVs, 85 EVs in every stat; they all appear in the Pokédex */
+    /* The dex is complete, but the GM only OWNS the starters + mythicals (42): carrying ~316 Pokémon made the whole game lag on phones (every save writes them all, the PC and lists draw them).
+       Any other Pokémon comes from Rotom → 🛡 GM Tools in a few taps. One-time trim of the old bloated box (party untouched). */
+    var KEEP = { starter: 1, mythical: 1 };
+    if (!S.gmLean) { S.box = S.box.filter(function (m) { return m && ROSTER[m.id] && KEEP[ROSTER[m.id].group]; }); S.gmLean = 1; }
     var have = new Set(S.party.concat(S.box).map(function (m) { return m && m.id; }));
     Object.keys(ROSTER).forEach(function (id) {
       S.dex[id] = 2;
-      if (!have.has(id)) { var m = advMakeMon(id, 100, { iv: 31 }); ADV_STATS.forEach(function (k) { m.ev[k] = 85; }); m.hp = 1; try { advFix(m); } catch (e) {} S.box.push(m); }
+      if (!have.has(id) && KEEP[ROSTER[id].group]) { var m = advMakeMon(id, 100, { iv: 31 }); ADV_STATS.forEach(function (k) { m.ev[k] = 85; }); m.hp = 1; try { advFix(m); } catch (e) {} S.box.push(m); }
     });
     S.party.concat(S.box).forEach(function (m) { if (!m) return; m.hp = 1; if ((m.lv || 0) < 100) { m.lv = 100; try { m.xp = advXpAt(100); } catch (e) {} } });
     if (!S.gmInit) {   /* first login: a starting party; after that the GM's own choices are kept */
@@ -45726,6 +45730,32 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
   /* phones: keep asking for fullscreen (+ landscape on Android) on the first few touches until the browser allows it (the normal game only tries once, on the very first touch) */
   var fsTry = 0; window.addEventListener('pointerup', function fsAsk(e) { if (e.pointerType !== 'touch') return; if (document.fullscreenElement || document.webkitFullscreenElement) { window.removeEventListener('pointerup', fsAsk, true); return; } if (++fsTry > 4) { window.removeEventListener('pointerup', fsAsk, true); return; }
     try { var el = document.documentElement, q = (el.requestFullscreen || el.webkitRequestFullscreen).call(el); if (q && q.then) q.then(function () { try { if (screen.orientation && screen.orientation.lock && /Android/i.test(navigator.userAgent)) screen.orientation.lock('landscape').catch(function () {}); } catch (er) {} }, function () {}); } catch (er) {} }, true);
+  /* the GM save is big (every Pokémon + every item) and advSave writes all of it, synchronously, after nearly every action = stutter, worst on phones.
+     In GM mode saves are merged: at most one every 2.5 s, plus an immediate one when the page is hidden or closed. */
+  (function () { var real = window.advSave, last = 0, tm = 0; if (typeof real !== 'function') return;
+    var flush = function () { if (tm) { clearTimeout(tm); tm = 0; } last = Date.now(); var t0 = performance.now(); try { real(); } catch (e) {} window.__gmSaveMs = Math.round(performance.now() - t0); };
+    window.advSave = function () { var n = Date.now(); if (n - last > 2500) { flush(); return; } if (!tm) tm = setTimeout(flush, 2500 - (n - last) + 30); };
+    document.addEventListener('visibilitychange', function () { if (document.hidden && tm) flush(); }); window.addEventListener('pagehide', function () { if (tm) flush(); }); })();
+  /* Rotom → 🛡 GM Tools: summon any Pokémon (Lv 100, perfect IVs) instead of carrying all of them */
+  ADV_APPS.gmt = ['🛡', 'GM Tools', '#e0a020'];
+  window.advGmTools = function (q) {
+    var S = ADV.S; q = String(q || '').toLowerCase().trim();
+    var ids = Object.keys(ROSTER).filter(function (id) { return !q || ROSTER[id].name.toLowerCase().indexOf(q) >= 0 || id.indexOf(q) >= 0 || (ROSTER[id].group || '') === q; }).slice(0, 36);
+    advPanel('<h3>🛡 GM Tools</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">Summon any Pokémon (Lv 100, perfect IVs). Type a name or a group: <i>legendary</i>, <i>mythical</i>, <i>starter</i>, <i>popular</i>. You own ' + (S.party.length + S.box.length) + '.</p>' +
+      '<input id="gmQ" type="text" value="' + esc(q) + '" placeholder="Search a Pokémon…" style="width:100%;box-sizing:border-box;padding:9px;border-radius:9px;border:1px solid #fff4;background:#0b0e18;color:#fff;margin-bottom:8px">' +
+      '<div class="agrid" style="max-height:46vh;overflow:auto">' + ids.map(function (id) { return '<button data-g="' + id + '">' + advPort(id) + esc(ROSTER[id].name) + '</button>'; }).join('') + (ids.length ? '' : '<small>No match.</small>') + '</div>' +
+      '<div class="acts"><button class="ab" data-t="trim">🧹 Remove all but party + starters/mythicals</button><button class="ab go" data-x="1">Back</button></div>',
+      function (B) { var inp = B.querySelector('#gmQ'); inp.onkeydown = function (e) { if (e.key === 'Enter') advGmTools(inp.value); }; inp.onchange = function () { advGmTools(inp.value); };
+        B.onclick = function (e) { var t = e.target.closest('button'); if (!t) return; if (t.dataset.x) return advPhone();
+          if (t.dataset.t) { if (!confirm('Release every boxed Pokémon except starters and mythicals?')) return; S.box = S.box.filter(function (m) { return m && ROSTER[m.id] && (ROSTER[m.id].group === 'starter' || ROSTER[m.id].group === 'mythical'); }); advSave(); toast('Box trimmed'); return advGmTools(inp.value); }
+          var id = t.dataset.g; if (!id) return; var m = advMakeMon(id, 100, { iv: 31 }); ADV_STATS.forEach(function (k) { m.ev[k] = 85; }); m.hp = 1; try { advFix(m); } catch (er) {}
+          if (S.party.length < 6) S.party.push(m); else { try { advBoxPlace(m, ADV.pcBox || 0); } catch (er) {} S.box.push(m); }
+          try { ensureSprite(id); } catch (er) {} advSave(); toast('✨ ' + ROSTER[id].name + ' added' + (S.party.indexOf(m) >= 0 ? ' to your party' : ' to the PC')); try { ADV_HUD.sig = null; } catch (er) {} }; });
+  };
+  /* tiny speed read-out (top left, under the fullscreen button): frames per second · last save time · Pokémon owned. Tap it to hide. */
+  window.addEventListener('DOMContentLoaded', function () { var d = document.createElement('div'); d.id = 'gmPerf'; d.style.cssText = 'position:fixed;left:calc(8px + env(safe-area-inset-left,0px));top:calc(54px + env(safe-area-inset-top,0px));z-index:2147483000;font:700 10px/1.3 system-ui;color:#9fff9f;background:#000a;padding:2px 6px;border-radius:6px;opacity:.8';
+    d.onclick = function () { d.remove(); }; document.body.appendChild(d); var n = 0, t0 = performance.now();
+    (function loop() { n++; var now = performance.now(); if (now - t0 >= 1000) { var fps = Math.round(n * 1000 / (now - t0)); n = 0; t0 = now; try { d.textContent = 'FPS ' + fps + ' · save ' + (window.__gmSaveMs || 0) + 'ms · mons ' + (ADV.S ? ADV.S.party.length + ADV.S.box.length : 0); } catch (e) {} } requestAnimationFrame(loop); })(); });
   /* log in directly: no title screen, no registration */
   var enter = function () { try { if (typeof ensureMeta === 'function') ensureMeta(); } catch (e) {} try { openAdventure(); } catch (e) { console.error('GM enter', e); } };
   if (document.readyState === 'complete') setTimeout(enter, 500); else window.addEventListener('load', function () { setTimeout(enter, 500); });
