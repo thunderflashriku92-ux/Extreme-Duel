@@ -2803,6 +2803,7 @@ if(document.readyState!=='loading')done();else document.addEventListener('DOMCon
         <div class="field"><div class="lbl">Music</div><div class="seg" id="segMusic"></div></div>
         <div class="field"><div class="lbl">Sound effects</div><div class="seg" id="segSound"></div></div>
         
+        <div class="field"><div class="lbl">Account</div><button type="button" class="btn" id="acctDelBtn" style="border-color:#e5484d;color:#ff8f8f">🗑 Delete account…</button><p class="hint">Permanently deletes your Google save, progress and profile, and gives your used gift codes back. You must type CONFIRM first.</p></div>
         <details style="margin-top:0"><summary>Move sound test</summary><p class="hint">Tap a move to hear its sound effect.</p><div class="sndtest" id="sndTest"></div></details>
       </div>
       <details style="margin-top:22px">
@@ -40232,7 +40233,7 @@ function advPocketOf(k) { if (advIsHeld(k)) return 'held'; if (ADV_BALLS.some(([
   if (ADV_HEAL[k] != null || ADV_REV[k] != null || /^(antidote|paralyzeheal|awakening|burnheal|iceheal|fullheal|rarecandy)$/.test(k)) return 'medicine'; return 'items'; }
 function advRareDesc(k) { if (/^mint:/.test(k)) { const n = ADV_NAT.find(x => x[0].toLowerCase() === k.slice(5)); return n && (n[1] ? `Changes a Pokémon's nature to ${n[0]} (+${ADV_STAT_NAME[n[1]]}, −${ADV_STAT_NAME[n[2]]}). Rare drop — never sold in shops.` : `Changes a Pokémon's nature to ${n[0]} (no stat changes). Rare drop — never sold in shops.`); }
   return { bottlecap:'Raises one IV of a Pokémon to the max (31). Rare drop from Alphas, Totems and wild Pokémon on Floor 30+.', goldbottlecap:'Raises ALL six IVs of a Pokémon to the max (31). Very rare — mostly from Totems.', shinyincense:`Triples your shiny odds for ${ADV_INC_STEPS} steps.${ADV.S && ADV.S.inc > 0 ? ` Active: ${ADV.S.inc} steps left.` : ''}` }[k] || ''; }
-function advBagUsable(k) { return advRareItem(k) || ADV_HEAL[k] != null || ADV_REV[k] != null || k === 'escaperope' || !!advTmMove(k) || advIsHeld(k); }
+function advBagUsable(k) { return advRareItem(k) || k === 'abilitycapsule' || ADV_HEAL[k] != null || ADV_REV[k] != null || k === 'escaperope' || !!advTmMove(k) || advIsHeld(k); }
 const ADV_POCKET_IC = { all:'🧳', medicine:'💊', items:'🧰', balls:'🔴', tms:'💿', held:'💎', berries:'🍓', key:'🔑' };
 const ADV_SORTS = [['def', 'Default'], ['name', 'Name A–Z'], ['count', 'Most first'], ['use', 'Usable first']];
 /* keep the Bag where it was when you tap an item, change the sort or come back from using something */
@@ -43965,6 +43966,34 @@ async function stSignOut() {
   clearTimeout(ADV_CLOUD.t); prof.gName = ''; prof.gPic = ''; prof.gLinked = false; prof.gSub = '';
   ADV_CLOUD.ok = false; ADV_CLOUD.sync = false; ADV_CLOUD.dirty = false; ADV.S = null; advStoreDel(); CSAVE.state = 'out';
   saveProfile(); gRenderWho(); stRender(); toast('Signed out of Google'); }
+/* ===== Delete account: the player must type CONFIRM. The hub wipes the account (Google link, cloud save, ranked record) and gives every gift code back; then this device is wiped too. ===== */
+function acctDeleteOpen() {
+  if (window.__GM) return toast('Not available in GM mode'); if (document.getElementById('acctDel')) return;
+  const o = document.createElement('div'); o.id = 'acctDel'; o.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#000d;display:flex;align-items:center;justify-content:center;padding:12px;font-family:system-ui,sans-serif';
+  o.innerHTML = `<div style="background:#1d1b38;color:#eee;border:2px solid #e5484d;border-radius:14px;padding:14px 16px;width:min(460px,100%);max-height:96dvh;overflow:auto;font-size:13px;line-height:1.45">
+    <h3 style="margin:0 0 6px;color:#ff6b6b;font-size:17px">⚠️ Delete account</h3>
+    <p style="margin:0 0 6px"><b>This cannot be undone.</b> It permanently deletes:</p>
+    <ul style="margin:0 0 8px;padding-left:18px"><li>your Tower progress, party and Google cloud save</li><li>your Google link, ranked points and profile</li><li>coins, outfits, Pokémon and everything saved on this device</li></ul>
+    <p style="margin:0 0 8px">Gift codes you already used become usable again on your next fresh account.</p>
+    <label for="acctDelIn" style="display:block;margin-bottom:4px">Type <b style="color:#ffd76a">CONFIRM</b> to continue:</label>
+    <input id="acctDelIn" autocomplete="off" autocapitalize="characters" spellcheck="false" style="width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid #6d6a9a;background:#13122a;color:#fff;font:700 16px system-ui;letter-spacing:2px">
+    <div id="acctDelMsg" style="min-height:18px;margin:6px 0;color:#ff9b9b"></div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="acctDelNo" style="padding:9px 14px;border-radius:9px;border:1px solid #6d6a9a;background:#2a2858;color:#fff;font:700 14px system-ui">Cancel</button><button type="button" id="acctDelGo" disabled style="padding:9px 14px;border-radius:9px;border:0;background:#e5484d;color:#fff;font:800 14px system-ui;opacity:.4">Delete forever</button></div></div>`;
+  document.body.appendChild(o); const inp = o.querySelector('#acctDelIn'), go = o.querySelector('#acctDelGo'), no = o.querySelector('#acctDelNo'), msg = o.querySelector('#acctDelMsg'); let busy = false;
+  const ok = () => inp.value.trim() === 'CONFIRM'; inp.oninput = () => { go.disabled = !ok(); go.style.opacity = ok() ? 1 : .4; };
+  no.onclick = () => { if (!busy) o.remove(); };
+  go.onclick = async () => { if (busy || !ok()) return; busy = true; go.textContent = 'Deleting…'; go.disabled = true; no.disabled = true; inp.disabled = true; msg.style.color = '#ffd76a'; msg.textContent = 'Deleting your account…';
+    try {
+      const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000);
+      const r = await fetch(giftBase() + '/acct/delete', { method:'POST', signal:ctl.signal, headers:{ 'content-type':'text/plain' }, body:JSON.stringify({ pid:advHubPid(), tk:advHubTk(), id:prof.lbId || '', key:prof.lbKey || '' }) }); clearTimeout(t);
+      const d = await r.json(); if (!r.ok || !d || !d.ok) throw new Error('the server refused');
+      ADV_CLOUD.dirty = false; clearTimeout(ADV_CLOUD.t); try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+      try { localStorage.clear(); sessionStorage.clear(); } catch (e) {} try { Storage.prototype.setItem = function () {}; } catch (e) {}   /* nothing may write the old data back before the reload */
+      msg.textContent = 'Account deleted. Restarting…'; setTimeout(() => location.replace(location.pathname), 700);
+    } catch (e) { busy = false; no.disabled = false; inp.disabled = false; go.textContent = 'Delete forever'; go.disabled = !ok(); msg.style.color = '#ff9b9b'; msg.textContent = 'Nothing was deleted: could not reach the server (' + String(e && e.message || e).slice(0, 60) + '). Check your connection and try again.'; }
+  };
+  setTimeout(() => { try { inp.focus(); } catch (e) {} }, 50); }
+{ const b = document.getElementById('acctDelBtn'); if (b) b.onclick = acctDeleteOpen; }
 /* ===== Save chooser: a browser save AND a Google (login) save exist -> show both trainer cards and ask which one is the real account to bind to Google ===== */
 function advBindCss() { if (document.getElementById('bpCss')) return; const st = document.createElement('style'); st.id = 'bpCss'; st.textContent = `
 #bindPick{position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 0,#2b1a52 0,#120a24 65%,#06030d 100%);color:#fff;font-family:inherit;overflow:auto;padding:16px;box-sizing:border-box}
@@ -44072,7 +44101,8 @@ function stBackupLink() { const card = $('#stCard'); if (!card || window.__GM) r
   card.appendChild(a); }
 function stDiag() { const card = $('#stCard'); if (!card || window.__GM || !prof.gLinked || advDev()) return; const d = document.createElement('div'); d.style.cssText = 'margin-top:8px;font-size:10px;opacity:.55;text-align:center';
   d.textContent = 'Google account ' + (prof.gName || '?') + ' · server account ' + String(prof.lbId || '?').slice(-6) + (CSAVE.err ? ' · ' + CSAVE.err : '') + (prof.cloudAt ? ' · last upload ' + new Date(prof.cloudAt).toLocaleTimeString() : ''); card.appendChild(d); }
-function stRender() { stRender0(); try { stBackupLink(); stDiag(); } catch (e) { console.warn(e); } }
+function stDelLink() { const card = $('#stCard'); if (!card || window.__GM) return; const a = document.createElement('button'); a.type = 'button'; a.textContent = 'Delete account'; a.style.cssText = 'display:block;margin:10px auto 0;background:none;border:0;color:#ff8f8f;opacity:.6;font-size:11px;text-decoration:underline'; a.onclick = acctDeleteOpen; card.appendChild(a); }
+function stRender() { stRender0(); try { stBackupLink(); stDiag(); stDelLink(); } catch (e) { console.warn(e); } }
 function stRender0() {
   const C = CSAVE, card = $('#stCard'); if (!card) return; const st = C.state || (window.__GM ? 'ready' : 'out'); let S = null; try { S = JSON.parse(advStoreGet() || 'null'); } catch (e) {}
   const play = $('#goContinue'), nw = $('#goNew'), dvOut = st === 'out' && !window.__GM && !!advDevAny(); play.hidden = !(st === 'ready' || dvOut); { const sp = play.querySelector('span'); if (sp) sp.textContent = dvOut ? '▶ Continue (this browser)' : '▶ Play'; } nw.hidden = !(st === 'ready' || st === 'none'); nw.classList.toggle('primary', st === 'none'); play.classList.toggle('primary', st === 'ready');
