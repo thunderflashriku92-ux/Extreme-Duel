@@ -577,7 +577,8 @@ body.spectate #hud{pointer-events:none}
 
 .rmRow.me{border-color:rgba(0,240,255,.55);background:rgba(0,80,120,.22)}
 .rmRowLeft{display:flex;align-items:center;gap:6px;min-width:0;flex:1}
-.rmRowLeft .rkN{font-weight:700;color:#e2e8f0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px}
+.rmRowLeft .rkN{font-weight:700;color:#e2e8f0;white-space:normal;overflow-wrap:anywhere;line-height:1.15;flex:1 1 auto;min-width:56px;max-width:none}   /* long names wrap instead of being cut off */
+.rmRow .rmTeamH{flex-shrink:1;min-width:0;overflow:hidden}
 .rmBadge{
   min-width:18px;height:18px;padding:0 4px;border-radius:4px;
   display:inline-flex;align-items:center;justify-content:center;
@@ -630,7 +631,7 @@ body.spectate #hud{pointer-events:none}
 }
 .rmPod.gold{z-index:3}
 .rmPodMeta{text-align:center;flex:0 0 auto}
-.rmPodMeta .nm{font-weight:800;font-size:12px;color:#e2e8f0;text-shadow:0 1px 3px #000}
+.rmPodMeta .nm{font-weight:800;font-size:12px;color:#e2e8f0;text-shadow:0 1px 3px #000;overflow-wrap:anywhere;line-height:1.15}
 .rmPod.gold .nm{color:#fcd34d;text-shadow:0 0 10px rgba(251,191,36,.55)}
 .rmPodMeta .row{display:flex;align-items:center;justify-content:center;gap:4px;margin-top:3px;flex-wrap:wrap}
 .rmPodMeta .pill{
@@ -30184,7 +30185,7 @@ const paceFast = () => settings.pace === 'fast' && !(typeof netLive === 'functio
 const paceBasic = m => !!m && (m.power || 0) <= 80 && !(typeof RENEWED_ANIMS !== 'undefined' && RENEWED_ANIMS.has(m.key)) && !m.leap && !m.ult && !m.zmove && !m.maxSkill && !m.ohko && ['melee', 'proj', 'dash', 'beam', 'blast'].includes(m.kind);
 const PROFILE_KEY = 'pokemon-rumble-profile';   /* Pokémon Rumble keeps its own save, separate from Extreme Duel */
 const prof = store.get(PROFILE_KEY, { name:'', avatar:'red', wins:0, losses:0, draws:0, survivalBest:0, usage:{}, battles:[], badges:[] });
-const saveSettings = () => store.set('br-settings', settings), saveProfile = () => { prof.savedAt = Date.now(); store.set(PROFILE_KEY, prof); try { cloudPush(false); } catch (e) {} };
+const saveSettings = () => store.set('br-settings', settings), saveProfile = () => { prof.savedAt = Date.now(); store.set(PROFILE_KEY, prof); try { cloudPush(false); } catch (e) {} try { advProfSync(); } catch (e) {} };
 SFX.on = settings.sound; SFX.musicOn = settings.music; game.diff = settings.diff; game.len = settings.len;
 const TRAINERS = ['red', 'ash', 'ash-kalos','blue','ethan','lyra','kris','brendan','may','lucas','dawn','hilbert','hilda','nate','rosa','calem','serena','elio','selene','victor','gloria','florian','juliana','cynthia','steven','lance','leon','n','misty','brock','erika','sabrina','giovanni','lysandre','diantha','iris','nemona','kieran','hop','bede','marnie','raihan','piers','allister','bea','milo','nessa','kabu','opal','gordie','melony','mustard','sonia','peony','adaman','irida','akari','rei','penny','arven','brassius','iono','larry','ryme','tulip','grusha','geeta','hassel','sada','turo'];
 const ACCENT_COLORS = [
@@ -32109,8 +32110,11 @@ const LB = {
   },
   async hello(gtoken) {
     try {
-      const R0 = rankState(), d = await this.call('/hello', { id:prof.lbId || '', key:prof.lbKey || '', name:prof.name || 'Trainer', av:prof.avatar || 'red', gtoken:gtoken || undefined, pid:prof.pid || (typeof socState === 'function' ? socState().pid : ''), seed:{ pts:R0.pts, w:R0.w, l:R0.l }, team:((prof.teams && prof.teams.ranked && prof.teams.ranked.mons) || []).filter(id => typeof id === 'string').slice(0, 6) });   /* seed = your old local ladder, only used (and capped) the first time this device connects */
+      const R0 = rankState(), d = await this.call('/hello', { id:prof.lbId || '', key:prof.lbKey || '', name:prof.name || 'Trainer', av:prof.avatar || 'red', gtoken:gtoken || undefined, pid:prof.pid || (typeof socState === 'function' ? socState().pid : ''), vip:prof.vip ? 1 : 0, ti:(() => { try { return advMyTitle(); } catch (e) { return ''; } })(), own:((prof.outfits && prof.outfits.own) || []).slice(0, 300), seed:{ pts:R0.pts, w:R0.w, l:R0.l }, team:((prof.teams && prof.teams.ranked && prof.teams.ranked.mons) || []).filter(id => typeof id === 'string').slice(0, 6) });   /* seed = your old local ladder, only used (and capped) the first time this device connects */
       prof.lbId = d.id; prof.lbKey = d.key; this.ok = true; if (d.google) prof.gLinked = true;
+      { let chg = false; if (d.vip && !prof.vip) { prof.vip = 1; chg = true; }   /* VIP and owned outfits live on the server account too: they follow the Google login to any device */
+        if (Array.isArray(d.own) && d.own.length) { const o = prof.outfits = prof.outfits && typeof prof.outfits === 'object' ? prof.outfits : { own:[], worn:{} }; if (!Array.isArray(o.own)) o.own = []; if (!o.worn || typeof o.worn !== 'object') o.worn = {}; for (const k of d.own) if (!o.own.includes(k)) { o.own.push(k); chg = true; } }
+        if (chg) try { saveProfile(); } catch (e) {} }
       if (d.isNew) { const R = rankState(); if ((R.w + R.l) && !d.pts) { /* fresh server account: start from 0 like everyone else */ } }
       this.sync(d); if (d.season) this.season = { n:d.season, end:d.seasonEnd }; return d;
     } catch (e) { this.ok = false; return null; }
@@ -32283,6 +32287,9 @@ function updateRankedMatchOverlay() {
   const sub = $('#rkMatchSub');
   if (sub) sub.textContent = `Searching… ${secs}s`;
 }
+function rkVip(v, h) { try { return v && typeof advVipLogo === 'function' ? advVipLogo(h || 13) + ' ' : ''; } catch (e) { return ''; } }   /* the 👑 VIP crown shown in front of a name on every ranking */
+function rkTi(t) { try { const x = t && advTitleText(t); return x ? ` <small style="color:#ffd76a;font-weight:600;opacity:.9">· ${esc(x)}</small>` : ''; } catch (e) { return ''; } }   /* the fancy title they have equipped (Rotom → Name Tags) */
+function rkYou(m) { return m ? ' <small style="color:#7dd3ff;font-weight:800">(you)</small>' : ''; }
 function renderRankedPodium(top) {
   const el = $('#rkPodium'); if (!el) return;
   top = top || [];
@@ -32306,7 +32313,7 @@ function renderRankedPodium(top) {
     const liked = !!rankedLikesStore()[key];
     return `<div class="rmPod ${cls}">
       <div class="rmPodMeta">
-        <div class="nm">${esc(p.name || 'Trainer')}</div>
+        <div class="nm">${rkVip(p.vip)}${esc(p.name || 'Trainer')}${rkYou(p.me)}${rkTi(p.ti)}</div>
         <div class="row">
           <span class="pill">${icon} ${Number(p.pts).toLocaleString()} PTS</span>
           <span class="lk">♥ ${likes}</span>
@@ -32381,7 +32388,7 @@ function renderRankedList(top) {
       <div class="rmRowLeft">
         <span class="rmRankNum">#${r}</span>
         <span class="rmBadge ${tier}">${r}</span>
-        <span class="rkN">${esc(p.name || 'Trainer')}</span>
+        <span class="rkN">${rkVip(p.vip, 12)}${esc(p.name || 'Trainer')}${rkYou(p.me)}${rkTi(p.ti)}</span>
       </div>
       <div class="rmTeamH">${rankedTeamHeads(team)}</div>
       <div class="rmRowRight">
@@ -32415,7 +32422,7 @@ function renderRankedMe(d) {
     <span class="rmMeTag">YOUR RANK</span>
     <div class="rmMeInfo">
       <span class="meta">${status}${place}</span>
-      <span class="name">${esc(prof.name || 'Trainer')}</span>
+      <span class="name">${rkVip(prof.vip)}${esc(prof.name || 'Trainer')}${rkTi((() => { try { return advMyTitle(); } catch (e) { return ''; } })())}</span>
       <span class="pts">${R.pts} PTS</span>
     </div>
     <div class="rmTeamH">${rankedTeamHeads(team)}</div>`;
@@ -32470,7 +32477,7 @@ function openBoard() {
         : `Could not reach the leaderboard right now${why ? ' (' + esc(why) + ')' : ''}. Your own rank still works.`;
       el.innerHTML = `<p class="emptymsg">${msg}</p>`; return;
     }
-    const row = (p, cls) => `<div class="lbrow ${cls || ''}"><span class="lbn">${p.rank || '–'}</span>${medalHTML(p.pts)}<span class="av lbav"><span class="ini">${esc((p.name || '?')[0])}</span><img src="${avURL(p.av || 'red')}" alt="" onerror="this.remove()"></span><span class="lbname">${esc(p.name || 'Trainer')}</span><span class="lbtier">${tierOf(p.pts)[1]}</span><span class="lbpts">${p.pts}</span><span class="lbwl">${p.w}–${p.l}</span></div>`;
+    const row = (p, cls) => `<div class="lbrow ${cls || ''}"><span class="lbn">${p.rank || '–'}</span>${medalHTML(p.pts)}<span class="av lbav"><span class="ini">${esc((p.name || '?')[0])}</span><img src="${avURL(p.av || 'red')}" alt="" onerror="this.remove()"></span><span class="lbname">${rkVip(p.vip)}${esc(p.name || 'Trainer')}${rkYou(p.me)}${rkTi(p.ti)}</span><span class="lbtier">${tierOf(p.pts)[1]}</span><span class="lbpts">${p.pts}</span><span class="lbwl">${p.w}–${p.l}</span></div>`;
     let h = d.top.map(p => row(p, p.me ? 'me' : '')).join('');
     if (d.me && !d.top.some(p => p.me)) h += `<div class="lbgap">…</div>` + row(d.me, 'me');
     if (!d.top.length) h = '<p class="emptymsg">No ranked battles yet. Be the first!</p>';
@@ -38353,7 +38360,7 @@ function advBuildDom() {
   const st = document.createElement('style'); st.textContent = `
 #adv{position:fixed;inset:0;z-index:60;background:transparent;touch-action:none;user-select:none;-webkit-user-select:none}
 #advCv{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated}#advWx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}#advFloor i{display:block;font-style:normal;font-size:clamp(30px,8vw,46px);margin-bottom:4px}#advFloor.on b{animation:advFl .7s ease-out}@keyframes advFl{from{letter-spacing:14px;opacity:0}to{letter-spacing:3px;opacity:1}}#advFloor em{display:inline-block;margin-top:6px;padding:2px 10px;border-radius:9px;background:#ffb54a;color:#1a1300;font:800 12px system-ui;font-style:normal}
-#adv .apad{position:absolute;bottom:18px;width:156px;height:156px}body.towerNet #rkSetTeam,body.towerNet #vlSetTeam{display:none!important}#advStick{position:absolute;left:0;bottom:0;width:45%;height:58%;touch-action:none;z-index:3}#adv #advMsg,#adv #advCatch{z-index:8}#adv #advPanel{z-index:9}#advStick .asb{position:absolute;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:radial-gradient(circle,#fff1 0 55%,#fff3 56% 100%);border:2px solid #fff5;opacity:.55;transition:opacity .15s}#advStick .asb.on{opacity:.95}#advStick .ask{position:absolute;left:50%;top:50%;width:50px;height:50px;border-radius:50%;background:#fffc;box-shadow:0 2px 8px #0006;transform:translate(-50%,-50%)}#adv .apad button{position:absolute;width:52px;height:52px;border-radius:12px;border:0;background:#fff3;color:#fff;font-size:20px;touch-action:none}
+#adv .apad{position:absolute;bottom:18px;width:156px;height:156px}body.towerNet #rkSetTeam,body.towerNet #vlSetTeam{display:none!important}#advStick{position:absolute;left:0;bottom:0;width:45%;height:58%;touch-action:none;z-index:3}#adv #advMsg,#adv #advCatch{z-index:8}#adv #advMsg.box.on{z-index:12}#adv #advPanel{z-index:9}#advStick .asb{position:absolute;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:radial-gradient(circle,#fff1 0 55%,#fff3 56% 100%);border:2px solid #fff5;opacity:.55;transition:opacity .15s}#advStick .asb.on{opacity:.95}#advStick .ask{position:absolute;left:50%;top:50%;width:50px;height:50px;border-radius:50%;background:#fffc;box-shadow:0 2px 8px #0006;transform:translate(-50%,-50%)}#adv .apad button{position:absolute;width:52px;height:52px;border-radius:12px;border:0;background:#fff3;color:#fff;font-size:20px;touch-action:none}
 #advDpad{left:16px}#advDpad [data-d=u]{left:52px;top:0}#advDpad [data-d=d]{left:52px;top:104px}#advDpad [data-d=l]{left:0;top:52px}#advDpad [data-d=r]{left:104px;top:52px}
 #advAB{right:16px;width:140px}#advAB button{width:64px!important;height:64px!important;border-radius:50%!important;font-weight:900}#advAB [data-k=a]{right:0;top:40px}#advAB [data-k=b]{right:74px;top:84px}
 #advTop{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;align-items:center;pointer-events:none}
@@ -38508,33 +38515,41 @@ function advWanderTick(dt) { if (ADV.B || ADV.panel) return; for (const o of ADV
 /* ---------- Ride (mounts, like the Alola Ride Pager — not party Pokémon) ----------
    Arcanine: free for everyone from Floor 15. Others: VIP-only rentals, counted in play time. */
 const ADV_MOUNTS = { arcanine:{ sp:1.6, price:0 }, rapidash:{ sp:2.0, price:5000 }, rhydon:{ sp:1.5, price:2500 }, charizard:{ sp:1.9, price:6000 } };
+/* 🌟 Legendary rides: ride any of these once it is in your party or PC (catch it in the Tower). Not rentable, not VIP-only. sp = speed multiplier. */
+const ADV_LEG_RIDES = ['koraidon', 'miraidon', 'raikou', 'entei', 'suicune', 'glastrier', 'spectrier', 'solgaleo'];
+Object.assign(ADV_MOUNTS, { koraidon:{ sp:2.3, price:0, leg:1 }, miraidon:{ sp:2.3, price:0, leg:1 }, raikou:{ sp:2.2, price:0, leg:1 }, entei:{ sp:2.1, price:0, leg:1 }, suicune:{ sp:2.2, price:0, leg:1 }, glastrier:{ sp:2.0, price:0, leg:1 }, spectrier:{ sp:2.0, price:0, leg:1 }, solgaleo:{ sp:2.1, price:0, leg:1 } });
+const ADV_MOUNT_FORM = { miraidon:'1008/0001' };   /* Miraidon's main PMD sprite is not finished yet: ride on its finished Low Power form */
+const advOwnsMon = id => { const S = ADV.S; return !!S && [...(S.party || []), ...(S.box || [])].some(m => m && m.id === id); };
+function advLegInit() { try { if (typeof ADV_HGT_ALL === 'object' && !ADV_HGT_ALL.miraidon) ADV_HGT_ALL.miraidon = 35; } catch (e) {} }   /* so the rider sits at the right height
 /* mount-only species (not in the battle roster): their own name, PMD sprite folder and height */
 const ADV_MOUNT_X = { rapidash:{ name:'Rapidash', dex:78 }, rhydon:{ name:'Rhydon', dex:112 } };
 const advMountName = id => (ROSTER[id] && ROSTER[id].name) || (ADV_MOUNT_X[id] || {}).name || id;
 const advMountPad = id => String(ADV_MOUNT_X[id].dex).padStart(4, '0');
 const advMountPort = id => ROSTER[id] ? advPort(id) : `<img src="https://raw.githubusercontent.com/PMDCollab/SpriteCollab/master/portrait/${advMountPad(id)}/Normal.png" alt="">`;
-function advMountLoad(id) { if (!id || (typeof real !== 'undefined' && real[id])) return; if (ROSTER[id]) { try { ensureSprite(id); } catch (e) {} return; } if (!ADV_MOUNT_X[id] || Date.now() - (advMountLoad[id] || 0) < 15000) return; advMountLoad[id] = Date.now(); try { loadPMDForm(id, advMountPad(id)).catch(() => {}); } catch (e) {} }
+function advMountLoad(id) { if (!id || (typeof real !== 'undefined' && real[id])) return; if (ADV_MOUNT_FORM[id]) { if (Date.now() - (advMountLoad[id] || 0) < 15000) return; advMountLoad[id] = Date.now(); try { loadPMDForm(id, ADV_MOUNT_FORM[id]).catch(() => {}); } catch (e) {} return; } if (ROSTER[id]) { try { ensureSprite(id); } catch (e) {} return; } if (!ADV_MOUNT_X[id] || Date.now() - (advMountLoad[id] || 0) < 15000) return; advMountLoad[id] = Date.now(); try { loadPMDForm(id, advMountPad(id)).catch(() => {}); } catch (e) {} }
 const ADV_RENT_SEC = 30 * 60, ADV_RIDE_FLOOR = 15, ADV_MOUNT_K = 1.35;   /* mounts are drawn 35% bigger so a rider fits on them */
 function advRideState() { const S = ADV.S; S.ride = S.ride || { arc:false, rent:null, on:null }; const R = S.ride; if (R.rent && !R.rent.until) R.rent.until = Date.now() + Math.max(0, R.rent.left || 0) * 1000;   /* rentals run on the clock */
   if (R.rent) R.rent.left = Math.max(0, (R.rent.until - Date.now()) / 1000); if (R.rent && !ADV_MOUNTS[R.rent.id]) R.rent.id = 'charizard'; if (R.on && !ADV_MOUNTS[R.on]) R.on = R.rent ? R.rent.id : R.arc ? 'arcanine' : null; return R; }
-function advRideAvail() { const R = advRideState(), L = []; if (R.arc) L.push('arcanine'); if (R.rent && R.rent.left > 0 && advVip()) L.push(R.rent.id); return L; }
+function advRideAvail() { const R = advRideState(), L = []; if (R.arc) L.push('arcanine'); if (R.rent && R.rent.left > 0 && advVip()) L.push(R.rent.id); for (const id of ADV_LEG_RIDES) if (advOwnsMon(id)) L.push(id); return L; }
 const advMountReady = () => { const R = ADV.S && ADV.S.ride; return !!(R && R.on && typeof real !== 'undefined' && real[R.on]); };
 const advSeaFloor = m => !!(m && m.sea && m.floor > 0 && advBiome(m) === 'sea');   /* Tidal Sea: Lapras carries you, no other rides */
 const advRiding = () => { const R = ADV.S && ADV.S.ride, m = ADV.m; return !!(R && R.on && m && !m.indoor && !advSeaFloor(m) && !ADV.B && advRideAvail().includes(R.on)); };
-function advRideTick(dt) { if (!ADV.S) return; const R = advRideState(); if (R.on) advMountLoad(R.on);
+function advRideTick(dt) { if (!ADV.S) return; advLegInit(); const R = advRideState(); if (R.on) advMountLoad(R.on);
   if (!R.arc && (ADV.S.top || 0) >= ADV_RIDE_FLOOR) { R.arc = true; advSave(); setTimeout(() => advSay(['📟 Your Rotom received a Ride Pager!', 'Arcanine will now carry you around outdoors and in the Tower.', 'Tap 🐾 on the top bar to ride.']), 600); }
   if (R.rent && R.rent.until) { if (R.rent.left <= 0) { const nm = advMountName(R.rent.id); if (R.on === R.rent.id) R.on = R.arc ? 'arcanine' : null; R.rent = null; advSave(); toast(`Your ${nm} rental ended`); } } }
 function advRideMenu() { const R = advRideState(), vip = advVip(), fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-  Object.keys(ADV_MOUNTS).forEach(advMountLoad); const row = (id, extra, act) => `<div class="arow">${advMountPort(id)}<div class="grow"><b>${esc(advMountName(id))}</b> <small>×${ADV_MOUNTS[id].sp} speed</small><br><small>${extra}</small></div>${act}</div>`;
+  Object.keys(ADV_MOUNTS).filter(id => !ADV_MOUNTS[id].leg || advOwnsMon(id)).forEach(advMountLoad); const row = (id, extra, act) => `<div class="arow">${advMountPort(id)}<div class="grow"><b>${esc(advMountName(id))}</b> <small>×${ADV_MOUNTS[id].sp} speed</small><br><small>${extra}</small></div>${act}</div>`;
   let H = `<h3>🐾 Ride</h3>`;
   H += row('arcanine', R.arc ? 'Your Ride Pager mount' : `Unlocks when you reach Floor ${ADV_RIDE_FLOOR}`, R.arc ? `<button class="ab${R.on === 'arcanine' ? '' : ' go'}" data-ride="arcanine">${R.on === 'arcanine' ? 'Riding' : 'Ride'}</button>` : '<button class="ab" disabled>🔒</button>');
+  H += `<h4 style="margin:12px 0 6px">🌟 Legendary rides · ride the legends you have caught</h4>`;
+  for (const id of ADV_LEG_RIDES) { if (!ROSTER[id]) continue; const own = advOwnsMon(id); H += row(id, own ? 'Yours — the fastest rides in the Tower' : 'Catch it in the Tower to ride it', own ? `<button class="ab${R.on === id ? '' : ' go'}" data-ride="${id}">${R.on === id ? 'Riding' : 'Ride'}</button>` : '<button class="ab" disabled>🔒</button>'); }
   H += `<h4 style="margin:12px 0 6px">👑 VIP rentals · 30 minutes from when you rent</h4>`;
-  for (const id of Object.keys(ADV_MOUNTS)) { if (id === 'arcanine') continue; const mine = R.rent && R.rent.id === id && R.rent.left > 0;
+  for (const id of Object.keys(ADV_MOUNTS)) { if (id === 'arcanine' || ADV_MOUNTS[id].leg) continue; const mine = R.rent && R.rent.id === id && R.rent.left > 0;
     H += row(id, mine ? `Rented · ${fmt(R.rent.left)} left · swap back any time, free` : `₽${ADV_MOUNTS[id].price.toLocaleString()}`, !vip ? '<button class="ab" disabled>👑 VIP</button>' : mine ? `<button class="ab${R.on === id ? '' : ' go'}" data-ride="${id}">${R.on === id ? 'Riding' : 'Ride'}</button>` : `<button class="ab" data-rent="${id}">Rent</button>`); }
   H += `<div class="acts">${R.on ? '<button class="ab" data-off="1">Get off</button>' : ''}<button class="ab go" data-x="1">Close</button></div>`;
   advPanel(H, B => B.onclick = e => { const t = e.target.closest('button'); if (!t) return; SFX.click(); const S = ADV.S;
     if (t.dataset.x) return advPanelClose(); if (t.dataset.off) { R.on = null; advSave(); return advPanelClose(); }
-    if (t.dataset.ride) { if (ADV.m.indoor) return toast("You can't ride indoors"); if (advSeaFloor(ADV.m)) return toast('🌊 No rides on the sea — Lapras carries you here'); R.on = t.dataset.ride; advSave(); return advPanelClose(); }
+    if (t.dataset.ride) { if (ADV.m.indoor) return toast("You can't ride indoors"); if (advSeaFloor(ADV.m)) return toast('🌊 No rides on the sea — Lapras carries you here'); R.on = t.dataset.ride; advSave(); if (ADV_MOUNTS[R.on] && ADV_MOUNTS[R.on].leg) { try { toast('🌟 ' + advMountName(R.on) + ' lets you climb on!'); } catch (e) {} } return advPanelClose(); }
     if (t.dataset.rent) { const id = t.dataset.rent, p = ADV_MOUNTS[id].price; if (R.rent && R.rent.left > 0 && !confirm(`End your ${advMountName(R.rent.id)} rental early?`)) return; if (S.money < p) { SFX.deny(); return toast('Not enough money'); }
       S.money -= p; R.rent = { id, left:ADV_RENT_SEC, until:Date.now() + ADV_RENT_SEC * 1000 }; R.on = ADV.m.indoor ? R.on : id; advSave(); toast(`${advMountName(id)} rented for 30 minutes`); return advRideMenu(); } }); }
 /* ---------- biomes (from the floor name) + light weather drawn over the 3D view ---------- */
@@ -38590,7 +38605,9 @@ function advWxTick(dt) { const cv = $('#advWx'); if (!cv) return; const off = AD
 const ADV_PROF_LOCAL = ['lbId', 'lbKey', 'gName', 'gPic', 'gLinked', 'gSub', 'cloudAt'];
 function advProfPick() { const o = {}; try { for (const k of Object.keys(prof)) if (!ADV_PROF_LOCAL.includes(k)) o[k] = prof[k]; } catch (e) {} return o; }
 function advPackSave(S) { const o = JSON.parse(JSON.stringify(S || {})); o._prof = advProfPick(); return o; }
-function advApplyProf(o) { const P = o && o._prof; if (o) delete o._prof; if (!P || typeof P !== 'object') return; try { const keep = {}; for (const k of ADV_PROF_LOCAL) if (k in prof) keep[k] = prof[k]; for (const k of Object.keys(P)) prof[k] = P[k]; Object.assign(prof, keep); saveProfile(); } catch (e) {} }
+function advApplyProf(o) { const P = o && o._prof; if (o) delete o._prof; if (!P || typeof P !== 'object') return; try { const keep = {}, vip0 = prof.vip, own0 = prof.outfits && Array.isArray(prof.outfits.own) ? prof.outfits.own.slice() : []; for (const k of ADV_PROF_LOCAL) if (k in prof) keep[k] = prof[k]; for (const k of Object.keys(P)) prof[k] = P[k]; Object.assign(prof, keep);
+    if (vip0) prof.vip = 1; if (own0.length) { const w = prof.outfits = prof.outfits && typeof prof.outfits === 'object' ? prof.outfits : { own:[], worn:{} }; if (!Array.isArray(w.own)) w.own = []; if (!w.worn || typeof w.worn !== 'object') w.worn = {}; for (const k of own0) if (!w.own.includes(k)) w.own.push(k); }   /* VIP and outfits only ever grow: loading a save never takes them away */
+    saveProfile(); } catch (e) {} }
 const advSaveCode = () => { advSave(); return 'TOG1.' + btoa(unescape(encodeURIComponent(JSON.stringify(advPackSave(ADV.S))))); };
 function advSaveApp() { advSave();
   advPanel(`<h3>💾 Save</h3><p style="font-size:13px;color:#ccc;margin:0 0 10px">Your game is saved in your Google account automatically (nothing is kept in this browser). A save code is an extra copy you can keep yourself.</p>
@@ -40213,8 +40230,9 @@ function advParty(useItem) { const S = ADV.S; ADV.sumItem = useItem || null;
       else if (t.dataset.u && useItem === 'goldbottlecap') { const p = S.party[+t.dataset.u], k = useItem; if (ADV_STATS.every(q => p.iv[q] >= 31)) return toast('All its IVs are already perfect');
         for (const q of ADV_STATS) p.iv[q] = 31; S.bag[k]--; advSave(); try { SFX.heal ? SFX.heal() : SFX.click(); } catch (er) {} toast(`🏆 ${ROSTER[p.id].name}'s IVs are all perfect now!`); advParty(S.bag[k] > 0 ? k : null); }
       else if (t.dataset.u && useItem === 'bottlecap') { const p = S.party[+t.dataset.u], k = useItem, lo = ADV_STATS.filter(q => p.iv[q] < 31); if (!lo.length) return toast('All its IVs are already perfect');
-        advAsk(`Which IV should ${ROSTER[p.id].name} max out?`, [...lo.map(q => `${ADV_STAT_NAME[q]} (${p.iv[q]})`), 'Cancel'], j => { if (j >= lo.length || !(S.bag[k] > 0)) return advParty(S.bag[k] > 0 ? k : null);
-          p.iv[lo[j]] = 31; S.bag[k]--; advSave(); try { SFX.heal ? SFX.heal() : SFX.click(); } catch (er) {} toast(`🧢 ${ROSTER[p.id].name}'s ${ADV_STAT_NAME[lo[j]]} IV is now 31!`); advParty(S.bag[k] > 0 ? k : null); }); }
+        advPanel(`<h3>🧢 ${esc(ROSTER[p.id].name)}: max which IV?</h3><p style="margin:-4px 0 8px;font-size:12px;color:#99a">Tap a stat to set it to 31 (${S.bag[k] | 0} Bottle Cap${S.bag[k] === 1 ? '' : 's'} left)</p><div class="acts" style="display:flex;flex-direction:column;gap:7px">${lo.map((q, j) => `<button class="ab go" data-j="${j}" style="width:100%;padding:12px 8px;font-size:15px">${esc(ADV_STAT_NAME[q])} <small>${p.iv[q]} → 31</small></button>`).join('')}<button class="ab" data-x="1" style="width:100%">Cancel</button></div>`,
+          B2 => B2.onclick = e2 => { const b = e2.target.closest('[data-j],[data-x]'); if (!b) return; if (b.dataset.x || !(S.bag[k] > 0)) return advParty(S.bag[k] > 0 ? k : null);
+            const q = lo[+b.dataset.j]; if (q == null) return; p.iv[q] = 31; S.bag[k]--; advSave(); try { SFX.heal ? SFX.heal() : SFX.click(); } catch (er) {} toast(`🧢 ${ROSTER[p.id].name}'s ${ADV_STAT_NAME[q]} IV is now 31!`); advParty(S.bag[k] > 0 ? k : null); }); }
       else if (t.dataset.u && useItem === 'abilitycapsule') { const p = S.party[+t.dataset.u], N = advAbNorm(p.id), cur = advAbOf(p);
         if (N.length < 2 || !N.includes(cur)) return toast(N.length < 2 ? `${ROSTER[p.id].name} has only one normal ability` : 'It won\'t work on a hidden ability');
         p.ab = N.find(k => k !== cur); S.bag.abilitycapsule--; advSave(); toast(`${ROSTER[p.id].name}'s ability became ${advAbName(p.ab)}!`); advParty(S.bag.abilitycapsule > 0 ? 'abilitycapsule' : null); }
@@ -40394,11 +40412,21 @@ function advRelease() { const S = ADV.S; try { advPcStop(); } catch (e) {}
 /* re-drawing a panel (e.g. after buying) keeps every scrolled list where it was */
 function advScrollSnap() { const P = $('#advPanel'); if (!P) return null; const all = [P, ...P.querySelectorAll('*')]; return all.map((el, i) => [i, el.scrollTop, el.scrollLeft]).filter(([, t, l]) => t || l); }
 function advScrollRestore(snap) { const P = $('#advPanel'); if (!P || !snap) return; const all = [P, ...P.querySelectorAll('*')]; for (const [i, t, l] of snap) if (all[i]) { all[i].scrollTop = t; all[i].scrollLeft = l; } }
-function advMart(list) { const S = ADV.S; list = list.filter(k => ADV_ITEMS[k] || (typeof ITEMS !== 'undefined' && ITEMS[k]));
-  advPanel(`<h3>Poké Mart</h3><p>Money: <b style="color:#ffd76a">₽${S.money.toLocaleString()}</b></p>${list.map(k => `<div class="arow">${advIcon(k)}<div class="grow"><b>${esc(advItemName(k))}</b> · ₽${advPrice(k).toLocaleString()}<br><small>In bag: ${S.bag[k] || 0}</small></div>${(advIsHeld(k) || advTmMove(k)) && advOwnsItem(k) ? '<button class="ab" disabled>Owned</button>' : `<button class="ab" data-k="${k}" data-n="1">Buy 1</button>`}${advTmMove(k) || advIsHeld(k) ? '' : `<button class="ab" data-k="${k}" data-n="5">Buy 5</button>`}</div>`).join('') || '<p>Nothing for sale.</p>'}
+const advMartSellOk = k => !!ADV_ITEMS[k] && ADV_ITEMS[k][1] > 0 && !advIsHeld(k) && !/^(tm|hm)\d/.test(k) && advPocketOf(k) !== 'key';   /* sell price = half the shop price, like the real games */
+const advMartSellPrice = k => Math.floor(advPrice(k) / 2);
+function advMart(list, mode) { const S = ADV.S; list = list.filter(k => ADV_ITEMS[k] || (typeof ITEMS !== 'undefined' && ITEMS[k])); const sell = mode === 'sell';
+  const tabs = `<div class="acts" style="margin:0 0 6px"><button class="ab ${sell ? '' : 'go'}" data-tab="buy">🛒 Buy</button><button class="ab ${sell ? 'go' : ''}" data-tab="sell">💰 Sell</button></div>`;
+  const sk = sell ? Object.keys(S.bag).filter(k => S.bag[k] > 0 && advMartSellOk(k)) : [];
+  const body = sell
+    ? (sk.map(k => { const have = S.bag[k], p = advMartSellPrice(k); return `<div class="arow">${advIcon(k)}<div class="grow"><b>${esc(advItemName(k))}</b> · ₽${p.toLocaleString()} each<br><small>In bag: ${have}</small></div><button class="ab" data-s="${k}" data-n="1">Sell 1</button>${have > 1 ? `<button class="ab" data-s="${k}" data-n="${have}">Sell all (${have}) ₽${(p * have).toLocaleString()}</button>` : ''}</div>`; }).join('') || '<p>You have nothing the shop will buy.</p>')
+    : (list.map(k => `<div class="arow">${advIcon(k)}<div class="grow"><b>${esc(advItemName(k))}</b> · ₽${advPrice(k).toLocaleString()}<br><small>In bag: ${S.bag[k] || 0}</small></div>${(advIsHeld(k) || advTmMove(k)) && advOwnsItem(k) ? '<button class="ab" disabled>Owned</button>' : `<button class="ab" data-k="${k}" data-n="1">Buy 1</button>`}${advTmMove(k) || advIsHeld(k) ? '' : `<button class="ab" data-k="${k}" data-n="5">Buy 5</button>`}</div>`).join('') || '<p>Nothing for sale.</p>');
+  advPanel(`<h3>Poké Mart</h3><p>Money: <b style="color:#ffd76a">₽${S.money.toLocaleString()}</b></p>${tabs}<div class="advMartList">${body}</div>
     <div class="acts"><button class="ab go" data-x="1">Done</button></div>`,
-    B => B.onclick = e => { const t = e.target; if (t.dataset.x) { advPanelClose(); advSay(['Please come again!']); return; } const k = t.dataset.k; if (!k) return; const n = +t.dataset.n, c = advPrice(k) * n;
-      if (S.money < c) { SFX.deny(); toast('Not enough money'); return; } S.money -= c; S.bag[k] = (S.bag[k] || 0) + n; SFX.click(); advSave(); const keep = advScrollSnap(); advMart(list); advScrollRestore(keep); }); }
+    B => B.onclick = e => { const t = e.target.closest('button'); if (!t) return; if (t.dataset.x) { advPanelClose(); advSay(['Please come again!']); return; }
+      if (t.dataset.tab) { SFX.click(); return advMart(list, t.dataset.tab); }
+      if (t.dataset.s) { const k = t.dataset.s, n = Math.min(+t.dataset.n | 0, S.bag[k] || 0); if (n < 1 || !advMartSellOk(k)) return; S.bag[k] -= n; if (S.bag[k] <= 0) delete S.bag[k]; S.money += advMartSellPrice(k) * n; SFX.click(); toast(`Sold ${n}× ${advItemName(k)} for ₽${(advMartSellPrice(k) * n).toLocaleString()}`); advSave(); const keep = advScrollSnap(); advMart(list, 'sell'); advScrollRestore(keep); return; }
+      const k = t.dataset.k; if (!k) return; const n = +t.dataset.n, c = advPrice(k) * n;
+      if (S.money < c) { SFX.deny(); toast('Not enough money'); return; } S.money -= c; S.bag[k] = (S.bag[k] || 0) + n; SFX.click(); advSave(); const keep = advScrollSnap(); advMart(list, 'buy'); advScrollRestore(keep); }); }
 function advPickStarter(done) { let mine = []; try { mine = storyState().unlocked.filter(id => ROSTER[id]); } catch (e) {}
   if (!mine.length) mine = ['pikachu', 'eevee', 'lucario', 'charizard', 'blastoise', 'venusaur'].filter(id => ROSTER[id]);
   $('#adv').hidden = false; ADV.onMap = true; ADV.last = performance.now(); ADV.m = advMapById(ADV.S.map); ADV.x = ADV.px = ADV.S.x; ADV.y = ADV.py = ADV.S.y; ADV.fol = { x:ADV.x, y:ADV.y, px:ADV.x, py:ADV.y, dir:'d' }; advBuildObjs();
@@ -41135,7 +41163,7 @@ const ADV_REGIONS = [, 'Kanto', 'Johto', 'Hoenn', 'Sinnoh', 'Unova', 'Kalos', 'A
 function advIdCard(h, nameHTML, no) { const RG = ADV_REGIONS[h.gen] || '';   /* the Challenger Card: face, name, title, region and the three starters */
   return `<div class="ngCard"><div class="ngCardHd"><span>TOWER OF GODS</span><b>CHALLENGER CARD</b><span class="ngNoT">No. ${esc(String(no || '00000'))}</span></div><div class="ngCardBd">
     <div class="ngFace"><img src="${advFace(h)}" alt="" onerror="this.remove()"></div>
-    <div class="ngInfo"><div class="ngRow"><i>NAME</i>${nameHTML}</div><div class="ngRow"><i>TITLE</i><b>${RG} Champion</b></div><div class="ngRow"><i>REGION</i><b>${RG} · Gen ${h.gen}</b></div>
+    <div class="ngInfo"><div class="ngRow"><i>NAME</i>${nameHTML}</div><div class="ngRow"><i>TITLE</i><b>${(() => { try { const t = advMyTitle(); return t ? esc(advTitleText(t)) : RG + ' Champion'; } catch (e) { return RG + ' Champion'; } })()}</b></div><div class="ngRow"><i>REGION</i><b>${RG} · Gen ${h.gen}</b></div>
     <div class="ngParty"><i>PARTNERS</i><div class="ngPty">${(h.st || []).map(id => `<div><div class="pt">${advPort(id)}</div>${esc(ROSTER[id] ? ROSTER[id].name : id)}</div>`).join('')}</div></div></div></div></div>`; }
 function advCardNo() { if (typeof prof === 'undefined') return '00000'; if (!prof.cardNo) { prof.cardNo = String(10000 + Math.floor(Math.random() * 90000)); try { saveProfile(); } catch (e) {} } return prof.cardNo; }
 const ADV_HEROES = [
@@ -41472,9 +41500,107 @@ function advVipFxApp(sel) {   /* ✨ Effects: preview any effect, buy it once, s
         if (b && b.dataset.eq) { prof.vfxOn = b.dataset.eq; try { saveProfile(); } catch (er) {} try { advHubPf(); } catch (er) {} toast('✨ ' + ADV_VFX[b.dataset.eq].n + ' equipped'); return advVipFxApp(b.dataset.eq); }
         if (b && b.dataset.buy) { const id = b.dataset.buy, E = ADV_VFX[id]; if (!E || own.includes(id)) return; if (S.money < E.price) { SFX.deny(); toast('Not enough money'); return; } S.money -= E.price; prof.vfx = [...own, id]; prof.vfxOn = id; try { saveProfile(); } catch (er) {} try { advSave(); } catch (er) {} try { advHubPf(); } catch (er) {} SFX.heal && SFX.heal(); toast('✨ ' + E.n + ' unlocked!'); return advVipFxApp(id); }
         if (row) advVipFxApp(row.dataset.p); }; }); }
+/* ===== NAME TAGS: nameplates (the frame round your name in Tower City) and titles (the line under it). Earned ones unlock by playing, the rest are bought once with ₽.
+   Edit prices / names / unlock rules right here. Ownership is saved in prof.outfits.own as 'np:<id>' / 'ti:<id>' (so it follows the Google account); the choice is prof.cosm. ===== */
+const advOwnedMons = S => [...(S.party || []), ...(S.box || [])];
+const advFloorOf = S => S.top | 0;
+const ADV_PLATES = {
+  plain:  { hidden:true, c:['#5b6b8a', '#8fb4ff', '#eaf2ff'], bg:'14,18,34', glow:'120,170,255', tx:['#ffffff', '#cfe3ff'], sub:'#9fd3ff' },
+  ember:  { n:'Ember',   ic:'🔥', price:25000,  d:'A burning orange frame with a hot glow.', c:['#ff3d00', '#ff9100', '#fff1a8'], bg:'30,8,6', glow:'255,110,30', tx:['#fff0c9', '#ff9a4d'], sub:'#ffb27a' },
+  frost:  { n:'Frost',   ic:'❄️', price:25000,  d:'Icy blue edge, cold white text.', c:['#1e88e5', '#4dd0e1', '#e8fbff'], bg:'8,16,34', glow:'90,200,255', tx:['#f2ffff', '#86dcff'], sub:'#a8e6ff' },
+  forest: { n:'Forest',  ic:'🌿', price:25000,  d:'Deep green with a leafy shine.', c:['#1b8a3a', '#6fdc6f', '#eaffd8'], bg:'8,24,14', glow:'90,230,120', tx:['#f0ffe0', '#8ae88a'], sub:'#b6f0a0' },
+  sakura: { n:'Sakura',  ic:'🌸', price:40000,  d:'Soft pink petals-and-silk frame.', c:['#ff6fa5', '#ffb3d1', '#fff0f6'], bg:'34,10,24', glow:'255,140,190', tx:['#fff5fa', '#ffb0d0'], sub:'#ffc4dc' },
+  ocean:  { n:'Ocean',   ic:'🌊', price:40000,  d:'Deep sea blue with a rolling light.', c:['#0277bd', '#26c6da', '#e0fbff'], bg:'6,20,36', glow:'60,190,230', tx:['#eaffff', '#6fd8f0'], sub:'#9fe6f5' },
+  void:   { n:'Void',    ic:'🌌', price:80000,  d:'Violet darkness with twinkling stars.', sp:1, c:['#6a1b9a', '#b388ff', '#f3e8ff'], bg:'12,6,24', glow:'170,110,255', tx:['#f6eeff', '#c4a0ff'], sub:'#c9b0ff' },
+  shiny:  { n:'Shiny',   ic:'✨', price:120000, d:'Polished silver that sparkles.', sp:1, c:['#9aa7b8', '#e8eef7', '#ffffff'], bg:'16,18,26', glow:'220,235,255', tx:['#ffffff', '#c9d6ea'], sub:'#dfe9f7' },
+  tower:  { n:'Tower Gold', ic:'🗼', d:'Blue and gold, for those who reached the top.', how:'Reach Floor 50', need:S => advFloorOf(S) >= 50, c:['#1f3b8a', '#f2b632', '#fff3c4'], bg:'10,14,36', glow:'250,200,80', tx:['#fff7d6', '#f2c14e'], sub:'#ffd98a' },
+  rainbow:{ n:'Rainbow', ic:'🌈', d:'A frame that cycles through every colour.', how:'Complete the Pokédex', need:S => { const c = advDexCount(); return c.caught >= c.total; }, sp:1, c:['#ff5252', '#ffd740', '#69f0ae'], bg:'14,12,26', glow:'255,255,255', tx:['#ffffff', '#ffe9ff'], sub:'#fff0c8' } };
+const ADV_TITLES = {
+  f5:    { n:'Tower Initiate',  ic:'🗼', how:'Reach Floor 5',   need:S => advFloorOf(S) >= 5 },
+  f15:   { n:'Rising Climber',  ic:'🧗', how:'Reach Floor 15',  need:S => advFloorOf(S) >= 15 },
+  f30:   { n:'Sky Walker',      ic:'☁️', how:'Reach Floor 30',  need:S => advFloorOf(S) >= 30 },
+  f50:   { n:'Tower Veteran',   ic:'🛡️', how:'Reach Floor 50',  need:S => advFloorOf(S) >= 50 },
+  f100:  { n:'Tower Conqueror', ic:'👑', how:'Reach Floor 100', need:S => advFloorOf(S) >= 100 },
+  dx50:  { n:'Collector',       ic:'📖', how:'Catch 50 different Pokémon',  need:S => advDexCount().caught >= 50 },
+  dx150: { n:'Dex Hunter',      ic:'🔎', how:'Catch 150 different Pokémon', need:S => advDexCount().caught >= 150 },
+  dxall: { n:'Pokédex Master',  ic:'🏆', how:'Complete the Pokédex',        need:S => { const c = advDexCount(); return c.caught >= c.total; } },
+  sh1:   { n:'Shiny Hunter',    ic:'✨', how:'Own a shiny Pokémon',         need:S => advOwnedMons(S).some(m => m.sh) },
+  sh10:  { n:'Shiny Legend',    ic:'🌟', how:'Own 10 shiny Pokémon',        need:S => advOwnedMons(S).filter(m => m.sh).length >= 10 },
+  al1:   { n:'Alpha Slayer',    ic:'👑', how:'Own an Alpha Pokémon',        need:S => advOwnedMons(S).some(m => m.al) },
+  lg1:   { n:'Legend Catcher',  ic:'🐉', how:'Own a Legendary Pokémon',     need:S => advOwnedMons(S).some(m => ROSTER[m.id] && ROSTER[m.id].group === 'legendary') },
+  lg10:  { n:'Myth Keeper',     ic:'🔱', how:'Own 10 Legendary or Mythical Pokémon', need:S => advOwnedMons(S).filter(m => ROSTER[m.id] && (ROSTER[m.id].group === 'legendary' || ROSTER[m.id].group === 'mythical')).length >= 10 },
+  vip:   { n:'VIP',             ic:'💎', how:'Be a VIP',                    need:S => advVip() },
+  bug:   { n:'Bug Catcher',     ic:'🐛', price:10000 },
+  lucky: { n:'Lucky Charm',     ic:'🍀', price:10000 },
+  night: { n:'Night Owl',       ic:'🦉', price:10000 },
+  wild:  { n:'Wild Whisperer',  ic:'🌿', price:20000 },
+  ace:   { n:'Ace Trainer',     ic:'🎖️', price:30000 },
+  rival: { n:'Eternal Rival',   ic:'⚔️', price:50000 },
+  gotcha:{ n:'Gotta Catch ’Em All', ic:'🎯', price:100000 },
+  champ: { n:'Champion',        ic:'🏅', price:150000 },
+  master:{ n:'Pokémon Master',  ic:'🌠', price:500000 } };
+const advCosm = () => { const c = prof.cosm = prof.cosm && typeof prof.cosm === 'object' ? prof.cosm : { np:'', ti:'' }; return c; };
+const advTagDef = (kind, id) => (kind === 'np' ? ADV_PLATES : ADV_TITLES)[id];
+const advTagHas = (kind, id) => { const e = advTagDef(kind, id); if (!e || e.hidden) return false; if (window.__GM) return true; try { if (advOutfitsOf().own.includes(kind + ':' + id)) return true; return !!(e.need && ADV.S && e.need(ADV.S)); } catch (er) { return false; } };
+const advMyPlate = () => { try { const id = advCosm().np; return id && advTagHas('np', id) ? id : ''; } catch (e) { return ''; } };
+const advMyTitle = () => { try { const id = advCosm().ti; return id && advTagHas('ti', id) ? id : ''; } catch (e) { return ''; } };
+const advTitleText = id => { const e = ADV_TITLES[id]; return e ? (e.ic ? e.ic + ' ' : '') + e.n : ''; };
+function advTagSync() {   /* earned plates/titles are saved for good the moment their rule is met (so they stay, and follow the Google account) */
+  if (!ADV.S || window.__GM) return; const O = advOutfitsOf(), fresh = [];
+  for (const kind of ['np', 'ti']) for (const [id, e] of Object.entries(kind === 'np' ? ADV_PLATES : ADV_TITLES)) { if (!e.need || O.own.includes(kind + ':' + id)) continue; let ok = false; try { ok = !!e.need(ADV.S); } catch (er) {} if (ok) { O.own.push(kind + ':' + id); fresh.push((kind === 'ti' ? '🏷 Title: ' : '🏷 Nameplate: ') + e.n); } }
+  if (fresh.length) { try { saveProfile(); } catch (er) {} try { toast(fresh[0] + ' unlocked!' + (fresh.length > 1 ? ' (+' + (fresh.length - 1) + ' more)' : '') + ' See Rotom → Name Tags'); } catch (er) {} } }
+setInterval(() => { try { if (ADV.S && !ADV.B && !advSim()) advTagSync(); } catch (e) {} }, 9000);
+function advPlateTag(ctx, dpr, x, y, txt, sub, id) {   /* a custom nameplate: animated light sweeping round a coloured border, an icon beside the name */
+  const st = ADV_PLATES[id]; if (!st) return false;
+  const t = performance.now() / 1000, fs = Math.round(11 * dpr), sfs = Math.round(fs * 0.78), ic = fs * 1.3, pad = 9 * dpr; let c = st.c;
+  if (id === 'rainbow') { const hh = (t * 70) % 360; c = ['hsl(' + hh + ',95%,58%)', 'hsl(' + ((hh + 120) % 360) + ',95%,60%)', 'hsl(' + ((hh + 240) % 360) + ',95%,64%)']; }
+  ctx.save(); ctx.font = `800 ${fs}px system-ui`; const gw = ctx.measureText(txt).width + (st.ic ? ic + 4 * dpr : 0); let w = gw;
+  if (sub) { ctx.font = `600 ${sfs}px system-ui`; w = Math.max(w, ctx.measureText(sub).width); } w += pad * 2;
+  const h = fs + (sub ? sfs + 3 * dpr : 0) + 10 * dpr, top = y - h, lx = x - w / 2, r = 8 * dpr;
+  const box = (ix, iy, iw, ih, ir) => { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(ix, iy, iw, ih, Math.max(1, ir)); else ctx.rect(ix, iy, iw, ih); };
+  ctx.shadowColor = 'rgba(' + st.glow + ',.85)'; ctx.shadowBlur = (6 + 2.5 * Math.sin(t * 3)) * dpr; ctx.fillStyle = 'rgba(' + st.bg + ',.92)'; box(lx, top, w, h, r); ctx.fill(); ctx.shadowBlur = 0;
+  const p = (t * 0.5) % 1.5 - 0.25, gr = ctx.createLinearGradient(lx, top, lx + w, top + h), s2 = (o, col) => gr.addColorStop(Math.max(0, Math.min(1, o)), col);
+  s2(0, c[0]); s2(p - 0.2, c[1]); s2(p, c[2]); s2(p + 0.2, c[1]); s2(1, c[0]);
+  ctx.strokeStyle = gr; ctx.lineWidth = 2.2 * dpr; box(lx, top, w, h, r); ctx.stroke();
+  ctx.strokeStyle = 'rgba(' + st.glow + ',.35)'; ctx.lineWidth = 0.9 * dpr; box(lx + 3 * dpr, top + 3 * dpr, w - 6 * dpr, h - 6 * dpr, r - 3 * dpr); ctx.stroke();
+  ctx.fillStyle = c[1]; ctx.beginPath(); ctx.moveTo(x - 5 * dpr, y); ctx.lineTo(x + 5 * dpr, y); ctx.lineTo(x, y + 5 * dpr); ctx.closePath(); ctx.fill();
+  const l1 = top + 5 * dpr + fs / 2, gx = x - gw / 2; ctx.textBaseline = 'middle';
+  if (st.ic) { ctx.textAlign = 'center'; ctx.font = `${Math.round(fs * 1.05)}px system-ui`; ctx.fillStyle = '#fff'; ctx.fillText(st.ic, gx + ic / 2, l1 + dpr * 0.5); }
+  ctx.textAlign = 'left'; ctx.font = `800 ${fs}px system-ui`; const ng = ctx.createLinearGradient(0, top, 0, top + fs + 8 * dpr); ng.addColorStop(0, st.tx[0]); ng.addColorStop(1, st.tx[1]); ctx.fillStyle = ng; ctx.fillText(txt, gx + (st.ic ? ic + 4 * dpr : 0), l1);
+  if (sub) { ctx.textAlign = 'center'; ctx.font = `600 ${sfs}px system-ui`; ctx.fillStyle = st.sub; ctx.fillText(sub, x, l1 + fs / 2 + sfs / 2 + 3 * dpr); }
+  if (st.sp) { advStar(ctx, lx + 3 * dpr, top + 2 * dpr, 4.5 * dpr * (0.6 + 0.4 * Math.sin(t * 5)), 0.9, '#ffffff'); advStar(ctx, lx + w - 3 * dpr, top + h - 2 * dpr, 4 * dpr * (0.6 + 0.4 * Math.sin(t * 4 + 2)), 0.9, '#e8e0ff'); }
+  ctx.restore(); return true; }
+function advTagApp(tab, sel) {   /* 🏷 Name Tags: pick a nameplate and a title; preview them live */
+  const S = ADV.S, O = advOutfitsOf(), C = advCosm(); tab = tab === 'ti' ? 'ti' : 'np';
+  const defs = tab === 'np' ? ADV_PLATES : ADV_TITLES, curP = advMyPlate(), curT = advMyTitle(), curId = tab === 'np' ? curP : curT;
+  const ids = Object.keys(defs).filter(id => !defs[id].hidden), shown = sel === '' || (sel && defs[sel] && !defs[sel].hidden) ? sel : curId;
+  const row = (id, e) => { const own = id === '' || advTagHas(tab, id), on = curId === id, locked = !own && !e.price,
+      btn = on ? '<button class="ab" disabled>Equipped ✓</button>' : own ? `<button class="ab go" data-eq="${id}">Equip</button>` : e.price ? `<button class="ab go" data-buy="${id}">₽${e.price.toLocaleString()}</button>` : '<button class="ab" disabled>🔒 Locked</button>',
+      desc = id === '' ? (tab === 'np' ? 'The normal look' : 'Show your Tower floor instead') : tab === 'np' ? e.d : (own ? (e.how || 'Bought') : e.how ? '🔒 ' + e.how : '₽' + e.price.toLocaleString());
+    return `<div class="arow" data-p="${id}" style="cursor:pointer;opacity:${locked ? 0.7 : 1};${shown === id ? 'outline:2px solid #ffd76a;border-radius:10px' : ''}"><span style="font-size:22px;width:30px;text-align:center">${e.ic || '🏷️'}</span><div class="grow"><b>${esc(e.n)}</b>${tab === 'np' && !own && e.how ? ` · <small style="color:#f0a">🔒 ${esc(e.how)}</small>` : ''}<br><small style="color:#aaa">${esc(desc)}</small></div>${btn}</div>`; };
+  advPanel(`<h3>🏷 Name Tags</h3><p style="margin:0 0 6px;font-size:13px">What other players see above you in Tower City. Money: <b style="color:#ffd76a">₽${(S.money | 0).toLocaleString()}</b></p>
+    <canvas id="ntPv" style="display:block;margin:0 auto 8px;width:250px;height:74px;border-radius:12px;background:linear-gradient(#34457a,#1a2140)"></canvas>
+    <div style="display:flex;gap:6px;margin:0 0 8px"><button class="ab ${tab === 'np' ? 'go' : ''}" data-tab="np" style="flex:1">Nameplates</button><button class="ab ${tab === 'ti' ? 'go' : ''}" data-tab="ti" style="flex:1">Titles</button></div>
+    ${row('', { n:tab === 'np' ? 'Default' : 'No title', ic:'🚫' })}${ids.map(id => row(id, defs[id])).join('')}
+    <div class="acts"><button class="ab" data-x="1">Back</button></div>`,
+    B => { const cv = B.querySelector('#ntPv'), dpr = window.devicePixelRatio || 1; cv.width = Math.round(250 * dpr); cv.height = Math.round(74 * dpr); const ctx = cv.getContext('2d'), nm = S.name || prof.name || 'Trainer';
+      const pid = tab === 'np' ? (shown || '') : curP, tid = tab === 'ti' ? (shown || '') : curT;
+      const loop = () => { if (!cv.isConnected) return; ctx.clearRect(0, 0, cv.width, cv.height); const sub = tid ? advTitleText(tid) : '🗼 Floor ' + (S.top | 0);
+        try { if (pid) advPlateTag(ctx, dpr, cv.width / 2, cv.height - 14 * dpr, nm, sub, pid); else if (advVip()) advVipTag(ctx, dpr, cv.width / 2, cv.height - 14 * dpr, nm, sub); else advPlateTag(ctx, dpr, cv.width / 2, cv.height - 14 * dpr, nm, sub, 'plain'); } catch (e) {}
+        requestAnimationFrame(loop); }; loop();
+      B.onclick = e => { const b = e.target.closest('button'), r = e.target.closest('[data-p]'); try { SFX.click(); } catch (er) {}
+        if (b && b.dataset.x) return advPhone();
+        if (b && b.dataset.tab) return advTagApp(b.dataset.tab);
+        if (b && b.dataset.eq != null) { const id = b.dataset.eq; if (id && !advTagHas(tab, id)) return; C[tab] = id; try { saveProfile(); } catch (er) {} try { advHubPf(); } catch (er) {} toast(id ? '🏷 ' + defs[id].n + ' on' : 'Removed'); return advTagApp(tab, id); }
+        if (b && b.dataset.buy) { const id = b.dataset.buy, E = defs[id]; if (!E || !E.price || advTagHas(tab, id)) return; if ((S.money | 0) < E.price) { try { SFX.deny(); } catch (er) {} toast(`Not enough money. ${E.n} costs ₽${E.price.toLocaleString()}`); return; }
+          if (E.price >= 50000 && !confirm(`Buy ${E.n} for ₽${E.price.toLocaleString()}? You keep it forever.`)) return;
+          S.money -= E.price; O.own.push(tab + ':' + id); C[tab] = id; try { saveProfile(); } catch (er) {} try { advSave(); } catch (er) {} try { advHubPf(); } catch (er) {} try { SFX.heal && SFX.heal(); } catch (er) {} toast('🏷 ' + E.n + ' unlocked!'); return advTagApp(tab, id); }
+        if (r) advTagApp(tab, r.dataset.p); }; }); }
 function advVipSelf(ctx, scr, dpr) {   /* your own aura (anywhere in the Tower) and your own name plate (in Tower City) */
-  if (!advVip() || ADV.B || !ADV.S) return; advVipAura(ctx, scr, ADV.px, ADV.py, dpr, advVipFx());
-  if (advInHub()) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); (window.__GM ? advGmTag : advVipTag)(ctx, dpr, q.x, q.y, ADV.S.name || prof.name || 'Trainer', window.__GM ? '★ GAME MASTER ★' : '🗼 Floor ' + (ADV.S.top || 0)); } }
+  if (ADV.B || !ADV.S) return; const vip = advVip(), np = advMyPlate(), ti = advMyTitle(); if (!vip && !np && !ti) return;
+  if (vip) advVipAura(ctx, scr, ADV.px, ADV.py, dpr, advVipFx());
+  if (advInHub()) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55), nm = ADV.S.name || prof.name || 'Trainer', sub = ti ? advTitleText(ti) : '🗼 Floor ' + (ADV.S.top || 0);
+    if (window.__GM) advGmTag(ctx, dpr, q.x, q.y, nm, '★ GAME MASTER ★'); else if (np) advPlateTag(ctx, dpr, q.x, q.y, nm, sub, np); else if (vip) advVipTag(ctx, dpr, q.x, q.y, nm, sub); else advPlateTag(ctx, dpr, q.x, q.y, nm, sub, 'plain'); } }
 const ADV_VIP_SEEN = {};
 function advVipArrive(p, self) {   /* "👑 VIP … has logged in" in World Chat (and a short toast), at most once per player per 10 minutes */
   try { const k = self ? '_me' : p.pid, now = Date.now(); if (now - (ADV_VIP_SEEN[k] || 0) < 600000) return; ADV_VIP_SEEN[k] = now;
@@ -41650,6 +41776,12 @@ function advLinkCounter() { advSay([{ t:'Welcome to the Link Battle counter! Bat
   () => advAsk('What would you like to do?', ['⚔️ Online Battle', '🏆 Ranked Match', 'Not now'], i => { if (i === 0) advNetGo('online'); else if (i === 1) advRklOpen(); else advSay([{ t:'Come back anytime!', who:'Link Clerk' }]); })); }
 /* ================= Cloud save (Google-linked) + Tower leaderboard ================= */
 const ADV_CLOUD = { t:0, busy:false, last:0, sT:0, sLast:0, ok:false, sync:false, hid:0 };
+/* the profile (VIP, outfits, wallet, name…) travels inside the Google save: when any of it changes (a purchase, VIP, an outfit) upload right away instead of waiting for the next autosave */
+function advProfSync() { if (!prof.gLinked || window.__GM || advSim()) return;
+  const o = advProfPick(); delete o.savedAt; const h = JSON.stringify(o); if (h === ADV_CLOUD.ph) return; ADV_CLOUD.ph = h;   /* only a real change counts (not the upload bookkeeping, so no loop) */
+  clearTimeout(ADV_CLOUD.pt); ADV_CLOUD.pt = setTimeout(() => {
+    try { if (prof.lbId) LB.call('/prof/put', Object.assign(LB.auth(), { vip:prof.vip ? 1 : 0, own:((prof.outfits && prof.outfits.own) || []).slice(0, 300) })).catch(() => {}); } catch (e) {}   /* VIP + outfits go to the server account at once */
+    if (ADV.S && !ADV.noSave && ADV_CLOUD.ok) { try { advSave(); } catch (e) {} } }, 3000); }
 async function advGz(str) { if (typeof CompressionStream === 'undefined') return 'J' + str; const buf = new Uint8Array(await new Response(new Blob([str]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
   let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000)); return 'G' + btoa(bin); }
 async function advGunz(s) { if (s[0] === 'J') return s.slice(1); const u = Uint8Array.from(atob(s.slice(1)), c => c.charCodeAt(0)); return await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); }
@@ -41691,7 +41823,7 @@ document.addEventListener('visibilitychange', () => { if (!prof.gLinked || advSi
   else if (ADV.S && Date.now() - ADV_CLOUD.hid > 60000) { ADV_CLOUD.ok = false; advCloudSync(); } });
 /* scores: highest floor, Pokédex caught, shinies and Alphas you own */
 async function advScoreUp() { const S = ADV.S; if (!S || advSim() || window.__GM) return;   /* the GM is on no ranking list */ try { if (!(await advLbReady())) return; const all = [...S.party, ...S.box], c = advDexCount();
-    await LB.call('/tower/score', Object.assign(LB.auth(), { name:prof.name || 'Trainer', av:prof.avatar || 'red', hero:S.hero || '', floor:S.top || 0, dex:c.caught, shiny:all.filter(m => m.sh).length, alpha:all.filter(m => m.al).length })); ADV_CLOUD.sLast = Date.now(); } catch (e) {} }
+    await LB.call('/tower/score', Object.assign(LB.auth(), { vip:prof.vip ? 1 : 0, ti:(() => { try { return advMyTitle(); } catch (e) { return ''; } })(), name:prof.name || 'Trainer', av:prof.avatar || 'red', hero:S.hero || '', floor:S.top || 0, dex:c.caught, shiny:all.filter(m => m.sh).length, alpha:all.filter(m => m.al).length })); ADV_CLOUD.sLast = Date.now(); } catch (e) {} }
 function advCloudTick() { if (!ADV.S || ADV_BETA === undefined) return; clearTimeout(ADV_CLOUD.t); ADV_CLOUD.t = setTimeout(() => { advCloudUp(); if (Date.now() - ADV_CLOUD.sLast > 120000) advScoreUp(); }, 4000); }
 /* Rankings app: Tower boards + the ranked ladder */
 function advRankApp(by) { by = by || 'floor'; const tabs = [['floor', '🗼 Floor'], ['dex', '📖 Pokédex'], ['shiny', '✨ Shinies'], ['alpha', '👑 Alphas']], col = { floor:'Floor', dex:'Caught', shiny:'Shinies', alpha:'Alphas' }[by];
@@ -41701,7 +41833,7 @@ function advRankApp(by) { by = by || 'floor'; const tabs = [['floor', '🗼 Floo
   (async () => { try { await advLbReady(); await advScoreUp(); const d = await LB.call(`/tower/top?board=${encodeURIComponent(LB_BOARD)}&by=${by}&me=${encodeURIComponent(prof.lbId || '')}`);
       if (!ADV.panel) return; const rows = d.rows || [];
       const row = (r, i) => `<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;margin:3px 0;background:${r.me ? '#3b82f633' : '#ffffff0d'}"><b style="width:26px;text-align:right;color:${i < 3 ? ['#ffd54a', '#d6dbe4', '#e0965a'][i] : '#aaa'}">${i + 1}</b>
-        <img src="${avURL(r.av || 'red')}" alt="" style="width:30px;height:30px;image-rendering:pixelated;object-fit:contain"><span style="flex:1;font-weight:700">${esc(r.name)}</span><b>${r[by]}</b></div>`;
+        <img src="${avURL(r.av || 'red')}" alt="" style="width:30px;height:30px;image-rendering:pixelated;object-fit:contain"><span style="flex:1;font-weight:700;min-width:0;overflow-wrap:anywhere">${rkVip(r.vip)}${esc(r.name || 'Trainer')}${rkYou(r.me)}${rkTi(r.ti)}</span><b>${r[by]}</b></div>`;
       draw((rows.length ? `<div style="display:flex;justify-content:space-between;font-size:11px;color:#aaa;padding:0 8px"><span>Trainer</span><span>${col}</span></div>${rows.map(row).join('')}` : '<p style="color:#aaa">No scores yet — you could be first!</p>')
         + (d.mine ? `<p style="margin:10px 0 0;font-size:13px">You: <b>#${d.mine.rank}</b> · ${col} <b>${d.mine[by]}</b></p>` : '')); }
     catch (e) { if (ADV.panel) draw('<p style="color:#f99;font-size:13px">Couldn\'t reach the rankings right now. Check your internet connection.</p>'); } })(); }
@@ -41777,8 +41909,8 @@ function advMfxDraw(ctx, c, col, T, born) {   /* 2D view: a soft pulsing glow be
     ctx.restore(); } }; }
 
 const advHubFol = () => { const L = ADV.S.party[0]; return L ? { fol:L.id, fsh:!!L.sh, fm:advFolForm(L) } : { fol:'', fsh:false, fm:'' }; };
-function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, vfx:advVipFx(), ot:advWorn(S.hero), bo:advBoothPub(), t:'hi', gk:window.__GMKEY || '', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, r:advRiding() ? 1 : 0, rm:advRiding() ? (S.ride.on || '') : '', dnd:!!S.dnd, prof:advHubProf() }); }
-function advHubPf() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, vfx:advVipFx(), ot:advWorn(S.hero), t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
+function advHubHi() { const S = ADV.S; if (S.booth && !HUB.boothOn) advBoothReturn(); HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, vfx:advVipFx(), ot:advWorn(S.hero), np:advMyPlate(), ti:advMyTitle(), bo:advBoothPub(), t:'hi', gk:window.__GMKEY || '', pid:advHubPid(), name:S.name || prof.name || 'Trainer', hero:S.hero || '', av:prof.avatar || 'red', x:ADV.x, y:ADV.y, d:ADV.dir, r:advRiding() ? 1 : 0, rm:advRiding() ? (S.ride.on || '') : '', dnd:!!S.dnd, prof:advHubProf() }); }
+function advHubPf() { const S = ADV.S; HUB.folK = JSON.stringify(advHubFol()); advHubSend({ ...advHubFol(), vip:advVip() ? 1 : 0, vfx:advVipFx(), ot:advWorn(S.hero), np:advMyPlate(), ti:advMyTitle(), t:'pf', name:S.name || prof.name, hero:S.hero, dnd:!!S.dnd, prof:advHubProf() }); }
 function advHubOpen() { let ws; try { const pl = advHubPlace(); HUB.key = pl || 'c'; ws = new WebSocket(ADV_HUB_URL.replace(/\/$/, '') + (pl ? '/room/' + pl : '/plaza/' + HUB.ch)); } catch (e) { HUB.nextT = performance.now() + 30000; return; } HUB.ws = ws;
   ws.onopen = () => { HUB.back = 3000; };
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (er) { return; } advHubMsg(d); };
@@ -42041,7 +42173,7 @@ function advHubDraw(ctx, scr, dpr) { HUB.dpr = dpr; const fs = Math.round(11 * d
     ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = '#3a2208'; ctx.font = `800 ${f2}px system-ui`; ctx.fillText(txt, x, top + 4 * dpr); ctx.fillStyle = '#7a4a12'; ctx.font = `700 ${s2}px system-ui`; ctx.fillText(sub, x, top + 5 * dpr + f2); ctx.textBaseline = 'alphabetic'; };
   const bsub = it => { const n = it.filter(r => r[1] > 0).length; return n ? `${n} item${n > 1 ? 's' : ''} for sale · tap to shop` : 'Sold out'; };
   if (HUB.boothOn && ADV.S.booth) { const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55), b = advBoothPub(); sign(q.x, q.y - 6 * dpr, '🏪 ' + b.n, bsub(b.it)); }
-  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; if (q.x < -160 * dpr || q.x > ctx.canvas.width + 160 * dpr || q.y < -60 * dpr || q.y > ctx.canvas.height + 220 * dpr) continue; (P.gm ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advGmTag(ctx, dpr, x, y, txt, '★ GAME MASTER ★'); }) : P.vip ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advVipTag(ctx, dpr, x, y, txt, sub); }) : tag)(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.bo && P.bo.it) sign(q.x, q.y - 38 * dpr, '🏪 ' + (P.bo.n || 'Booth'), bsub(P.bo.it)); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
+  for (const P of HUB.peers.values()) { if (advBlocked(P.pid)) continue; const q = scr(P.px + 0.5, 1.3, P.py + 0.55), f = scr(P.px + 0.5, 0.6, P.py + 0.55); P.sx = f.x; P.sy = f.y; if (q.x < -160 * dpr || q.x > ctx.canvas.width + 160 * dpr || q.y < -60 * dpr || q.y > ctx.canvas.height + 220 * dpr) continue; (P.gm ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advGmTag(ctx, dpr, x, y, txt, '★ GAME MASTER ★'); }) : P.np && ADV_PLATES[P.np] && !ADV_PLATES[P.np].hidden ? ((x, y, txt, col, sub) => { if (P.vip) advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advPlateTag(ctx, dpr, x, y, txt, sub, P.np); }) : P.vip ? ((x, y, txt, col, sub) => { advVipAura(ctx, scr, P.px, P.py, dpr, P.vfx); advVipTag(ctx, dpr, x, y, txt, sub); }) : tag)(q.x, q.y, P.name + (P.dnd ? ' 🔕' : ''), advIsFriend(P.pid) ? '#4ade80' : '#7cc4ff', P.ti && ADV_TITLES[P.ti] ? advTitleText(P.ti) : P.prof && P.prof.top ? `🗼 Floor ${P.prof.top}` : '🌱 New trainer'); if (P.bo && P.bo.it) sign(q.x, q.y - 38 * dpr, '🏪 ' + (P.bo.n || 'Booth'), bsub(P.bo.it)); if (P.emT > 0) emo(q.x, q.y - 36 * dpr, P.em); if (P.qcT > 0) bub(q.x, q.y - (P.emT > 0 ? 62 : 34) * dpr, P.qc); }
   if (HUB.myQcT > 0) { HUB.myQcT -= 0.016; const q = scr(ADV.px + 0.5, 1.3, ADV.py + 0.55); bub(q.x, q.y - (selfTag ? (HUB.myEmT > 0 ? 62 : 34) : 4) * dpr, HUB.myQc); }
   if (HUB.myEmT > 0) { const q = scr(ADV.px + 0.5, selfTag ? 1.3 : 1.75, ADV.py + 0.55); emo(q.x, q.y - (selfTag ? 36 : 6) * dpr, HUB.myEm); } }
 /* small Tower City bar: who's here + emote button */
@@ -42660,13 +42792,13 @@ function advRadarDraw(ctx, scr, sz, W, H) { const p = advTgtPos(); if (!p || ADV
     ctx.translate(ex, ey + bob); ctx.rotate(ang); ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.moveTo(r * 1.5, 0); ctx.lineTo(-r, -r); ctx.lineTo(-r * 0.4, 0); ctx.lineTo(-r, r); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.rotate(-ang); ctx.font = `700 ${Math.round(sz * 0.26)}px system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.lineWidth = Math.max(2, sz / 12); const d = Math.abs(Math.round(p.x) - ADV.x) + Math.abs(Math.round(p.y) - ADV.y); ctx.strokeText(d + '', 0, -r * 1.4); ctx.fillText(d + '', 0, -r * 1.4); }
   ctx.restore(); }
-const ADV_APPS = { wardrobe:['👗', 'Wardrobe', '#c05ac8'], dex:['📖', 'Pokédex', '#e8473c'], party:['<svg viewBox="0 0 32 32" width="32" height="32"><path d="M2 16a14 14 0 0 1 28 0z" fill="#ee2b2b"/><path d="M2 16a14 14 0 0 0 28 0z" fill="#fff"/><circle cx="16" cy="16" r="14" fill="none" stroke="#222" stroke-width="2"/><path d="M2 16h28" stroke="#222" stroke-width="2.5"/><circle cx="16" cy="16" r="4.5" fill="#fff" stroke="#222" stroke-width="2"/></svg>', 'Pokémon', '#f05a4f'], radar:['📡', 'PokéRadar', '#16a37a'], bag:['🎒', 'Bag', '#d9752b'], map:['🗺️', 'Map', '#2f9e6b'], pc:['💻', 'PC', '#4f6ad9'], lift:['🛗', 'Elevator', '#3a8fd6'],
+const ADV_APPS = { wardrobe:['👗', 'Wardrobe', '#c05ac8'], tag:['🏷️', 'Name Tags', '#2aa7c9'], dex:['📖', 'Pokédex', '#e8473c'], party:['<svg viewBox="0 0 32 32" width="32" height="32"><path d="M2 16a14 14 0 0 1 28 0z" fill="#ee2b2b"/><path d="M2 16a14 14 0 0 0 28 0z" fill="#fff"/><circle cx="16" cy="16" r="14" fill="none" stroke="#222" stroke-width="2"/><path d="M2 16h28" stroke="#222" stroke-width="2.5"/><circle cx="16" cy="16" r="4.5" fill="#fff" stroke="#222" stroke-width="2"/></svg>', 'Pokémon', '#f05a4f'], radar:['📡', 'PokéRadar', '#16a37a'], bag:['🎒', 'Bag', '#d9752b'], map:['🗺️', 'Map', '#2f9e6b'], pc:['💻', 'PC', '#4f6ad9'], lift:['🛗', 'Elevator', '#3a8fd6'],
   goals:['📅', 'Daily Goals', '#e0a024'], card:['🪪', 'Trainer Card', '#3d7fd1'], vip:['👑', 'VIP', '#a55be0'], tips:['💡', 'Tips', '#e8c13a'], set:['⚙️', 'Settings', '#6b7385'], save:['💾', 'Save', '#5560a8'],
   cred:['📜', 'Credits', '#b5824a'], maps:['📂', 'Load maps', '#d0a03a'], exit:['🏟️', 'Lobby', '#7b5cc4'], friends:['👥', 'Friends', '#2bb3a3'], fb:['🐞', 'Bug / Feedback', '#e0573b'], mail:['📬', 'Mailbox', '#e8a33c'], quest:['🎯', 'Journey', '#e0457b'], gift:['🎁', 'Mystery Gift', '#e0457b'], wiki:['📚', 'Wiki', '#2d7ff9'], board:['🏆', 'Rankings', '#e0a024'] };
 function advPhoneOpen(k) { ADV.inPhone = true; if (ADV_APP_TIPS[k]) setTimeout(() => { try { advTip('app_' + k, ADV_APP_TIPS[k]); } catch (e) {} }, 400); if (ADV_APPS[k] && !['maps', 'exit'].includes(k)) { ADV.recent = [k, ...(ADV.recent || []).filter(x => x !== k)].slice(0, 6); } if (k === 'x') advPanelClose(); else if (k === 'dex') advPokedex(); else if (k === 'party') advParty(); else if (k === 'bag') advBag(); else if (k === 'map') advMapApp(); else if (k === 'pc') advPC(true); else if (k === 'lift') advElevator(); else if (k === 'card') advCard(); else if (k === 'goals') advGoalsApp(); else if (k === 'tips') advTipsApp();
-  else if (k === 'gmt') { try { advGmTools(); } catch (e) { console.error(e); } } else if (k === 'save') advSaveApp(); else if (k === 'maps') advMapsMenu(); else if (k === 'exit') { advPanelClose(); advExit(); } else if (k === 'vip') advVipApp(); else if (k === 'wardrobe') advWardrobeApp(); else if (k === 'set') advSettings(); else if (k === 'cred') advCredits(); else if (k === 'ob') advOutbreakApp(); else if (k === 'friends') advFriendsApp(); else if (k === 'board') advRankApp(); else if (k === 'quest') advQuestApp(); else if (k === 'mail') advMailApp(); else if (k === 'fb') advFbApp(); else if (k === 'gift') advGiftApp(); else if (k === 'radar') advRadarApp(); else if (k === 'ranked') advRklOpen(); else if (k === 'wiki') { advPanelClose(); try { window.open('https://tog-wiki.pages.dev/', '_blank', 'noopener'); } catch (e) { location.href = 'https://tog-wiki.pages.dev/'; } } }
+  else if (k === 'gmt') { try { advGmTools(); } catch (e) { console.error(e); } } else if (k === 'save') advSaveApp(); else if (k === 'maps') advMapsMenu(); else if (k === 'exit') { advPanelClose(); advExit(); } else if (k === 'vip') advVipApp(); else if (k === 'wardrobe') advWardrobeApp(); else if (k === 'tag') advTagApp(); else if (k === 'set') advSettings(); else if (k === 'cred') advCredits(); else if (k === 'ob') advOutbreakApp(); else if (k === 'friends') advFriendsApp(); else if (k === 'board') advRankApp(); else if (k === 'quest') advQuestApp(); else if (k === 'mail') advMailApp(); else if (k === 'fb') advFbApp(); else if (k === 'gift') advGiftApp(); else if (k === 'radar') advRadarApp(); else if (k === 'ranked') advRklOpen(); else if (k === 'wiki') { advPanelClose(); try { window.open('https://tog-wiki.pages.dev/', '_blank', 'noopener'); } catch (e) { location.href = 'https://tog-wiki.pages.dev/'; } } }
 function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.inPhone = true; const S = ADV.S, c = advDexCount(), h = ADV_HEROES.find(x => x.k === S.hero), m = ADV.m;
-  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])];
+  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])];
   { const av = new Set([...dock, ...more]), ord = advAppOrder().filter(k => av.has(k)); dock = ord.slice(0, 4); more = ord.slice(4); }   /* the player's own arrangement (hold an icon, drag it onto another to swap) */
   const icon = k => { const [i, n, col] = ADV_APPS[k], mu = k === 'mail' ? mailUnread() : k === 'quest' ? questClaimable() : 0; return `<button class="rp-app" data-p="${k}"><span style="--c:${col}">${i}</span>${mu ? `<b class="mb">${mu > 99 ? '99+' : mu}</b>` : ''}<em>${n}</em></button>`; };
   const where = m.rest ? 'Ground Floor' : m.floor > 0 ? `Floor ${m.floor}` : m.name, sub = m.floor > 0 ? m.name : m.rest ? m.name : '';
@@ -42697,7 +42829,7 @@ function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.i
     advAppDrag(B, pg);
     let sx = null; pg.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') sx = e.clientX; }); pg.addEventListener('pointerup', e => { if (sx == null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) pg.scrollBy({ left:dx < 0 ? pg.clientWidth : -pg.clientWidth, behavior:'smooth' }); });   /* mouse drag also swipes */
     B.onclick = e => { const sm = e.target.closest('[data-sum]'); if (sm) { SFX.click(); ADV.inPhone = true; ADV.sumItem = null; return advSummary(+sm.dataset.sum); } const b = e.target.closest('[data-p]'); if (!b) { if (e.target === B) advPanelClose(); return; } SFX.click(); advPhoneOpen(b.dataset.p); }; }); }
-const ADV_APP_DEF = ['dex', 'party', 'bag', 'map', 'radar', 'pc', 'lift', 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'save', 'tips', 'wiki', 'set', 'cred', 'maps', 'exit'];
+const ADV_APP_DEF = ['dex', 'party', 'bag', 'map', 'radar', 'pc', 'lift', 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'save', 'tips', 'wiki', 'set', 'cred', 'maps', 'exit'];
 function advAppOrder() { const o = (ADV.S.appOrder || []).filter(k => ADV_APPS[k]); for (const k of ADV_APP_DEF) if (!o.includes(k)) o.push(k); return o; }
 function advAppSwap(a, b) { const o = advAppOrder(), i = o.indexOf(a), j = o.indexOf(b); if (i < 0 || j < 0) return; o[i] = b; o[j] = a; ADV.S.appOrder = o; advSave(); }
 /* hold an app icon ~0.4 s, drag it onto another icon (dock, quick row or app page) and let go: they swap places */
@@ -42757,7 +42889,7 @@ function advTipsApp() { const T = ADV.S.tips || {}, list = Object.values(T).filt
   advPanel(`<h3>💡 Tips</h3>${list.length ? list.map(t => `<div class="arow"><div class="grow" style="font-size:13px">${esc(t)}</div></div>`).join('') : '<p>No tips yet.</p>'}<div class="acts"><button class="ab go" data-x="1">Back</button></div>`, B => B.onclick = e => { if (e.target.dataset.x) advPhone(); }); }
 /* ---------- shortcut apps: up to 5 Rotom apps shown as buttons beside the Rotom button (Rotom → Settings → Shortcut apps) ---------- */
 const ADV_SC_MAX = 5;
-function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
+function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
 function advShortcuts() { const S = ADV.S; if (!S) return []; const av = new Set(advAvailApps()), L = Array.isArray(S.shortcuts) ? S.shortcuts : ['bag', 'dex']; return L.filter((k, i, a) => av.has(k) && a.indexOf(k) === i).slice(0, ADV_SC_MAX); }
 function advShortcutsApp() { const S = ADV.S; ADV.inPhone = true; const cur = Array.isArray(S.shortcuts) ? S.shortcuts.filter(k => ADV_APPS[k]).slice(0, ADV_SC_MAX) : ['bag', 'dex'], av = advAvailApps();
   advPanel(`<h3>⭐ Shortcut apps</h3><p style="margin:0 0 8px;font-size:12px;opacity:.8">Pick up to ${ADV_SC_MAX} apps. They appear as buttons next to Rotom. ${cur.length}/${ADV_SC_MAX} chosen.</p>
@@ -44114,7 +44246,7 @@ function stRender0() {
   else if (st === 'pick') { card.innerHTML = '<div class="stMsg">Two saves found: a browser save and your Google save.<small>Choose which one is your real account. Nothing has been changed yet.</small><button type="button" id="stPick">Choose</button></div>'; $('#stPick').onclick = () => stLoad(true); }
   else if (st === 'err') { card.innerHTML = '<div class="stMsg">Could not load your Google save.<small>Check your connection, then retry. Nothing was changed.</small><button type="button" id="stRetry">Retry</button></div>'; $('#stRetry').onclick = () => stLoad(true); }
   else if (st === 'none' && advDev() && !window.__GM) { card.innerHTML = '<div class="stMsg">Playing on this browser.<small>No adventure saved here yet. Start a New Game. Sign in with Google any time to keep it in the cloud.</small><button type="button" id="stGo">Sign in with Google instead</button></div>'; const gb = $('#stGo'); if (gb) gb.onclick = () => { CSAVE.device = false; CSAVE.s = null; CSAVE.state = ''; stLoad(true); }; }
-  else if (st === 'none') { const dv = advDevInfo(); card.innerHTML = `<div class="stMsg">Signed in as <b>${esc(prof.gName || 'you')}</b>.<small>No adventure in this Google account yet. Start a New Game${dv ? '' : '.'}${dv ? ' or bind your browser save.' : ''}</small>${dv ? `<button type="button" id="stBind">💾 Bind my browser save (Floor ${dv.top || 1}) to Google</button>` : ''}</div>`; const bb = $('#stBind'); if (bb) bb.onclick = () => stLoad(true); }
+  else if (st === 'none') { const dv = advDevInfo(); card.innerHTML = `<div class="stMsg">Signed in as <b>${esc(prof.gName || 'you')}</b>.<small>No adventure in this Google account yet. Start a New Game${dv ? '' : '.'}${dv ? ' or bind your browser save.' : ''}</small>${dv ? `<button type="button" id="stBind">💾 Bind my browser save (Floor ${dv.top || 1}) to Google</button>` : ''}<button type="button" id="stAgain">🔄 Search my Google account again</button></div>`; const bb = $('#stBind'); if (bb) bb.onclick = () => stLoad(true); const sa = $('#stAgain'); if (sa) sa.onclick = async () => { try { await LB.hello(); } catch (e) {} stLoad(true); }; }
   else { const dv = (advDevAny() || {}).o, dh = dv && (typeof ADV_HEROES !== 'undefined') && ADV_HEROES.find(x => x.k === dv.hero), dp = dv ? (dv.party || []).filter(p => ROSTER[p.id]).slice(0, 6) : [];
     card.innerHTML = (dv ? `<div class="stHead"><canvas id="stHero" width="48" height="48"></canvas><div><b>${esc(dv.name || prof.name || 'Trainer')}</b><span>🗼 Floor ${dv.top || 1} · 💾 Saved in this browser</span></div></div><div class="stParty">${dp.map(p => `<div title="${esc((ROSTER[p.id] || {}).name || '')}">${advPort(p.id)}</div>`).join('')}</div>` : '') + `<div class="stMsg">Sign in with Google to load your save, or play on this browser.<small>${dv ? 'Sign in to bind this browser save to your Google account.' : 'Your Google save follows you to every device.'}</small><button type="button" id="stDev">💾 Play on this browser${dv ? ' (continue Floor ' + (dv.top || 1) + ')' : ''}</button></div>`; if (dh) stHero(dh); $('#stDev').onclick = () => { try { SFX.click(); } catch (e) {} advDevAdopt(); CSAVE.device = true; CSAVE.state = ''; stLoad(true); }; } }
 function stHero(h) {
@@ -44948,7 +45080,7 @@ function playComic(done) {
   const me = () => { let pid = ''; try { pid = advHubPid(); } catch (e) {} return pid; };
   async function put() {   /* upload my defence team + points; remembers to retry if offline */
     const R = R_(); if (!R || !R.def) return false;
-    try { const d = await call('/ladder/put', { pid:me(), name:String(prof.name || 'Trainer').slice(0, 16), av:String(prof.avatar || 'red'), pts:R.pts, def:R.def });
+    try { const d = await call('/ladder/put', { vip:prof.vip ? 1 : 0, ti:(() => { try { return advMyTitle(); } catch (e) { return ''; } })(), pid:me(), name:String(prof.name || 'Trainer').slice(0, 16), av:String(prof.avatar || 'red'), pts:R.pts, def:R.def });
       if (d && d.ok) { R.dw = d.dw | 0; R.dl = d.dl | 0; R.dirty = 0; try { advSave(); } catch (e) {} return true; } } catch (e) {}
     R.dirty = 1; return false; }
 
@@ -45125,7 +45257,7 @@ function playComic(done) {
     const R = R_(), draw = body => advPanel(`<div class="rkl"><h3>🏆 Ranked Leaderboard</h3>${body}<div class="acts"><button class="ab go" data-k="x">Back</button></div></div>`, B => { B.onclick = e => { if (e.target.closest('[data-k]')) { SFX.click(); app(); } }; });
     draw('<p style="color:#aaa;font-size:13px">Loading…</p>');
     (async () => { try { if (R.dirty && R.def) await put(); const d = await call(`/ladder/top?pid=${encodeURIComponent(me())}`); if (!ADV.panel) return; const rows = d.rows || [];
-      draw((rows.length ? rows.map((x, i) => { const r = rankOf(x.pts), T = TIERS[tierIdx(r)]; return `<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;margin:3px 0;background:${x.me ? '#3b82f633' : '#ffffff0d'}"><b style="width:30px;text-align:right;color:${i < 3 ? ['#ffd54a', '#d6dbe4', '#e0965a'][i] : '#aaa'}">${i + 1}</b><img src="${avURL(x.av || 'red')}" alt="" style="width:30px;height:30px;image-rendering:pixelated;object-fit:contain" onerror="this.style.visibility='hidden'"><span style="flex:1;font-weight:700;min-width:0">${esc(x.name)}<br><small style="color:${T.c}">${T.ic} ${T.n}</small></span><span style="text-align:right"><b>#${fmt(r)}</b><br><small>${fmt(x.pts)} pts</small></span></div>`; }).join('') : '<p style="color:#aaa">Nobody is on the ladder yet — be the first!</p>')
+      draw((rows.length ? rows.map((x, i) => { const r = rankOf(x.pts), T = TIERS[tierIdx(r)]; return `<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;margin:3px 0;background:${x.me ? '#3b82f633' : '#ffffff0d'}"><b style="width:30px;text-align:right;color:${i < 3 ? ['#ffd54a', '#d6dbe4', '#e0965a'][i] : '#aaa'}">${i + 1}</b><img src="${avURL(x.av || 'red')}" alt="" style="width:30px;height:30px;image-rendering:pixelated;object-fit:contain" onerror="this.style.visibility='hidden'"><span style="flex:1;font-weight:700;min-width:0;overflow-wrap:anywhere">${rkVip(x.vip)}${esc(x.name || 'Trainer')}${rkYou(x.me)}${rkTi(x.ti)}<br><small style="color:${T.c}">${T.ic} ${T.n}</small></span><span style="text-align:right"><b>#${fmt(r)}</b><br><small>${fmt(x.pts)} pts</small></span></div>`; }).join('') : '<p style="color:#aaa">Nobody is on the ladder yet — be the first!</p>')
         + (d.mine ? `<p style="margin:10px 0 0;font-size:13px">You: <b>#${fmt(rankOf(d.mine.pts))}</b> · place ${d.mine.n} of ${d.total} players</p>` : `<p style="margin:10px 0 0;font-size:13px;color:#aaa">${R.def ? 'Your defence team is not on the board yet.' : 'Set a defence team to join the ladder.'}</p>`)
         + '<p style="font-size:11px;color:#8a90a6;margin:8px 0 0">Bots fill every other place — your Rank is 5,000 minus your points.</p>'); }
     catch (e) { if (ADV.panel) draw('<p style="color:#f99;font-size:13px">Couldn\'t reach the ladder right now. Check your connection.</p>'); } })(); }
@@ -45816,7 +45948,7 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
       hofSubmit().then(() => { o.classList.remove('on'); hofFinale(false); }); }; }
   window.hofSubmit = async function () { const S = ADV.S; if (!S || !S.hof || !S.hof.done || S.hof.sent) return false;
     try { if (typeof advLbReady !== 'function' || !(await advLbReady())) return false; const H = S.hof, all = [...S.party, ...(S.box || [])], c = advDexCount();
-      const d = await LB.call('/hof/add', Object.assign(LB.auth(), { name:H.name, msg:H.msg, av:(typeof prof !== 'undefined' && prof.avatar) || 'red', hero:S.hero || '', floor:S.top || 100, dex:c.caught, party:H.party }));
+      const d = await LB.call('/hof/add', Object.assign(LB.auth(), { vip:prof.vip ? 1 : 0, ti:(() => { try { return advMyTitle(); } catch (e) { return ''; } })(), name:H.name, msg:H.msg, av:(typeof prof !== 'undefined' && prof.avatar) || 'red', hero:S.hero || '', floor:S.top || 100, dex:c.caught, party:H.party }));
       if (d && d.ok) { H.sent = 1; H.no = d.no; try { advSave(); } catch (e) {} return true; } } catch (e) {} return false; };
   setInterval(() => { try { if (window.ADV && ADV.S && ADV.S.hof && ADV.S.hof.done && !ADV.S.hof.sent) hofSubmit(); } catch (e) {} }, 60000);   /* offline when you registered? it is sent as soon as you are online */
   window.hofFinale = function (again) { const S = ADV.S, H = S.hof || {}, n = H.no;
@@ -45834,7 +45966,7 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
   window.hofBoard = function () { const draw = body => advPanel(`<h3>🏛 Hall of Fame</h3>${body}<div class="acts"><button class="ab go" data-h="x">Back</button></div>`, B => B.onclick = e => { const t = e.target.closest('[data-h]'); if (!t) return; SFX.click(); advRankApp('floor'); });
     draw('<p style="color:#aaa;font-size:13px">Loading…</p>');
     (async () => { try { await advLbReady(); const d = await LB.call(`/hof/list?board=${encodeURIComponent(LB_BOARD)}&me=${encodeURIComponent(prof.lbId || '')}`); if (!ADV.panel) return; const rows = d.rows || [];
-        const row = r => `<div class="hofRow${r.me ? ' me' : ''}"><span class="no">${r.no}</span><img class="av" src="${avURL(r.av || 'red')}" alt=""><div class="mid"><b>${esc(r.name)}</b>${r.msg ? `<i>“${esc(r.msg)}”</i>` : ''}</div><div class="pt">${(r.party || []).map(m => `<img src="${ptImg(m.id, m.sh)}" alt="">`).join('')}</div></div>`;
+        const row = r => `<div class="hofRow${r.me ? ' me' : ''}"><span class="no">${r.no}</span><img class="av" src="${avURL(r.av || 'red')}" alt=""><div class="mid"><b>${rkVip(r.vip)}${esc(r.name || 'Trainer')}${rkYou(r.me)}${rkTi(r.ti)}</b>${r.msg ? `<i>“${esc(r.msg)}”</i>` : ''}</div><div class="pt">${(r.party || []).map(m => `<img src="${ptImg(m.id, m.sh)}" alt="">`).join('')}</div></div>`;
         draw(`<p style="font-size:12.5px;color:#ccc;margin:0 0 8px">Trainers who beat Volo on Floor 100 — ${d.total || 0} so far.</p>${rows.length ? rows.map(row).join('') : '<p style="color:#aaa">Nobody yet — be the first!</p>'}`); }
       catch (e) { if (ADV.panel) draw('<p style="color:#f99;font-size:13px">Couldn\'t reach the Hall of Fame right now. Check your internet connection.</p>'); } })(); };
 })();
