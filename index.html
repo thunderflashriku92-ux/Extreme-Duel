@@ -38927,7 +38927,10 @@ function advTalk(o) { const e = o.e, who = e.name, S = ADV.S; ADV.sp = o; if (e.
   advSay(advPages(e.text || '…', who)); }
 /* storage: one PC list with a limited number of slots (30 to start, buy more at the PC) */
 const advHasRoom = () => ADV.S.party.length < 6 || ADV.S.box.length < advSlots();
-function advAddMon(mon) { const S = ADV.S, id = mon.id; mon.hp = 1; advDex(id, 2); if (mon.sh || mon.al || mon.tot) try { advRareAdd(mon); } catch (e) {} if (advOverCap(mon)) setTimeout(() => toast(`${ROSTER[id].name} (Lv ${mon.lv}) is above your level cap and won't battle until the cap reaches Lv ${mon.lv}`), 1500); { const R = advRec(); R.caught++; if (ROSTER[id].group === 'legendary' || ROSTER[id].group === 'mythical' || (typeof isLegend === 'function' && isLegend(id))) R.legends++; } advGoal('catch'); advGoal('ctype', 1, ROSTER[id].types || []); if (S.party.length < 6) { S.party.push(mon); return `${ROSTER[id].name} joined your party.`; } S.box.push(mon); return `Your party is full: ${ROSTER[id].name} was sent to the PC.`; }
+/* public Discord feed: shiny / legendary / mythical catches are reported to the hub (it posts them if a webhook is set up) */
+function advFeed(mon) { try { if (window.__GM || (typeof advSim === 'function' && advSim()) || ADV.noSave || !prof.lbId || !prof.gLinked || !LB.ok) return; const g = (ROSTER[mon.id] || {}).group, k = g === 'mythical' ? 'myth' : g === 'legendary' ? 'legend' : mon.sh ? 'shiny' : ''; if (!k && !mon.sh) return;
+  LB.call('/feed', Object.assign(LB.auth(), { k:mon.sh && !k ? 'shiny' : (mon.sh ? 'shiny' : k), mon:mon.id, mn:ROSTER[mon.id].name })).catch(() => {}); } catch (e) {} }
+function advAddMon(mon) { const S = ADV.S, id = mon.id; mon.hp = 1; advDex(id, 2); try { advFeed(mon); } catch (e) {} if (mon.sh || mon.al || mon.tot) try { advRareAdd(mon); } catch (e) {} if (advOverCap(mon)) setTimeout(() => toast(`${ROSTER[id].name} (Lv ${mon.lv}) is above your level cap and won't battle until the cap reaches Lv ${mon.lv}`), 1500); { const R = advRec(); R.caught++; if (ROSTER[id].group === 'legendary' || ROSTER[id].group === 'mythical' || (typeof isLegend === 'function' && isLegend(id))) R.legends++; } advGoal('catch'); advGoal('ctype', 1, ROSTER[id].types || []); if (S.party.length < 6) { S.party.push(mon); return `${ROSTER[id].name} joined your party.`; } S.box.push(mon); return `Your party is full: ${ROSTER[id].name} was sent to the PC.`; }
 
 /* ---------- movement ---------- */
 function advTryStep(d) {
@@ -39603,7 +39606,7 @@ function advKcObjs() { const S = ADV.S, m = ADV.m; advKcInit(); advRoamInit(); a
     e.before = e.past ? `${ADV.S.name || 'You'}… we're not finished. Not after ${KC_REGION[(ADV_HEROES.find(x => x.k === S.hero) || {}).gen] || 'last time'}!` : `${k.name}: Back for more? Good. This time, finish it!`; ADV.objs.push({ e, key:'kc:' + id, x:w.x, y:w.y, px:w.x, py:w.y, face:'d', lookT:1 }); }
   if (fresh) { ADV.kcTrig = null; const k = advKcList().find(k => !advIsChal(k.id) && S.kc.plan[k.id] === m.floor && !S.kc.done[k.id] && !S.kc.wait[k.id] && (k.id !== 'volo3' || (k.after || []).every(a => S.kc.done[a] || !advKcById(a))));   /* any order */
     if (k && k.id !== 'volo3') { const t = advFarTile(Math.min(14, Math.floor((m.w + m.h) / 5))); ADV.kcTrig = { id:k.id, x:t.x, y:t.y }; } }
-  advTop100(); advChalObjs(); try { advVisitObjs(fresh); if (fresh) { advTwistEnter(); advOakCheck(); } } catch (e) {}
+  advTop100(); advChalObjs(); try { advVisitObjs(fresh); if (fresh) { advTwistEnter(); advOakCheck(); } } catch (e) {} try { advShrObjs(fresh); } catch (e) {}
   if (S.myth) for (const [id, f] of Object.entries(S.myth)) { if (f !== m.floor || ADV.legendAway['myth:' + id]) continue; const p = ADV.visit.myth[id] || (ADV.visit.myth[id] = advFarTile(8));
     const e = { t:'legend', mon:id, lv:(S.mythLv && S.mythLv[id]) || Math.min(100, advFlLv(m.floor) + 2), run:1, myth:1, text:`${ROSTER[id].group === 'mythical' ? 'A mythical' : 'A legendary'} Pokémon… ${ROSTER[id].name} is here!` }; ADV.objs.push({ e, key:'myth:' + id, x:p.x, y:p.y, px:p.x, py:p.y, face:'d', lookT:1 }); } }
 /* ================= Floor twists & visitors (change every week, so no two climbs feel the same) ================= */
@@ -39656,6 +39659,15 @@ const ADV_VISITORS = {
 const ADV_EGG_POOL = ['dratini', 'larvitar', 'bagon', 'beldum', 'gible', 'riolu', 'eevee', 'togepi', 'deino', 'goomy', 'jangmoo', 'dreepy', 'frigibax', 'axew', 'munchlax', 'pichu', 'charmander', 'bulbasaur', 'squirtle', 'chikorita', 'cyndaquil', 'totodile', 'treecko', 'torchic', 'mudkip', 'ralts', 'trapinch', 'snorunt', 'shinx', 'larvesta', 'zorua', 'litwick'];
 function advVisitor(m) { m = m || ADV.m; if (!m || !(m.floor >= 2) || m.floor >= 100 || m.sky || m.rest) return null; const w = advWeek(), S = ADV.S; S.vis = S.vis || {}; if (S.vis[w + ':' + m.floor]) return null;
   if (advRand(w, m.floor, 'vi') > 0.22) return null; const K = Object.keys(ADV_VISITORS); return K[Math.floor(advRand(w, m.floor, 'vk') * K.length)]; }
+/* ✨ Shiny hunt: every time you step onto a floor there is a small chance a SHINY legendary or mythical is roaming it.
+   It is temporary (gone when you leave the floor) and never touches the real floor guardians / roaming mythicals — leave and re-enter to roll again. */
+const ADV_SHR_ODDS = 150;   /* 1 in N per floor entry (Lucky floor x5, Shiny Charm x2) */
+function advShrPool() { return Object.keys(ROSTER).filter(id => { const r = ROSTER[id]; return r && r.base && (r.group === 'legendary' || r.group === 'mythical') && !ADV_MEM_IDS.has(id) && !(ADV.S.leg && Object.values(ADV.S.leg).includes(id)); }); }
+function advShrObjs(fresh) { const m = ADV.m, S = ADV.S; if (!(m.floor > 0) || m.origin || m.floor >= 100 || advIsSanct(m.floor) || m.gauntlet || m.sanct) return;
+  ADV.visit = ADV.visit || { map:m.id, myth:{} };
+  if (fresh && !ADV.visit.shr) { const odds = ADV_SHR_ODDS / (advTwist() === 'lucky' ? 5 : 1) / (advShinyCharm() ? 2 : 1); if (window.__shrForce || Math.random() * odds < 1) { const P = advShrPool(); if (P.length) { const id = P[Math.floor(Math.random() * P.length)], t = advNearTile(5, 10) || advFarTile(6); if (t) { ADV.visit.shr = { id, x:t.x, y:t.y, lv:Math.min(100, advFlLv(m.floor) + 1) }; try { ensureShiny(id); } catch (e) {} setTimeout(() => { try { toast('✨ A shiny presence is on this floor…'); SFX.win(); } catch (e) {} }, 900); } } } }
+  const q = ADV.visit.shr; if (!q || advObjAt(q.x, q.y)) return;
+  ADV.objs.push({ e:{ t:'legend', mon:q.id, lv:q.lv, shr:true, sh:true, ko:'return', cap:0, text:`A shimmering aura surrounds ${ROSTER[q.id].name}… it is SHINY!` }, key:'shr:' + m.id, x:q.x, y:q.y, px:q.x, py:q.y, face:'d', lookT:1 }); }
 function advNearTile(min, max) { const m = ADV.m, W = m.w, D = new Int32Array(W * m.h).fill(-1), q = [ADV.y * W + ADV.x], ok = []; D[q[0]] = 0;
   for (let h = 0; h < q.length; h++) { const i = q[h], x = i % W, y = (i / W) | 0, d = D[i]; if (d >= min && d <= max && !advObjAt(x, y) && !advEvAt(m, x, y)) ok.push({ x, y }); if (d >= max) continue;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= m.h) continue; const j = ny * W + nx; if (D[j] >= 0 || !advWalkable(m, nx, ny)) continue; D[j] = d + 1; q.push(j); } }
@@ -40072,12 +40084,13 @@ function advEndRest2(out, B) {
       const rm = advRestMap(), rs = rm && S.reach && S.reach[rm.id]; if (rm && rs) S.center = { map:rm.id, x:rs.x, y:rs.y };
       const c = S.center && advMapById(S.center.map) ? S.center : { map:ADV.P.start.map, x:ADV.P.start.x, y:ADV.P.start.y };
       ADV.m = advMapById(c.map); ADV.x = ADV.px = c.x; ADV.y = ADV.py = c.y; Object.assign(ADV.fol, { x:ADV.x, y:ADV.y, px:ADV.x, py:ADV.y }); ADV.roam = []; advBuildObjs(); advFade(0.6); advSave(); }); }
-    else if (out === 'ran') { const lg = B.kind === 'legend' && B.ctx.legend; if (lg && lg.e.myth) { ADV.legendAway['myth:' + lg.e.mon] = 1; advBuildObjs(); } advSay(['Got away safely!', ...(lg && lg.e.myth ? advMythMove(lg.e.mon, `${ROSTER[lg.e.mon].name} vanished…`) : []), ...B.log]); }
-    else if (out === 'caught') { const w = B.foes[B.fi]; let capM = ''; if (B.kind === 'legend') { const o = B.ctx.legend; if (o.e.myth) S.myth[o.e.mon] = 'caught'; S.legend[o.key] = 'caught'; S.beaten[o.key] = 1; capM = advRaiseCap(o.e.cap); advBuildObjs(); } const where = advAddMon(w); advSay([`Gotcha! ${ROSTER[w.id].name} was caught!`, where, capM, ...B.log]); }
-    else if (B.kind === 'legend') { const o = B.ctx.legend, e = o.e, nm = ROSTER[e.mon].name, capM = e.myth ? '' : advRaiseCap(e.cap); if (!e.myth && !S.beaten[o.key]) try { advTPGain(advLegKind(ADV.m.floor) === 'boss' ? 400 : 225, nm); } catch (er) {} if (!e.myth) S.beaten[o.key] = 1; if (capM) B.log.unshift(capM);
+    else if (out === 'ran') { const lg = B.kind === 'legend' && B.ctx.legend; if (lg && lg.e.shr) { ADV.visit && delete ADV.visit.shr; advBuildObjs(); } if (lg && lg.e.myth) { ADV.legendAway['myth:' + lg.e.mon] = 1; advBuildObjs(); } advSay(['Got away safely!', ...(lg && lg.e.myth ? advMythMove(lg.e.mon, `${ROSTER[lg.e.mon].name} vanished…`) : []), ...B.log]); }
+    else if (out === 'caught') { const w = B.foes[B.fi]; let capM = ''; if (B.kind === 'legend') { const o = B.ctx.legend; if (o.e.shr) { ADV.visit && delete ADV.visit.shr; advBuildObjs(); } else { if (o.e.myth) S.myth[o.e.mon] = 'caught'; S.legend[o.key] = 'caught'; S.beaten[o.key] = 1; capM = advRaiseCap(o.e.cap); advBuildObjs(); } } const where = advAddMon(w); advSay([`Gotcha! ${ROSTER[w.id].name} was caught!`, where, capM, ...B.log]); }
+    else if (B.kind === 'legend') { const o = B.ctx.legend, e = o.e, nm = ROSTER[e.mon].name, capM = e.myth || e.shr ? '' : advRaiseCap(e.cap); if (!e.myth && !e.shr && !S.beaten[o.key]) try { advTPGain(advLegKind(ADV.m.floor) === 'boss' ? 400 : 225, nm); } catch (er) {} if (!e.myth && !e.shr) S.beaten[o.key] = 1; if (capM) B.log.unshift(capM);
       /* it faints like any wild Pokémon: you get your throws; if it isn't caught (or you leave it), it flees the way it always did */
       const flee = () => { let L;
-        if (e.myth) { ADV.legendAway[o.key] = 1; L = advMythMove(e.mon, `${nm} vanished in a flash of light!`); }
+        if (e.shr) { ADV.visit && delete ADV.visit.shr; L = [`${nm} vanished in a shimmer of light…`, 'Leave the floor and come back to hunt for another shiny!']; }
+        else if (e.myth) { ADV.legendAway[o.key] = 1; L = advMythMove(e.mon, `${nm} vanished in a flash of light!`); }
         else if (e.leg && (advLegKind(e.leg) === 'mid' || advLegKind(e.leg) === 'gate')) { const f = advMythFloor(e.leg, e.mon, e.leg); S.legGone = S.legGone || {}; S.legGone[e.leg] = 1; delete S.leg[e.leg]; S.myth = S.myth || {}; S.myth[e.mon] = f; S.mythLv = S.mythLv || {}; S.mythLv[e.mon] = +e.lv || 50;   /* guardians & gatekeepers flee and roam the Tower, stairs stay open */
           L = [`${nm} fled deeper into the Tower!`, `Your Pokédex picked up its signal: Floor ${f}.`]; }
         else if (e.leg >= 91 && e.leg <= 99) { S.gkRoam = S.gkRoam || {}; S.gkRoam[e.mon] = 1; const f = advMythFloor(e.leg, e.mon); S.legend[o.key] = 'roam'; S.myth = S.myth || {}; S.myth[e.mon] = f; S.mythLv = S.mythLv || {}; S.mythLv[e.mon] = +e.lv || 90;   /* a God Knight left uncaught roams the top of the Tower */
@@ -40085,7 +40098,7 @@ function advEndRest2(out, B) {
         else if (e.ko === 'gone') { S.legend[o.key] = 'gone'; L = [`${nm} vanished. You won't see it again.`]; }
         else { ADV.legendAway[o.key] = 1; L = [`${nm} vanished into thin air… but it feels like it will return.`]; }
         advBuildObjs(); advSave(); advSay(L); };
-      const caught = () => { if (e.myth) S.myth[e.mon] = 'caught'; S.legend[o.key] = 'caught'; S.beaten[o.key] = 1; advBuildObjs(); };
+      const caught = () => { if (e.shr) { ADV.visit && delete ADV.visit.shr; advBuildObjs(); return; } if (e.myth) S.myth[e.mon] = 'caught'; S.legend[o.key] = 'caught'; S.beaten[o.key] = 1; advBuildObjs(); };
       ADV.catch = { id:e.mon, lv:Math.max(1, Math.min(100, +e.lv || 50)), mon:null, x:o.x, y:o.y, tries:3, anim:null, legend:{ o, flee, caught } }; advCatchUI();
       advSay([`${nm} fainted!`, ...B.log, 'Now\'s your chance — throw a Poké Ball before it recovers!']); }
     else if (B.kind === 'wild') { advTip('gear', 'Nice! Give Mega Stones, Z-Crystals or the Dynamax Band to your Pokémon in Bag → Held to use them in battle. Auto Battle can grind for you too — but floor bosses must be fought by hand!'); const q = B.ctx.q, w = B.foes[0]; ADV.catch = { id:w.id, lv:w.lv, mon:w, x:q.x, y:q.y, tries:3, anim:null }; advCatchUI(); advTip('catch', 'It fainted! Throw as many Poké Balls as you like. Better balls catch more easily, and legendaries are hard!'); advSay([`The wild ${ROSTER[w.id].name} fainted!`, ...B.log, 'Throw a Poké Ball to catch it!']); }
@@ -40127,7 +40140,7 @@ function advThrow(ball) { const C = ADV.catch, S = ADV.S; if (!C || C.anim || !(
   C.anim = { t:0, ball, ok, shakes }; advCatchUI(); }
 function advCatchTick(dt) { if (ADV.flee && (ADV.flee.t += dt) > 1.1) ADV.flee = null; const C = ADV.catch; if (!C || !C.anim) return; const A = C.anim; A.t += dt; const end = 0.55 + 0.45 * A.shakes + (A.ok ? 0.8 : 0.3);   /* success: the light holds blue a moment first */
   if (A.t >= end && !A.done) { A.done = true;
-    if (A.ok) { try { SFX.win(); } catch (e) {} const where = advAddMon(C.mon || (() => { const m = advMakeMon(C.id, C.lv); if (C.legend && C.legend.o) { m.iv = Object.assign({}, advObjIv(C.legend.o)); m.ab = advObjAb(C.legend.o); } return m; })()); if (C.legend) C.legend.caught(); advSay([`Gotcha! ${ROSTER[C.id].name} was caught!`, where], () => advCatchEnd(true)); }
+    if (A.ok) { try { SFX.win(); } catch (e) {} const where = advAddMon(C.mon || (() => { const m = advMakeMon(C.id, C.lv); if (C.legend && C.legend.o) { m.iv = Object.assign({}, advObjIv(C.legend.o)); m.ab = advObjAb(C.legend.o); if (C.legend.o.e.shr) m.sh = true; } return m; })()); if (C.legend) C.legend.caught(); advSay([`Gotcha! ${ROSTER[C.id].name} was caught!`, where], () => advCatchEnd(true)); }
     else { C.anim = null; advSay([['Oh no! It broke free!', 'Aww! It appeared to be caught!', 'Argh! So close!'][Math.min(2, A.shakes)]]); advCatchUI(); } } }
 function advCatchEnd(caught, left) { const C = ADV.catch; try { if (AUTO.on && caught && C) { AUTO.st.caught++; autoLog(`✅ Caught ${ROSTER[C.id].name}${C.mon && C.mon.sh ? ' ✨' : ''}`); } } catch (e) {} ADV.catch = null; advCatchUI(); advSave(); if (C && C.legend && !caught) { if (left) advSay(['You let it go…'], C.legend.flee); else C.legend.flee(); return; } if (left && C) { ADV.flee = { id:C.id, x:C.x, y:C.y, t:0, dir:'udlr'[Math.floor(Math.random() * 4)], sh:!!(C.mon && C.mon.sh), big:C.mon && C.mon.al ? ADV_ALPHA_K : 1 }; try { CRY.play(C.id); } catch (e) {} advSay([`${ROSTER[C.id].name} got up and ran away!`]); } }
 
@@ -40289,7 +40302,7 @@ const ADV_IDESC = { shellbell:'After a hit, the holder recovers 1/8 of the damag
   revive:'Revives a fainted Pokémon with half its HP.', maxrevive:'Revives a fainted Pokémon with all its HP.', fullheal:'Heals any status problem.',
   escaperope:'Takes you straight back to the Ground Floor of the Tower.', rarecandy:'Raises the level of a Pokémon by one.',
   expshare:'Pokémon that sit out a battle still get 50% of the EXP. Turn it on or off in Settings.' };
-function advPocketOf(k) { if (advIsHeld(k)) return 'held'; if (ADV_BALLS.some(([b]) => b === k) || /ball$/.test(k)) return 'balls'; if (/^(tm|hm)\d/.test(k)) return 'tms'; if (/berry$/.test(k)) return 'berries';
+function advPocketOf(k) { if (typeof ADV_BOXES !== 'undefined' && ADV_BOXES[k]) return 'items'; if (advIsHeld(k)) return 'held'; if (ADV_BALLS.some(([b]) => b === k) || /ball$/.test(k)) return 'balls'; if (/^(tm|hm)\d/.test(k)) return 'tms'; if (/berry$/.test(k)) return 'berries';
   if (k === 'expshare' || /(bike|rod|ring|band|bracelet|pass|ticket|key|scope|flute|case|pouch|ocarina|lens)$/.test(k)) return 'key';
   if (ADV_HEAL[k] != null || ADV_REV[k] != null || /^(fullheal|rarecandy)$/.test(k)) return 'medicine'; return 'items'; }
 function advRareDesc(k) { if (/^mint:/.test(k)) { const n = ADV_NAT.find(x => x[0].toLowerCase() === k.slice(5)); return n && (n[1] ? `Changes a Pokémon's nature to ${n[0]} (+${ADV_STAT_NAME[n[1]]}, −${ADV_STAT_NAME[n[2]]}). Rare drop; also sold at the Training House in Tower City.` : `Changes a Pokémon's nature to ${n[0]} (no stat changes). Rare drop; also sold at the Training House in Tower City.`); }
@@ -40320,7 +40333,7 @@ function advTrainHouse(P) { try { if (!P || !P.maps || P.maps.some(m => m.id ===
   const city = P.maps.find(m => m.id === 'mmwipi0mz1') || P.maps.find(m => /^tower city$/i.test(m.name || '')); if (!city || !(city.pr || []).some(r => r[1] === 35 && r[2] === 23) || (city.ev || []).some(e => e.x === 36 && e.y === 23)) return P;
   const h = JSON.parse(JSON.stringify(ADV_TRAINHOUSE)); h.ev[0].to = city.id; P.maps.push(h); city.ev.push({ t:'warp', x:36, y:23, to:h.id, tx:5, ty:7 }); if (city.c) city.c[23 * city.w + 36] = 0; } catch (e) {} return P; }
 const advTrainStock = () => [...ADV_MINT_NAT.map(([k]) => 'mint:' + k), ...Object.keys(ADV_POWER), 'evreset', 'bottlecap', 'goldbottlecap', 'rarecandy', 'abilitycapsule', 'shinyincense', ...REGULAR].filter(k => ADV_ITEMS[k] || ITEMS[k]);
-function advBagUsable(k) { return advRareItem(k) || k === 'abilitycapsule' || k === 'evreset' || ADV_HEAL[k] != null || ADV_REV[k] != null || k === 'escaperope' || !!advTmMove(k) || advIsHeld(k); }
+function advBagUsable(k) { return !!ADV_BOXES[k] || advRareItem(k) || k === 'abilitycapsule' || k === 'evreset' || ADV_HEAL[k] != null || ADV_REV[k] != null || k === 'escaperope' || !!advTmMove(k) || advIsHeld(k); }
 const ADV_POCKET_IC = { all:'🧳', medicine:'💊', items:'🧰', balls:'🔴', tms:'💿', held:'💎', berries:'🍓', key:'🔑' };
 const ADV_SORTS = [['def', 'Default'], ['name', 'Name A–Z'], ['count', 'Most first'], ['use', 'Usable first']];
 /* keep the Bag where it was when you tap an item, change the sort or come back from using something */
@@ -40348,6 +40361,7 @@ function advBag(pocket, sel) { const S = ADV.S, tabs = [['all', 'All'], ...ADV_P
       if (k === 'escaperope') { const rest = advRestMap(); if (!rest) return toast('There is no Ground Floor'); let p = S.reach && S.reach[rest.id];
         if (!p) { let w = null; for (const q of ADV.P.maps.filter(q => q.floor > 0).sort((a, b) => a.floor - b.floor).concat(ADV.P.maps)) { w = q.ev.find(e => e.t === 'warp' && e.to === rest.id); if (w) break; } p = w ? { x:w.tx, y:w.ty } : { x:Math.floor(rest.w / 2), y:Math.floor(rest.h / 2) }; }
         S.bag[k]--; advPanelClose(); advTeleport(rest, p.x, p.y); return; }
+      if (ADV_BOXES[k]) return advBoxOpen(k, pk);
       advParty(k); }; }); }
 /* ---------- PC: boxes of 30 (like the originals). 5 boxes are free; every further box costs ₽3,000. Each stored Pokémon remembers its box (bx) and slot (bs). ---------- */
 const ADV_BOX_SIZE = 30, ADV_BOX_FREE = 5, ADV_BOX_MAX = 32, ADV_BOX_PRICE = 3000;
@@ -41380,6 +41394,40 @@ const ADV_MINT_NAT = ADV_NAT.map((n, i) => [n[0].toLowerCase(), i]).filter(([k, 
 const ADV_INC_STEPS = 300, ADV_INC_MUL = 3;
 for (const [k, i] of ADV_MINT_NAT) ADV_ITEMS['mint:' + k] = [ADV_NAT[i][0] + ' Mint', 15000];
 Object.assign(ADV_ITEMS, { bottlecap:['Bottle Cap', 25000], goldbottlecap:['Gold Bottle Cap', 100000], shinyincense:['Shiny Incense', 30000] });
+
+/* ---------- Gift boxes: Mega Stone / Mythical Mega Stone / Z-Crystal, each as an Optional box (you choose) and a Random box ---------- */
+const ADV_BOXES = { megabox_pick:{ n:'Mega Stone Optional Box', kind:'mega', pick:1, c:'#a855f7' }, megabox_rnd:{ n:'Mega Stone Random Box', kind:'mega', pick:0, c:'#a855f7' },
+  mythbox_pick:{ n:'Mythical Mega Stone Optional Box', kind:'myth', pick:1, c:'#f59e0b' }, mythbox_rnd:{ n:'Mythical Mega Stone Random Box', kind:'myth', pick:0, c:'#f59e0b' },
+  zbox_pick:{ n:'Z-Crystal Optional Box', kind:'z', pick:1, c:'#22d3ee' }, zbox_rnd:{ n:'Z-Crystal Random Box', kind:'z', pick:0, c:'#22d3ee' } };
+const ADV_BOX_DESC = { mega:'Mega Stones of regular Pokémon (starters, popular Pokémon)', myth:'Mega Stones / Orbs of legendary and mythical Pokémon (Mewtwo, Rayquaza, Diancie, Zeraora…)', z:'Z-Crystals (every type, plus the signature crystals)' };
+try { for (const k in ADV_BOXES) { const B = ADV_BOXES[k]; ADV_ITEMS[k] = [B.n, 100000];
+  ADV_IDESC[k] = B.pick ? `Open it and CHOOSE any one of: ${ADV_BOX_DESC[B.kind]}.` : `Open it to receive a random one of: ${ADV_BOX_DESC[B.kind]}.`;
+  ADV_GEM_ICON[k] = 'data:image/svg+xml;utf8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="4" y="13" width="24" height="15" rx="2" fill="${B.c}"/><rect x="3" y="9" width="26" height="6" rx="2" fill="#fff" fill-opacity=".85"/><rect x="14" y="9" width="4" height="19" fill="#ffe27a"/><path d="M16 9c-5-6-10-1-5 0M16 9c5-6 10-1 5 0" stroke="#ffe27a" stroke-width="2" fill="none"/><text x="16" y="25" text-anchor="middle" font-size="9" font-weight="900" fill="#fff">${B.pick ? '★' : '?'}</text></svg>`); } } catch (e) {}
+function advBoxPool(kind) { const out = [];
+  if (kind === 'z') { for (const t in ZCRYS) out.push('z:' + t); for (const t in SIG_Z) out.push('z:' + t); return out; }
+  for (const id in MEGA) { const g = (ROSTER[id] || {}).group, leg = g === 'legendary' || g === 'mythical'; if (!ROSTER[id] || leg !== (kind === 'myth')) continue; for (const v in MEGA[id]) out.push(`mega:${id}:${v}`); }
+  return out; }
+const advBoxLabel = k => { if (k.startsWith('mega:')) { const [, id] = k.split(':'); return `${advHeldName(k)} · ${ROSTER[id] ? ROSTER[id].name : id}`; } return advHeldName(k); };
+function advBoxGive(box, k) { const S = ADV.S; if (!(S.bag[box] > 0)) return false; S.bag[box]--; S.bag[k] = (S.bag[k] || 0) + 1; advSave(); try { SFX.unlock ? SFX.unlock() : SFX.click(); } catch (er) {} return true; }
+function advBoxOpen(box, pk, sel) { const S = ADV.S, B = ADV_BOXES[box]; if (!B || !(S.bag[box] > 0)) return advBag(pk);
+  const pool = advBoxPool(B.kind); if (!pool.length) return toast('This box is empty');
+  const left = S.bag[box] | 0;
+  if (!B.pick) { return advPanel(`<h3>🎁 ${esc(B.n)}</h3><p style="font-size:12px;color:#99a;margin:-4px 0 8px">${left} left · ${esc(ADV_BOX_DESC[B.kind])}</p><div id="bxRes" style="text-align:center;padding:16px 8px;font-size:14px">Tap <b>Open</b> to see what's inside!</div>
+      <div class="acts"><button class="ab go" data-o="1">Open</button><button class="ab" data-x="1">Back</button></div>`,
+      B2 => B2.onclick = e => { const t = e.target.closest('[data-o],[data-x]'); if (!t) return; if (t.dataset.x) return advBag(pk, S.bag[box] > 0 ? box : null);
+        const k = pool[Math.floor(Math.random() * pool.length)]; if (!advBoxGive(box, k)) return advBag(pk);
+        const r = B2.querySelector('#bxRes'); r.innerHTML = `<div style="font-size:12px;color:#ffe27a">You got</div><div style="margin:6px 0">${advIcon(k)}</div><b style="font-size:16px">${esc(advBoxLabel(k))}</b>${S.bag[k] > 1 ? `<div style="font-size:11px;color:#99a">You now have ×${S.bag[k]}</div>` : ''}`;
+        const h = B2.querySelector('h3'); h.nextElementSibling.textContent = `${S.bag[box] | 0} left · ${ADV_BOX_DESC[B.kind]}`; if (!(S.bag[box] > 0)) t.disabled = true; else t.textContent = 'Open another'; }); }
+  sel = sel && pool.includes(sel) ? sel : null;
+  const q = (advBoxOpen.q || '').toLowerCase(), list = pool.filter(k => !q || advBoxLabel(k).toLowerCase().includes(q));
+  advPanel(`<h3>🎁 ${esc(B.n)}</h3><p style="font-size:12px;color:#99a;margin:-4px 0 6px">${left} left · choose one: tap it, then press Take</p>
+    <input id="bxQ" type="text" value="${esc(advBoxOpen.q || '')}" placeholder="Search…" style="width:100%;box-sizing:border-box;padding:8px;border-radius:9px;border:1px solid #fff4;background:#0b0e18;color:#fff;margin-bottom:6px">
+    <div class="abscroll" style="max-height:44vh;overflow:auto"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px">${list.map(k => `<button class="ab${k === sel ? ' go' : ''}" data-k="${k}" style="display:flex;gap:6px;align-items:center;text-align:left;padding:7px;font-size:12px">${advIcon(k)}<span>${esc(advBoxLabel(k))}${S.bag[k] > 0 ? `<small style="display:block;color:#99a">have ×${S.bag[k]}</small>` : ''}</span></button>`).join('') || '<small>No match.</small>'}</div></div>
+    <div class="acts"><button class="ab go" data-t="1"${sel ? '' : ' disabled'}>${sel ? 'Take ' + esc(advBoxLabel(sel)) : 'Take'}</button><button class="ab" data-x="1">Back</button></div>`,
+    B2 => { const inp = B2.querySelector('#bxQ'); inp.onchange = () => { advBoxOpen.q = inp.value; advBoxOpen(box, pk, sel); };
+      B2.onclick = e => { const t = e.target.closest('[data-k],[data-t],[data-x]'); if (!t) return; if (t.dataset.x) { advBoxOpen.q = ''; return advBag(pk, S.bag[box] > 0 ? box : null); }
+        if (t.dataset.k) { SFX.click(); advBoxOpen.q = inp.value; return advBoxOpen(box, pk, t.dataset.k); }
+        if (t.dataset.t && sel) { if (!advBoxGive(box, sel)) return advBag(pk); toast(`🎁 Got ${advBoxLabel(sel)}!`); advBoxOpen.q = ''; return advBag(pk, S.bag[box] > 0 ? box : null); } }; }); }
 const advRareItem = k => k === 'bottlecap' || k === 'goldbottlecap' || k === 'shinyincense' || /^mint:/.test(k);
 function advRareDrop(src) { const r = Math.random(), q = Math.random(), mint = () => 'mint:' + ADV_MINT_NAT[Math.floor(Math.random() * ADV_MINT_NAT.length)][0]; let k = null;
   if (src === 'totem') k = r < 0.1 ? 'goldbottlecap' : r < 0.5 ? 'bottlecap' : r < 0.85 ? mint() : 'shinyincense';
@@ -42995,11 +43043,22 @@ function advRadarDraw(ctx, scr, sz, W, H) { const p = advTgtPos(); if (!p || ADV
   ctx.restore(); }
 const ADV_APPS = { wardrobe:['👗', 'Wardrobe', '#c05ac8'], tag:['🏷️', 'Name Tags', '#2aa7c9'], dex:['📖', 'Pokédex', '#e8473c'], party:['<svg viewBox="0 0 32 32" width="32" height="32"><path d="M2 16a14 14 0 0 1 28 0z" fill="#ee2b2b"/><path d="M2 16a14 14 0 0 0 28 0z" fill="#fff"/><circle cx="16" cy="16" r="14" fill="none" stroke="#222" stroke-width="2"/><path d="M2 16h28" stroke="#222" stroke-width="2.5"/><circle cx="16" cy="16" r="4.5" fill="#fff" stroke="#222" stroke-width="2"/></svg>', 'Pokémon', '#f05a4f'], radar:['📡', 'PokéRadar', '#16a37a'], bag:['🎒', 'Bag', '#d9752b'], map:['🗺️', 'Map', '#2f9e6b'], pc:['💻', 'PC', '#4f6ad9'], lift:['🛗', 'Elevator', '#3a8fd6'],
   goals:['📅', 'Daily Goals', '#e0a024'], card:['🪪', 'Trainer Card', '#3d7fd1'], vip:['👑', 'VIP', '#a55be0'], tips:['💡', 'Tips', '#e8c13a'], set:['⚙️', 'Settings', '#6b7385'], save:['💾', 'Save', '#5560a8'],
-  cred:['📜', 'Credits', '#b5824a'], maps:['📂', 'Load maps', '#d0a03a'], exit:['🏟️', 'Lobby', '#7b5cc4'], friends:['👥', 'Friends', '#2bb3a3'], fb:['🐞', 'Bug / Feedback', '#e0573b'], mail:['📬', 'Mailbox', '#e8a33c'], quest:['🎯', 'Journey', '#e0457b'], gift:['🎁', 'Mystery Gift', '#e0457b'], wiki:['📚', 'Wiki', '#2d7ff9'], board:['🏆', 'Rankings', '#e0a024'] };
+  cred:['📜', 'Credits', '#b5824a'], maps:['📂', 'Load maps', '#d0a03a'], exit:['🏟️', 'Lobby', '#7b5cc4'], friends:['👥', 'Friends', '#2bb3a3'], fb:['🐞', 'Bug / Feedback', '#e0573b'], mail:['📬', 'Mailbox', '#e8a33c'], discord:['💬', 'Discord', '#5865f2'], quest:['🎯', 'Journey', '#e0457b'], gift:['🎁', 'Mystery Gift', '#e0457b'], wiki:['📚', 'Wiki', '#2d7ff9'], board:['🏆', 'Rankings', '#e0a024'] };
 function advPhoneOpen(k) { ADV.inPhone = true; if (ADV_APP_TIPS[k]) setTimeout(() => { try { advTip('app_' + k, ADV_APP_TIPS[k]); } catch (e) {} }, 400); if (ADV_APPS[k] && !['maps', 'exit'].includes(k)) { ADV.recent = [k, ...(ADV.recent || []).filter(x => x !== k)].slice(0, 6); } if (k === 'x') advPanelClose(); else if (k === 'dex') advPokedex(); else if (k === 'party') advParty(); else if (k === 'bag') advBag(); else if (k === 'map') advMapApp(); else if (k === 'pc') advPC(true); else if (k === 'lift') advElevator(); else if (k === 'card') advCard(); else if (k === 'goals') advGoalsApp(); else if (k === 'tips') advTipsApp();
-  else if (k === 'gmt') { try { advGmTools(); } catch (e) { console.error(e); } } else if (k === 'save') advSaveApp(); else if (k === 'maps') advMapsMenu(); else if (k === 'exit') { advPanelClose(); advExit(); } else if (k === 'vip') advVipApp(); else if (k === 'wardrobe') advWardrobeApp(); else if (k === 'tag') advTagApp(); else if (k === 'set') advSettings(); else if (k === 'cred') advCredits(); else if (k === 'ob') advOutbreakApp(); else if (k === 'friends') advFriendsApp(); else if (k === 'board') advRankApp(); else if (k === 'quest') advQuestApp(); else if (k === 'mail') advMailApp(); else if (k === 'fb') advFbApp(); else if (k === 'gift') advGiftApp(); else if (k === 'radar') advRadarApp(); else if (k === 'ranked') advRklOpen(); else if (k === 'wiki') { advPanelClose(); try { window.open('https://tog-wiki.pages.dev/', '_blank', 'noopener'); } catch (e) { location.href = 'https://tog-wiki.pages.dev/'; } } }
+  else if (k === 'gmt') { try { advGmTools(); } catch (e) { console.error(e); } } else if (k === 'save') advSaveApp(); else if (k === 'maps') advMapsMenu(); else if (k === 'exit') { advPanelClose(); advExit(); } else if (k === 'vip') advVipApp(); else if (k === 'discord') advDiscordApp(); else if (k === 'wardrobe') advWardrobeApp(); else if (k === 'tag') advTagApp(); else if (k === 'set') advSettings(); else if (k === 'cred') advCredits(); else if (k === 'ob') advOutbreakApp(); else if (k === 'friends') advFriendsApp(); else if (k === 'board') advRankApp(); else if (k === 'quest') advQuestApp(); else if (k === 'mail') advMailApp(); else if (k === 'fb') advFbApp(); else if (k === 'gift') advGiftApp(); else if (k === 'radar') advRadarApp(); else if (k === 'ranked') advRklOpen(); else if (k === 'wiki') { advPanelClose(); try { window.open('https://tog-wiki.pages.dev/', '_blank', 'noopener'); } catch (e) { location.href = 'https://tog-wiki.pages.dev/'; } } }
+/* Rotom → 💬 Discord: opens the community invite; the first time (once per account) a thank-you gift lands in the Mailbox */
+const ADV_DISCORD = 'https://discord.gg/rf2terGp4';
+function advDiscordApp() { const S = ADV.S, got = !!S.dcGift;
+  advPanel(`<h3>💬 Join our Discord</h3><p style="font-size:13px;color:#ccd;margin:0 0 8px">Chat with other trainers, find PvP and trading partners, report bugs and hear about updates first.</p>
+    <div style="background:#1b2236;border:1px solid #5865f2;border-radius:12px;padding:10px;font-size:13px;margin-bottom:8px">${got ? '✅ Your thank-you gift was already sent to your Mailbox. Thanks for being part of the community!' : '🎁 <b>Thank-you gift (once per account):</b> ₽20,000 · 5 Rare Candy · 2 Bottle Caps · 1 Gold Bottle Cap · 1 Ability Capsule · 1 Shiny Incense · 20 Ultra Balls · 3 Max Revives — delivered to your Mailbox.'}</div>
+    <div class="acts"><button class="ab go" data-d="go">${got ? 'Open Discord' : 'Join &amp; claim gift'}</button><button class="ab" data-d="copy">Copy invite link</button><button class="ab" data-x="1">Back</button></div>`,
+    B => B.onclick = async e => { const t = e.target.closest('[data-d],[data-x]'); if (!t) return; if (t.dataset.x) return advPhone(); SFX.click();
+      if (t.dataset.d === 'copy') { try { await navigator.clipboard.writeText(ADV_DISCORD); toast('Invite link copied'); } catch (er) { toast(ADV_DISCORD); } return; }
+      try { window.open(ADV_DISCORD, '_blank', 'noopener'); } catch (er) {}
+      if (S.dcGift) return; try { if (!(await advLbReady())) throw new Error('offline'); const d = await LB.call('/discord', Object.assign(LB.auth(), { pid:advHubPid() })); if (d && (d.ok || d.already)) { S.dcGift = 1; advSave(); toast(d.already ? 'Your Discord gift was already claimed' : '🎁 Thank-you gift sent to your Mailbox!'); try { await giftPoll(true); } catch (er) {} advDiscordApp(); } else toast('Could not send the gift yet. Try again in a moment.'); }
+      catch (er) { toast('Opened Discord. Connect to the internet to receive the gift.'); } }); }
 function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.inPhone = true; const S = ADV.S, c = advDexCount(), h = ADV_HEROES.find(x => x.k === S.hero), m = ADV.m;
-  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])];
+  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'discord', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])];
   { const av = new Set([...dock, ...more]), ord = advAppOrder().filter(k => av.has(k)); dock = ord.slice(0, 4); more = ord.slice(4); }   /* the player's own arrangement (hold an icon, drag it onto another to swap) */
   const icon = k => { const [i, n, col] = ADV_APPS[k], mu = k === 'mail' ? mailUnread() : k === 'quest' ? questClaimable() : 0; return `<button class="rp-app" data-p="${k}"><span style="--c:${col}">${i}</span>${mu ? `<b class="mb">${mu > 99 ? '99+' : mu}</b>` : ''}<em>${n}</em></button>`; };
   const where = m.rest ? 'Ground Floor' : m.floor > 0 ? `Floor ${m.floor}` : m.name, sub = m.floor > 0 ? m.name : m.rest ? m.name : '';
@@ -43030,7 +43089,7 @@ function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.i
     advAppDrag(B, pg);
     let sx = null; pg.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') sx = e.clientX; }); pg.addEventListener('pointerup', e => { if (sx == null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) pg.scrollBy({ left:dx < 0 ? pg.clientWidth : -pg.clientWidth, behavior:'smooth' }); });   /* mouse drag also swipes */
     B.onclick = e => { const sm = e.target.closest('[data-sum]'); if (sm) { SFX.click(); ADV.inPhone = true; ADV.sumItem = null; return advSummary(+sm.dataset.sum); } const b = e.target.closest('[data-p]'); if (!b) { if (e.target === B) advPanelClose(); return; } SFX.click(); advPhoneOpen(b.dataset.p); }; }); }
-const ADV_APP_DEF = ['dex', 'party', 'bag', 'map', 'radar', 'pc', 'lift', 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'save', 'tips', 'wiki', 'set', 'cred', 'maps', 'exit'];
+const ADV_APP_DEF = ['dex', 'party', 'bag', 'map', 'radar', 'pc', 'lift', 'goals', 'card', 'quest', 'mail', 'discord', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'save', 'tips', 'wiki', 'set', 'cred', 'maps', 'exit'];
 function advAppOrder() { const o = (ADV.S.appOrder || []).filter(k => ADV_APPS[k]); for (const k of ADV_APP_DEF) if (!o.includes(k)) o.push(k); return o; }
 function advAppSwap(a, b) { const o = advAppOrder(), i = o.indexOf(a), j = o.indexOf(b); if (i < 0 || j < 0) return; o[i] = b; o[j] = a; ADV.S.appOrder = o; advSave(); }
 /* hold an app icon ~0.4 s, drag it onto another icon (dock, quick row or app page) and let go: they swap places */
@@ -43099,7 +43158,7 @@ function advTipsApp() { const T = ADV.S.tips || {}, list = Object.values(T).filt
   advPanel(`<h3>💡 Tips</h3>${list.length ? list.map(t => `<div class="arow"><div class="grow" style="font-size:13px">${esc(t)}</div></div>`).join('') : '<p>No tips yet.</p>'}<div class="acts"><button class="ab go" data-x="1">Back</button></div>`, B => B.onclick = e => { if (e.target.dataset.x) advPhone(); }); }
 /* ---------- shortcut apps: up to 5 Rotom apps shown as buttons beside the Rotom button (Rotom → Settings → Shortcut apps) ---------- */
 const ADV_SC_MAX = 5;
-function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
+function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'discord', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
 function advShortcuts() { const S = ADV.S; if (!S) return []; const av = new Set(advAvailApps()), L = Array.isArray(S.shortcuts) ? S.shortcuts : ['bag', 'dex']; return L.filter((k, i, a) => av.has(k) && a.indexOf(k) === i).slice(0, ADV_SC_MAX); }
 function advShortcutsApp() { const S = ADV.S; ADV.inPhone = true; const cur = Array.isArray(S.shortcuts) ? S.shortcuts.filter(k => ADV_APPS[k]).slice(0, ADV_SC_MAX) : ['bag', 'dex'], av = advAvailApps();
   advPanel(`<h3>⭐ Shortcut apps</h3><p style="margin:0 0 8px;font-size:12px;opacity:.8">Pick up to ${ADV_SC_MAX} apps. They appear as buttons next to Rotom. ${cur.length}/${ADV_SC_MAX} chosen.</p>
@@ -43227,11 +43286,11 @@ function advBenchBack() { const S = ADV.S; if (!S || !S.bench) return; const ori
 function advLegendMeet(o) { if (ADV.cine || ADV.B || ADV.catch) return; const e = o.e, nm = ROSTER[e.mon].name;
   { const f = ADV.m && ADV.m.floor, need = 0; if (need && advTP() < need) { const T = advTierOfPts(need); return advSay([`${nm} won't face you yet. A barrier of light seals it away.`, `Tower Rank needed: ${need.toLocaleString()} points (${T.n} rank). You have ${advTP().toLocaleString()}.`, 'Defeat more trainers in the Tower to raise your rank.']); } } ADV.hold = null; ADV.cine = { o, t:0 }; try { SFX.fight(); } catch (er) {}
   advTip('legend', 'Legendary Pokémon are tough to catch! Lower its HP, paralyse or put it to sleep, and use better balls. A Master Ball never fails.');
-  const fight = () => { const lv = Math.max(1, Math.min(100, +e.lv || 50)), mon = advMakeMon(e.mon, lv); mon.iv = Object.assign({}, advObjIv(o)); mon.ab = advObjAb(o); if (ADV.tgt && ADV.tgt.o === o) ADV.tgt = null; advBattle('legend', [{ mon, id:e.mon, lv }], { legend:o }); };
+  const fight = () => { const lv = Math.max(1, Math.min(100, +e.lv || 50)), mon = advMakeMon(e.mon, lv); mon.iv = Object.assign({}, advObjIv(o)); mon.ab = advObjAb(o); if (e.shr) mon.sh = true; if (ADV.tgt && ADV.tgt.o === o) ADV.tgt = null; advBattle('legend', [{ mon, id:e.mon, lv }], { legend:o }); };
   if (e.direct) return setTimeout(() => { ADV.cine = null; e.mem ? advMemTeam(e, fight) : fight(); }, 1200);   /* a memory you've already lived: straight back into the battle */
   setTimeout(() => advSay(e.text ? advPages(e.text.replace(/\{player\}/g, ADV.S.name || 'you')) : [`${nm} is watching you…`], () => advAsk(`Challenge ${nm}?`, ['Engage', 'Not yet'], i => {
     ADV.cine = null; if (i === 0 && e.mem) { ADV.S.mem.seen[e.mem] = 1; e.direct = true; }
-    if (i === 0) { if (e.mem) return advMemTeam(e, fight); const lv = Math.max(1, Math.min(100, +e.lv || 50)), mon = advMakeMon(e.mon, lv); mon.iv = Object.assign({}, advObjIv(o)); mon.ab = advObjAb(o); if (ADV.tgt && ADV.tgt.o === o) ADV.tgt = null; advBattle('legend', [{ mon, id:e.mon, lv }], { legend:o }); } })), 1700); }
+    if (i === 0) { if (e.mem) return advMemTeam(e, fight); const lv = Math.max(1, Math.min(100, +e.lv || 50)), mon = advMakeMon(e.mon, lv); mon.iv = Object.assign({}, advObjIv(o)); mon.ab = advObjAb(o); if (e.shr) mon.sh = true; if (ADV.tgt && ADV.tgt.o === o) ADV.tgt = null; advBattle('legend', [{ mon, id:e.mon, lv }], { legend:o }); } })), 1700); }
 /* trainer art (Showdown, still) is drawn on the overlay: works even if the image host blocks 3D textures */
 const ADV_ART = {};
 function advArtImg(k) { if (!ADV_ART[k]) { const im = new Image(); im.src = avURL(k); ADV_ART[k] = im; } return ADV_ART[k]; }
@@ -46278,7 +46337,8 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
     if (!S.hero) { S.hero = 'red'; S.heroAv = 'red'; }
     S.bag = S.bag || {}; S.legend = S.legend || {}; S.dex = S.dex || {}; S.box = S.box || []; S.party = S.party || [];
     /* every item (incl. every Mega Stone and Z-Crystal) */
-    Object.keys(ADV_ITEMS).forEach(function (k) { if ((S.bag[k] || 0) < 999) S.bag[k] = 999; });
+    /* no more x999 of everything: one-time clean-up of the old auto-granted stacks; items now come from Rotom > GM Tools > Give items */
+    if (!S.gmBagClean) { Object.keys(S.bag).forEach(function (k) { if ((S.bag[k] || 0) >= 999) delete S.bag[k]; }); Object.keys(ADV_BOXES).forEach(function (k) { S.bag[k] = 10; }); ['rarecandy', 'masterball', 'maxrevive', 'abilitycapsule', 'goldbottlecap'].forEach(function (k) { if (ADV_ITEMS[k]) S.bag[k] = 99; }); S.gmBagClean = 1; }
     /* every Pokémon, Lv 100, perfect IVs, 85 EVs in every stat; they all appear in the Pokédex */
     /* The dex is complete, but the GM only OWNS the starters + mythicals (42): carrying ~316 Pokémon made the whole game lag on phones (every save writes them all, the PC and lists draw them).
        Any other Pokémon comes from Rotom → 🛡 GM Tools in a few taps. One-time trim of the old bloated box (party untouched). */
@@ -46333,15 +46393,27 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
     document.addEventListener('visibilitychange', function () { if (document.hidden && tm) flush(); }); window.addEventListener('pagehide', function () { if (tm) flush(); }); })();
   /* Rotom → 🛡 GM Tools: summon any Pokémon (Lv 100, perfect IVs) instead of carrying all of them */
   ADV_APPS.gmt = ['🛡', 'GM Tools', '#e0a020'];
+  window.advGmItems = function (q) {
+    var S = ADV.S; q = String(q || '').toLowerCase().trim(); S.bag = S.bag || {};
+    var keys = Object.keys(ADV_BOXES).concat(Object.keys(ADV_ITEMS).filter(function (k) { return !ADV_BOXES[k]; })).filter(function (k) { return !q || advItemName(k).toLowerCase().indexOf(q) >= 0 || k.indexOf(q) >= 0; }).slice(0, 40);
+    advPanel('<h3>🎁 GM: give items</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">Tap an item to add ×10 to your bag (Gift Boxes are first). Search by name, e.g. <i>box</i>, <i>mega</i>, <i>z-crystal</i>.</p>' +
+      '<input id="gmI" type="text" value="' + esc(q) + '" placeholder="Search items…" style="width:100%;box-sizing:border-box;padding:9px;border-radius:9px;border:1px solid #fff4;background:#0b0e18;color:#fff;margin-bottom:8px">' +
+      '<div class="agrid" style="max-height:46vh;overflow:auto">' + keys.map(function (k) { return '<button data-g="' + k + '">' + advIcon(k) + esc(advItemName(k)) + (S.bag[k] ? '<small style="display:block">×' + S.bag[k] + '</small>' : '') + '</button>'; }).join('') + (keys.length ? '' : '<small>No match.</small>') + '</div>' +
+      '<div class="acts"><button class="ab go" data-x="1">Back</button></div>',
+      function (B) { var inp = B.querySelector('#gmI'); inp.onkeydown = function (e) { if (e.key === 'Enter') advGmItems(inp.value); }; inp.onchange = function () { advGmItems(inp.value); };
+        B.onclick = function (e) { var t = e.target.closest('button'); if (!t) return; if (t.dataset.x) return advGmTools();
+          var k = t.dataset.g; if (!k) return; S.bag[k] = Math.min(999, (S.bag[k] || 0) + 10); advSave(); toast('🎁 +10 ' + advItemName(k) + ' (×' + S.bag[k] + ')'); advGmItems(inp.value); }; });
+  };
   window.advGmTools = function (q) {
     var S = ADV.S; q = String(q || '').toLowerCase().trim();
     var ids = Object.keys(ROSTER).filter(function (id) { return !q || ROSTER[id].name.toLowerCase().indexOf(q) >= 0 || id.indexOf(q) >= 0 || (ROSTER[id].group || '') === q; }).slice(0, 36);
     advPanel('<h3>🛡 GM Tools</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">Summon any Pokémon (Lv 100, perfect IVs). Type a name or a group: <i>legendary</i>, <i>mythical</i>, <i>starter</i>, <i>popular</i>. You own ' + (S.party.length + S.box.length) + '.</p>' +
       '<input id="gmQ" type="text" value="' + esc(q) + '" placeholder="Search a Pokémon…" style="width:100%;box-sizing:border-box;padding:9px;border-radius:9px;border:1px solid #fff4;background:#0b0e18;color:#fff;margin-bottom:8px">' +
       '<div class="agrid" style="max-height:46vh;overflow:auto">' + ids.map(function (id) { return '<button data-g="' + id + '">' + advPort(id) + esc(ROSTER[id].name) + '</button>'; }).join('') + (ids.length ? '' : '<small>No match.</small>') + '</div>' +
-      '<div class="acts"><button class="ab" data-t="trim">🧹 Remove all but party + starters/mythicals</button><button class="ab go" data-x="1">Back</button></div>',
+      '<div class="acts"><button class="ab" data-i="1">🎁 Give items / boxes</button><button class="ab" data-t="trim">🧹 Remove all but party + starters/mythicals</button><button class="ab go" data-x="1">Back</button></div>',
       function (B) { var inp = B.querySelector('#gmQ'); inp.onkeydown = function (e) { if (e.key === 'Enter') advGmTools(inp.value); }; inp.onchange = function () { advGmTools(inp.value); };
         B.onclick = function (e) { var t = e.target.closest('button'); if (!t) return; if (t.dataset.x) return advPhone();
+          if (t.dataset.i) return advGmItems('');
           if (t.dataset.t) { if (!confirm('Release every boxed Pokémon except starters and mythicals?')) return; S.box = S.box.filter(function (m) { return m && ROSTER[m.id] && (ROSTER[m.id].group === 'starter' || ROSTER[m.id].group === 'mythical'); }); advSave(); toast('Box trimmed'); return advGmTools(inp.value); }
           var id = t.dataset.g; if (!id) return; var m = advMakeMon(id, 100, { iv: 31 }); ADV_STATS.forEach(function (k) { m.ev[k] = 85; }); m.hp = 1; try { advFix(m); } catch (er) {}
           if (S.party.length < 6) S.party.push(m); else { try { advBoxPlace(m, ADV.pcBox || 0); } catch (er) {} S.box.push(m); }
