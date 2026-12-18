@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Pokémon Home</title>
+<style>
+:root{--bg:#0e1220;--pn:#171c2f;--pn2:#1e2540;--ln:#2b3358;--tx:#e8ebff;--mu:#8e97c4;--ac:#6c7bff;--ok:#43d17a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.4 system-ui,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:12px 14px;background:var(--pn);border-bottom:1px solid var(--ln)}
+h1{font-size:17px;margin:0}.pill{background:#15331f;color:var(--ok);border-radius:99px;padding:3px 10px;font-size:12px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px}.bar input,.bar select{background:var(--pn2);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:8px;font-size:14px}.bar input{flex:1;min-width:140px}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:0 14px 8px}.tab{flex:none;background:var(--pn2);color:var(--mu);border:1px solid var(--ln);border-radius:8px;padding:6px 12px;cursor:pointer}.tab.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+main{display:grid;grid-template-columns:1fr;gap:12px;padding:0 14px 20px}@media(min-width:900px){main{grid-template-columns:1fr 380px}}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-content:start}@media(min-width:600px){.grid{grid-template-columns:repeat(5,1fr)}}
+.c{position:relative;background:var(--pn);border:2px solid var(--ln);border-radius:10px;padding:6px 4px;text-align:center;cursor:pointer;min-height:104px}
+.c.sel{border-color:var(--ac);box-shadow:0 0 0 2px #6c7bff55}.c img{width:56px;height:56px;object-fit:contain;image-rendering:auto}
+.c .n{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c .i{font-size:10px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c .l{position:absolute;top:4px;right:4px;background:#000a;border-radius:6px;padding:0 5px;font-size:10px}.c .s{position:absolute;top:4px;left:5px;font-size:10px;color:var(--mu)}.c .m{position:absolute;bottom:3px;left:4px;font-size:11px}
+.empty{background:transparent;border-style:dashed;cursor:default}
+.d{background:var(--pn);border:1px solid var(--ln);border-radius:12px;padding:14px}.d img{width:96px;height:96px;object-fit:contain;float:left;margin-right:10px}
+.d h2{margin:0 0 4px;font-size:18px}.ty{display:inline-block;border-radius:6px;padding:1px 8px;font-size:11px;margin:0 4px 4px 0;color:#fff;text-transform:uppercase}
+.row{clear:both;margin-top:10px}.row b{display:block;color:var(--mu);font-size:11px;text-transform:uppercase;margin-bottom:3px}
+.st{display:grid;grid-template-columns:34px 1fr 150px;gap:6px;align-items:center;font-size:12px;margin:3px 0}.bb{height:8px;background:var(--pn2);border-radius:5px;overflow:hidden}.bb i{display:block;height:100%;background:var(--ac)}.st small{color:var(--mu);font-size:10px;text-align:right}
+.mv{display:flex;justify-content:space-between;border-radius:8px;padding:6px 10px;margin:4px 0;color:#fff;font-size:13px}.mv small{opacity:.85}
+.btn{display:block;width:100%;margin-top:8px;padding:10px;border-radius:9px;border:0;font-weight:700;font-size:14px;cursor:pointer;color:#fff;background:var(--ac)}.btn.g{background:var(--pn2);border:1px solid var(--ln)}.btn:disabled{opacity:.45}
+#msg{padding:30px 14px;text-align:center;color:var(--mu)}
+</style></head><body>
+<header><h1 id="ttl">Pokémon Home</h1><span class="pill">● Connected to Discord</span></header>
+<div id="msg">Loading…</div>
+<div id="app" hidden>
+<div class="bar"><input id="q" placeholder="Search Pokémon…"><select id="so"><option value="n">Slot</option><option value="l">Level</option><option value="a">Name</option></select><select id="fl"><option value="">All</option><option value="sh">Shiny</option><option value="al">Alpha</option><option value="tot">Totem</option><option value="it">Has item</option></select></div>
+<div class="tabs" id="tabs"></div>
+<main><div class="grid" id="grid"></div><div class="d" id="det"></div></main></div>
+<script>
+const HUB='https://tog-hub.thunderflashriku92.workers.dev',T=new URLSearchParams(location.search).get('t')||'';
+const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const COL={normal:'#8a8a7a',fire:'#e8622a',water:'#4a7fe0',electric:'#d9b520',grass:'#4ea54a',ice:'#5fc3c9',fighting:'#b8352a',poison:'#9a3fa0',ground:'#b89a45',flying:'#8a7fe0',psychic:'#e0457a',bug:'#8aa51a',rock:'#a08a30',ghost:'#6a4f8a',dragon:'#5a35e0',dark:'#5a4a3e',steel:'#8a8aa5',fairy:'#d97aa5'};
+const col=t=>COL[String(t).toLowerCase()]||'#667',SN=['HP','Atk','Def','SpA','SpD','Spe'];
+let D=null,tab='p',sel=-1,view=[];
+function recs(){return tab==='p'?D.party:(D.boxes.find(b=>String(b.k)===tab)||{recs:[]}).recs}
+function marks(r){return (r.sh?'✨':'')+(r.al?'🅰':'')+(r.tot?'👑':'')}
+function draw(){const all=recs().map((r,i)=>({r,i})),q=$('q').value.trim().toLowerCase(),f=$('fl').value,so=$('so').value;
+ view=all.filter(({r})=>(!q||String(r.n).toLowerCase().includes(q)||String(r.nk||'').toLowerCase().includes(q))&&(!f||(f==='it'?r.it:r[f])));
+ if(so==='l')view.sort((a,b)=>b.r.lv-a.r.lv);else if(so==='a')view.sort((a,b)=>String(a.r.n).localeCompare(b.r.n));
+ $('grid').innerHTML=view.map(({r,i})=>`<div class="c${i===sel?' sel':''}" data-i="${i}"><span class="s">${i+1}</span><span class="l">Lv${r.lv|0}</span><img src="${esc(r.sp)}" referrerpolicy="no-referrer" loading="lazy" alt=""><div class="n">${esc(r.nk||r.n)}</div><div class="i">${esc(r.it||'—')}</div><span class="m">${marks(r)}</span></div>`).join('')||'<div class="i" style="grid-column:1/-1;padding:20px;text-align:center">No Pokémon here.</div>';
+ detail()}
+function detail(){const el=$('det'),r=recs()[sel];if(!r){el.innerHTML='<div class="i" style="color:var(--mu)">Tap a Pokémon to see its details.</div>';return}
+ const bs=r.bs||[],tot=(i)=>Math.max(1,r.st[i]|0);
+ el.innerHTML=`<img src="${esc(r.sp)}" referrerpolicy="no-referrer" alt=""><h2>${esc(r.nk||r.n)} ${marks(r)}</h2><div>${(r.ty||[]).map(t=>`<span class="ty" style="background:${col(t)}">${esc(t)}</span>`).join('')}</div><div style="color:var(--mu)">${esc(r.n)} · Lv ${r.lv|0}${r.g?' · '+esc(r.g):''}</div>
+ <div class="row"><b>Held item</b>${esc(r.it||'None')}${r.itd?`<div class="i" style="color:var(--mu);white-space:normal">${esc(r.itd)}</div>`:''}</div>
+ <div class="row"><b>Ability · Nature</b>${esc(r.ab||'—')}${r.abd?`<div class="i" style="color:var(--mu);white-space:normal">${esc(r.abd)}</div>`:''} · ${esc(r.nat||'—')}</div>
+ <div class="row"><b>Stats</b>${SN.map((n,i)=>`<div class="st"><span>${n}</span><div class="bb"><i style="width:${Math.min(100,(r.st[i]|0)/5.5)}%"></i></div><small>${r.st[i]|0} · Base ${bs[i]||'?'} · EV ${r.ev[i]|0} · IV ${r.iv[i]|0}</small></div>`).join('')}</div>
+ <div class="row"><b>Moveset</b>${(r.mv||[]).map(m=>`<div class="mv" style="background:${col(m[1])}"><span>${esc(m[0])}</span><small>${esc(m[2]||'')} ${m[3]?'Pwr '+(m[3]|0):''} ${m[4]?'Acc '+(m[4]|0):''}</small></div>`).join('')}</div>
+ <button class="btn" id="sh" ${D.share?'':'disabled'}>Share to Discord</button><button class="btn g" id="ex">Export Showdown Paste</button><div class="i" id="note" style="margin-top:6px;color:var(--mu)"></div>`;
+ $('ex').onclick=()=>{const L=['SN','HP','Atk','Def','SpA','SpD','Spe'];const evs=r.ev.map((v,i)=>v?v+' '+L[i+1]:'').filter(Boolean).join(' / '),ivs=r.iv.map((v,i)=>v<31?v+' '+L[i+1]:'').filter(Boolean).join(' / ');
+  const t=`${r.nk&&r.nk!==r.n?r.nk+' ('+r.n+')':r.n}${r.it?' @ '+r.it:''}\nAbility: ${r.ab||''}\nLevel: ${r.lv|0}${r.sh?'\nShiny: Yes':''}\n${evs?'EVs: '+evs+'\n':''}${r.nat?r.nat+' Nature\n':''}${ivs?'IVs: '+ivs+'\n':''}${(r.mv||[]).map(m=>'- '+m[0]).join('\n')}`;
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>$('note').textContent='Copied!',()=>{prompt('Copy this:',t)})};
+ $('sh').onclick=async()=>{$('sh').disabled=true;$('note').textContent='Sharing…';try{const j=await(await fetch(HUB+'/pv/share',{method:'POST',body:JSON.stringify({t:T,k:tab,idx:sel})})).json();$('note').textContent=j.ok?'Shared to Discord ✅':j.why==='wait'?'Wait a few seconds and try again.':j.why==='expired'?'Link expired — open the viewer again from Discord.':'Could not share ('+(j.why||'error')+').'}catch(e){$('note').textContent='Network error.'}setTimeout(()=>{const b=$('sh');if(b)b.disabled=!D.share},4000)}}
+function tabs(){$('tabs').innerHTML=[['p','Party']].concat(D.boxes.map(b=>[String(b.k),'Box '+b.k])).map(([k,n])=>`<div class="tab${k===tab?' on':''}" data-k="${k}">${n}</div>`).join('')}
+$('tabs').onclick=e=>{const k=e.target.dataset.k;if(k){tab=k;sel=-1;tabs();draw()}};
+$('grid').onclick=e=>{const c=e.target.closest('.c');if(c&&c.dataset.i!=null){sel=+c.dataset.i;draw();if(innerWidth<900)$('det').scrollIntoView({behavior:'smooth'})}};
+['q','so','fl'].forEach(i=>$(i).oninput=draw);
+(async()=>{if(!T){$('msg').textContent='Open this page from the “Open full viewer” button in Discord or the game.';return}
+ try{const j=await(await fetch(HUB+'/pv/data?t='+encodeURIComponent(T))).json();if(!j.ok){$('msg').textContent=j.why==='expired'?'This link expired. Press “Open full viewer” again.':'Could not load ('+(j.why||'error')+').';return}
+  D=j;D.party=D.party||[];D.boxes=D.boxes||[];$('ttl').textContent=(j.name||'Trainer')+' — Pokémon Home';$('msg').hidden=true;$('app').hidden=false;tabs();draw()}catch(e){$('msg').textContent='Network error. Try again.'}})();
+</script></body></html>
