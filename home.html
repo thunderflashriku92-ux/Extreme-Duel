@@ -28,7 +28,7 @@ main{display:grid;grid-template-columns:1fr;gap:12px;padding:0 14px 20px}@media(
 <div class="tabs" id="tabs"></div>
 <main><div><div class="bt" id="bt"></div><div class="grid" id="grid"></div></div><div class="d" id="det"></div></main></div>
 <script>
-const HUB='https://tog-hub.thunderflashriku92.workers.dev',T=new URLSearchParams(location.search).get('t')||'';
+const HUB='https://tog-hub.thunderflashriku92.workers.dev',T=new URLSearchParams(location.search).get('t')||'',U=new URLSearchParams(location.search).get('u')||'';
 const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const COL={normal:'#8a8a7a',fire:'#e8622a',water:'#4a7fe0',electric:'#d9b520',grass:'#4ea54a',ice:'#5fc3c9',fighting:'#b8352a',poison:'#9a3fa0',ground:'#b89a45',flying:'#8a7fe0',psychic:'#e0457a',bug:'#8aa51a',rock:'#a08a30',ghost:'#6a4f8a',dragon:'#5a35e0',dark:'#5a4a3e',steel:'#8a8aa5',fairy:'#d97aa5'};
 const col=t=>COL[String(t).toLowerCase()]||'#667',SN=['HP','Atk','Def','SpA','SpD','Spe'];
@@ -57,7 +57,7 @@ function tabs(){$('bt').innerHTML=`<button id="pv">‹</button><span>${tab==='p'
 $('tabs').onclick=e=>{const k=e.target.dataset.k;if(k){tab=k;sel=-1;tabs();draw()}};
 $('grid').onclick=e=>{const c=e.target.closest('.c');if(c&&c.dataset.i!=null){sel=+c.dataset.i;draw();if(innerWidth<900)$('det').scrollIntoView({behavior:'smooth'})}};
 ['q','so','fl'].forEach(i=>$(i).oninput=draw);
-(async()=>{if(!T){$('msg').textContent='Open this page from the “Open full viewer” button in Discord or the game.';return}
- try{const j=await(await fetch(HUB+'/pv/data?t='+encodeURIComponent(T))).json();if(!j.ok){$('msg').textContent=j.why==='expired'?'This link expired. Press “Open full viewer” again.':'Could not load ('+(j.why||'error')+').';return}
+(async()=>{if(!T&&!U){$('msg').textContent='Open this page from the “Open full viewer” button in Discord or the game.';return}
+ try{const j=await(await fetch(HUB+'/pv/data?'+(T?'t='+encodeURIComponent(T):'u='+encodeURIComponent(U)))).json();if(!j.ok){$('msg').textContent=j.why==='expired'?(U?'This viewer link is not valid any more (the trainer may have unlinked).':'This link expired. Press “Open full viewer” again.'):'Could not load ('+(j.why||'error')+').';return}
   D=j;D.party=D.party||[];D.boxes=D.boxes||[];if(D.boxes.length)tab=String(D.boxes[0].k);{const P=new URLSearchParams(location.search),pk=P.get('k'),pi=P.get('i');if(pk&&(pk==='p'||D.boxes.some(b=>String(b.k)===pk))){tab=pk;if(pi!==null&&/^\d{1,2}$/.test(pi))sel=+pi}}$('ttl').textContent=(j.name||'Trainer')+' — Pokémon Home';$('msg').hidden=true;$('app').hidden=false;tabs();draw();if(sel>=0&&innerWidth<900)setTimeout(()=>$('det').scrollIntoView(),50)}catch(e){$('msg').textContent='Network error. Try again.'}})();
 </script></body></html>
