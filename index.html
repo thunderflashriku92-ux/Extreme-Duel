@@ -38649,7 +38649,7 @@ function advSaveApp() { advSave();
     <h4 style="margin:14px 0 6px">☁️ Cloud backup</h4>${prof.gLinked ? `<p style="font-size:13px;color:#ccc;margin:0 0 6px">Signed in as <b>${esc(prof.gName || 'you')}</b>. Your Tower backs up automatically while you play.${prof.cloudAt ? ` Last backup: ${new Date(prof.cloudAt * 1000).toLocaleString()}.` : ''}</p>
       <div class="acts" style="justify-content:flex-start"><button class="ab" data-s="cup">Back up now</button><button class="ab" data-s="cget">Restore from cloud</button><button class="ab" data-s="undel">♻️ Recover deleted account</button></div>` : '<p style="font-size:13px;color:#ccc;margin:0">Sign in with Google on the title screen and your Tower backs up to the cloud automatically — and follows you to any device.</p>'}
     <div class="acts"><button class="ab go" data-s="x">Back</button></div>`, B => B.onclick = e => { const t = e.target.closest('[data-s]'); if (!t) return; SFX.click(); const k = t.dataset.s;
-    if (k === 'cup') { toast('Backing up…'); advSave(); (async () => {
+    if (k === 'cup') { if (!prof.gLinked) return toast('Sign in with Google first (Rotom → Save → Google), then press Back up now'); if (window.__GM) return toast('Cloud backup is switched off in GM mode. Use a normal player account'); toast('Backing up…'); advSave(); (async () => {
       if (!ADV_CLOUD.ok) { ADV_CLOUD.defer = 0; await advCloudSync(); }   /* first make sure this device and your Google save agree (it may ask which one to keep) */
       if (!ADV_CLOUD.ok) throw new Error('pick');
       ADV.noSave = false; ADV_CLOUD.busy = false;
