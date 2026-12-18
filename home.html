@@ -7,7 +7,7 @@ h1{font-size:17px;margin:0}.pill{background:#15331f;color:var(--ok);border-radiu
 .bar{display:flex;flex-wrap:wrap;gap:8px;padding:10px 14px}.bar input,.bar select{background:var(--pn2);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:8px;font-size:14px}.bar input{flex:1;min-width:140px}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding:0 14px 8px}.tab{flex:none;background:var(--pn2);color:var(--mu);border:1px solid var(--ln);border-radius:8px;padding:6px 12px;cursor:pointer}.tab.on{background:var(--ac);color:#fff;border-color:var(--ac)}
 main{display:grid;grid-template-columns:1fr;gap:12px;padding:0 14px 20px}@media(min-width:900px){main{grid-template-columns:1fr 380px}}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-content:start}@media(min-width:600px){.grid{grid-template-columns:repeat(5,1fr)}}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;align-content:start}@media(min-width:600px){.grid{grid-template-columns:repeat(6,1fr)}}.bt{display:flex;align-items:center;justify-content:center;gap:12px;margin-bottom:8px;font-weight:700}.bt button{background:var(--pn2);color:var(--tx);border:1px solid var(--ln);border-radius:8px;width:36px;height:32px;font-size:16px}
 .c{position:relative;background:var(--pn);border:2px solid var(--ln);border-radius:10px;padding:6px 4px;text-align:center;cursor:pointer;min-height:104px}
 .c.sel{border-color:var(--ac);box-shadow:0 0 0 2px #6c7bff55}.c img{width:56px;height:56px;object-fit:contain;image-rendering:auto}
 .c .n{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.c .i{font-size:10px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -26,7 +26,7 @@ main{display:grid;grid-template-columns:1fr;gap:12px;padding:0 14px 20px}@media(
 <div id="app" hidden>
 <div class="bar"><input id="q" placeholder="Search Pokémon…"><select id="so"><option value="n">Slot</option><option value="l">Level</option><option value="a">Name</option></select><select id="fl"><option value="">All</option><option value="sh">Shiny</option><option value="al">Alpha</option><option value="tot">Totem</option><option value="it">Has item</option></select></div>
 <div class="tabs" id="tabs"></div>
-<main><div class="grid" id="grid"></div><div class="d" id="det"></div></main></div>
+<main><div><div class="bt" id="bt"></div><div class="grid" id="grid"></div></div><div class="d" id="det"></div></main></div>
 <script>
 const HUB='https://tog-hub.thunderflashriku92.workers.dev',T=new URLSearchParams(location.search).get('t')||'';
 const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -52,11 +52,12 @@ function detail(){const el=$('det'),r=recs()[sel];if(!r){el.innerHTML='<div clas
   const t=`${r.nk&&r.nk!==r.n?r.nk+' ('+r.n+')':r.n}${r.it?' @ '+r.it:''}\nAbility: ${r.ab||''}\nLevel: ${r.lv|0}${r.sh?'\nShiny: Yes':''}\n${evs?'EVs: '+evs+'\n':''}${r.nat?r.nat+' Nature\n':''}${ivs?'IVs: '+ivs+'\n':''}${(r.mv||[]).map(m=>'- '+m[0]).join('\n')}`;
   (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>$('note').textContent='Copied!',()=>{prompt('Copy this:',t)})};
  $('sh').onclick=async()=>{$('sh').disabled=true;$('note').textContent='Sharing…';try{const j=await(await fetch(HUB+'/pv/share',{method:'POST',body:JSON.stringify({t:T,k:tab,idx:sel})})).json();$('note').textContent=j.ok?'Shared to Discord ✅':j.why==='wait'?'Wait a few seconds and try again.':j.why==='expired'?'Link expired — open the viewer again from Discord.':'Could not share ('+(j.why||'error')+').'}catch(e){$('note').textContent='Network error.'}setTimeout(()=>{const b=$('sh');if(b)b.disabled=!D.share},4000)}}
-function tabs(){$('tabs').innerHTML=[['p','Party']].concat(D.boxes.map(b=>[String(b.k),'Box '+b.k])).map(([k,n])=>`<div class="tab${k===tab?' on':''}" data-k="${k}">${n}</div>`).join('')}
+function nav(d){const ks=['p'].concat(D.boxes.map(b=>String(b.k)));const i=ks.indexOf(tab),n=(i+d+ks.length)%ks.length;tab=ks[n];sel=-1;tabs();draw()}
+function tabs(){$('bt').innerHTML=`<button id="pv">‹</button><span>${tab==='p'?'Party':'Box '+esc(tab)}</span><button id="nx">›</button>`;$('pv').onclick=()=>nav(-1);$('nx').onclick=()=>nav(1);$('tabs').innerHTML=[['p','Party']].concat(D.boxes.map(b=>[String(b.k),'Box '+b.k])).map(([k,n])=>`<div class="tab${k===tab?' on':''}" data-k="${k}">${n}</div>`).join('')}
 $('tabs').onclick=e=>{const k=e.target.dataset.k;if(k){tab=k;sel=-1;tabs();draw()}};
 $('grid').onclick=e=>{const c=e.target.closest('.c');if(c&&c.dataset.i!=null){sel=+c.dataset.i;draw();if(innerWidth<900)$('det').scrollIntoView({behavior:'smooth'})}};
 ['q','so','fl'].forEach(i=>$(i).oninput=draw);
 (async()=>{if(!T){$('msg').textContent='Open this page from the “Open full viewer” button in Discord or the game.';return}
  try{const j=await(await fetch(HUB+'/pv/data?t='+encodeURIComponent(T))).json();if(!j.ok){$('msg').textContent=j.why==='expired'?'This link expired. Press “Open full viewer” again.':'Could not load ('+(j.why||'error')+').';return}
-  D=j;D.party=D.party||[];D.boxes=D.boxes||[];$('ttl').textContent=(j.name||'Trainer')+' — Pokémon Home';$('msg').hidden=true;$('app').hidden=false;tabs();draw()}catch(e){$('msg').textContent='Network error. Try again.'}})();
+  D=j;D.party=D.party||[];D.boxes=D.boxes||[];if(D.boxes.length)tab=String(D.boxes[0].k);{const P=new URLSearchParams(location.search),pk=P.get('k'),pi=P.get('i');if(pk&&(pk==='p'||D.boxes.some(b=>String(b.k)===pk))){tab=pk;if(pi!==null&&/^\d{1,2}$/.test(pi))sel=+pi}}$('ttl').textContent=(j.name||'Trainer')+' — Pokémon Home';$('msg').hidden=true;$('app').hidden=false;tabs();draw();if(sel>=0&&innerWidth<900)setTimeout(()=>$('det').scrollIntoView(),50)}catch(e){$('msg').textContent='Network error. Try again.'}})();
 </script></body></html>
