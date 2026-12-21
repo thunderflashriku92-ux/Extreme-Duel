@@ -38416,7 +38416,7 @@ function openAdventure() {
   const go0 = go; if (!ADV_BETA) go = () => advIdbLoad(() => advFetchMaps(go0));
   if (ADV.img.s0) go(); else { const ks = ['s0', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9', 's10', 's11', 's12', 'ow', 'hero', 'hero2', ...Object.keys(ADV_OUTFIT_IMG).map(o => 'ot_' + o), 'bw2']; let n = ks.length; for (const k of ks) { const im = new Image(); im.onload = im.onerror = () => { ADV.img[k] = im; if (--n === 0) go(); }; im.src = k === 'hero' ? ADV_HERO_IMG : k === 'hero2' ? ADV_HERO2_IMG : k.startsWith('ot_') ? ADV_OUTFIT_IMG[k.slice(3)] : ADV_IMG[k]; } }
 }
-function advEnterMap() { const S = ADV.S; if (S.booth && !HUB.boothOn) try { advBoothReturn(); } catch (e) {} try { advBenchBack(); } catch (e) {} for (const q of [...S.party, ...S.box]) advFix(q); ADV.m = advMapById(S.map); ADV.x = ADV.px = S.x; ADV.y = ADV.py = S.y; ADV.dir = S.dir || 'd'; ADV.fol = { x:ADV.x, y:ADV.y, px:ADV.x, py:ADV.y, dir:ADV.dir }; advBuildObjs(); ADV.roam = []; ADV.catch = null; advShow(); advFade(0.5); advFloorIn(true); }
+function advEnterMap() { const S = ADV.S; if (S.booth && !HUB.boothOn) try { advBoothReturn(); } catch (e) {} try { advBenchBack(); } catch (e) {} for (const q of [...S.party, ...S.box]) advFix(q); if (advArcadeClosed()) { const am = advMapById(S.map), out = am && advIsArcadeHouse(am) && am.ev.find(e => e.t === 'warp' && advMapById(e.to)); if (out) { S.map = out.to; S.x = out.tx; S.y = out.ty; S.dir = 'd'; } } ADV.m = advMapById(S.map); ADV.x = ADV.px = S.x; ADV.y = ADV.py = S.y; ADV.dir = S.dir || 'd'; ADV.fol = { x:ADV.x, y:ADV.y, px:ADV.x, py:ADV.y, dir:ADV.dir }; advBuildObjs(); ADV.roam = []; ADV.catch = null; advShow(); advFade(0.5); advFloorIn(true); }
 function advShow() {
   for (const sid of ['start', 'newGame', 'title', 'menu', 'settings', 'profile', 'credits', 'story', 'over', 'shop', 'party', 'online', 'board', 'friends', 'bpass']) { const e = $('#' + sid); if (e) e.hidden = true; }
   $('#hud').hidden = true; document.body.classList.remove('in-battle', 'cine'); game.cine = null; game.intro = null; { const t = $('#trainers'); if (t) t.classList.add('gone'); const v = $('#vsx'); if (v) v.hidden = true; } onTitle = true; game.mode = 'over';
@@ -38939,6 +38939,7 @@ window.advScatterDebug = function () { const m = ADV.m, r = { map:m && m.id, flo
   console.log(r); console.table(r.sample); return r; };
 const advTSig = o => (ADV.m ? ADV.m.floor : 0) + '|' + (o.e.name || '') + '|' + o.e.x + ',' + o.e.y + '|' + (o.e.team || '');   /* floor + name + spot + team: survives a re-saved map with new ids */
 function advTalk(o) { const e = o.e, who = e.name, S = ADV.S; ADV.sp = o; if (e.cv) { advFaceEach(o); return advCityTalk(o); } if (e.guide && !ADV.gb) { advFaceEach(o); if (advGuideTalk(o)) return; } if (e.visit) { advFaceEach(o); return advVisitTalk(o); } if (e.t === 'mon') { ADV.sp = null; o.face = { u:'d', d:'u', l:'r', r:'l' }[ADV.dir] || o.face; try { if (typeof playCry === 'function') playCry(e.mon); } catch (er) {} return advSay(advPages(e.text || `${ROSTER[e.mon] ? ROSTER[e.mon].name : 'It'} looks happy to see you!`)); } if (e.t === 'item') { ADV.sp = null; return advPickItem(ADV.m, e); }
+  if ((e.mach || e.role === 'packs' || e.role === 'arcade') && advArcadeClosed()) return advSay([ADV_ARCADE_MSG]);
   if (e.t === 'sign' && e.mach) return advSay(advPages(e.text || 'An arcade machine!'), () => advAsk('Play a round?', ['⚔ Play (pick 1-3 Pokémon)', 'Not now'], i => { advMsgClose(); if (i === 0) window.advArcadeBattle(); }));   /* arcade cabinet (Arcade Center) */
   if (e.t === 'sign') return advSay(advPages(e.text || '…'));
   if (e.t === 'legend') return advLegendMeet(o);
@@ -38989,7 +38990,7 @@ function advTryStep(d) {
   if (k[0] === 'l') { const ok = (k === 'ld' && d === 'd') || (k === 'll' && d === 'l') || (k === 'lr' && d === 'r'); if (!ok) return; tx = nx + dx; ty = ny + dy; jump = 1; if (!advWalkable(m, tx, ty) || advObjAt(tx, ty)) return; }
   else if (!(k === 'walk' || k === 'grass' || k === 'swalk') && !(advEvAt(m, nx, ny) && advEvAt(m, nx, ny).t === 'warp')) { advSnd('bump', { gap:320, vol:0.6 }); return; }
   if (advObjAt(nx, ny)) { advSnd('bump', { gap:320, vol:0.6 }); return; }
-  { const we = advEvAt(m, nx, ny); if (we && we.t === 'warp' && !advWarpOpen(m, we)) { ADV.hold = null; const left = advFloorLeft(m); advSay(left && (advMapById(we.to) || {}).floor > m.floor ? ['A strange power seals the way…', `Defeat every trainer on this floor first — ${left} left.`] : ['A strange power seals the way…', 'Defeat the guardian of this floor first.']); return; } }
+  { const we = advEvAt(m, nx, ny); if (we && we.t === 'warp' && advArcadeClosed() && advIsArcadeHouse(advMapById(we.to))) { ADV.hold = null; advSay([ADV_ARCADE_MSG]); return; } if (we && we.t === 'warp' && !advWarpOpen(m, we)) { ADV.hold = null; const left = advFloorLeft(m); advSay(left && (advMapById(we.to) || {}).floor > m.floor ? ['A strange power seals the way…', `Defeat every trainer on this floor first — ${left} left.`] : ['A strange power seals the way…', 'Defeat the guardian of this floor first.']); return; } }
   const F = ADV.fol; F.fx = F.x; F.fy = F.y; F.x = ADV.x; F.y = ADV.y; F.dir = F.x > F.fx ? 'r' : F.x < F.fx ? 'l' : F.y < F.fy ? 'u' : 'd';
   ADV.stepN = (ADV.stepN || 0) + 1; ADV.sx = ADV.x; ADV.sy = ADV.y; ADV.x = tx; ADV.y = ty; ADV.moving = 1; ADV.jump = jump; ADV.mt = 0; ADV.dur = jump ? 0.36 : ADV.run ? 0.1 : 0.18; if (!jump && advRiding()) ADV.dur = 0.18 / ADV_MOUNTS[ADV.S.ride.on].sp;
 }
@@ -42255,9 +42256,15 @@ const HUB = { ws:null, ch:1, sid:null, peers:new Map(), in:false, nextT:0, back:
 const ADV_QC = ['Hi! 👋', 'Nice team!', 'Want to trade?', 'Want to battle?', 'Good luck on the climb!', 'Thanks!', 'GG!', 'Where did you find that?', "I'm hunting a shiny ✨", 'Wow!', 'See you later!', 'Can you help me?', "Let's go together!", 'Sorry, busy right now', 'Yes!', 'No, thanks'];   /* quick chat: no free typing, by design */
 const ADV_EMOTES = { wave:'👋', heart:'❤️', laugh:'😂', battle:'⚔️', shiny:'✨', gg:'🤝', wow:'😮', sad:'😢' };
 const ADV_EL = () => ADV_EL.e || (ADV_EL.e = $('#adv'));
-const advInCity = () => { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || ADV_EL().hidden) return false; if (m._tc === undefined) Object.defineProperty(m, '_tc', { value:/^Tower City/i.test(m.name || ''), writable:true, enumerable:false }); return m._tc; };
+/* the blue Arcade house, whatever the town file calls it: its name says Arcade, or the Pack Dealer / arcade machines are inside (never the city itself or the Training House) */
+function advIsArcadeHouse(m) { if (!m || m.id === 'mmwipi0mz1' || m.id === 'tog_trainhouse' || /^tower city$/i.test(m.name || '') || /training\s*house/i.test(m.name || '')) return false;
+  return m.id === 'tog_arcade' || /arcade/i.test(m.name || '') || (m.ev || []).some(e => e.role === 'packs' || e.role === 'arcade' || e.mach); }
+/* ARCADE CLOSED to players for now: only GM mode gets in. To open it to everyone, make this return false. */
+const advArcadeClosed = () => !window.__GM;
+const ADV_ARCADE_MSG = 'The Arcade is closed for now. Please come back later!';
+const advInCity = () => { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || ADV_EL().hidden) return false; if (advIsArcadeHouse(m)) return false; if (m._tc === undefined) Object.defineProperty(m, '_tc', { value:/^Tower City/i.test(m.name || ''), writable:true, enumerable:false }); return m._tc; };
 const ADV_HUB_PLACES = { gf:'Ground Floor', center:'Pokémon Center', mart:'PokéMart', sanct:'Memory Sanctuary', arcade:'Arcade', arcadec:'Arcade Center' };
-const advHubPlace = () => { try { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || ADV_EL().hidden) return ''; if (m._hp === undefined) { const n = String(m.name || ''); Object.defineProperty(m, '_hp', { value:m.id === 'tog_arcade' ? 'arcadec' : m.id === 'memsanct' ? 'sanct' : (m.id === 'tog_trainhouse' || /training\s*house/i.test(n)) ? 'arcade' : /^Tower City/i.test(n) ? '' : /pok[eé]mon\s*cent(er|re)/i.test(n) ? 'center' : /pok[eé]\s*mart/i.test(n) ? 'mart' : /ground\s*floor/i.test(n) ? 'gf' : '', writable:true, enumerable:false }); } return m._hp; } catch (e) {} return ''; };
+const advHubPlace = () => { try { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || ADV_EL().hidden) return ''; if (m._hp === undefined) { const n = String(m.name || ''); Object.defineProperty(m, '_hp', { value:advIsArcadeHouse(m) ? 'arcadec' : m.id === 'memsanct' ? 'sanct' : (m.id === 'tog_trainhouse' || /training\s*house/i.test(n)) ? 'arcade' : /^Tower City/i.test(n) ? '' : /pok[eé]mon\s*cent(er|re)/i.test(n) ? 'center' : /pok[eé]\s*mart/i.test(n) ? 'mart' : /ground\s*floor/i.test(n) ? 'gf' : '', writable:true, enumerable:false }); } return m._hp; } catch (e) {} return ''; };
 const advInHub = () => advInCity() || !!advHubPlace();   /* the Tower City plaza, or one of the four meeting places */
 function advHubPid() { try { socState(); } catch (e) {} if (!prof.pid) { prof.pid = Math.random().toString(36).slice(2, 10).toUpperCase(); } return prof.pid; }   /* same as your friend code */
 const advIsFriend = pid => { try { return socState().friends.some(f => f.pid === pid); } catch (e) { return false; } };
@@ -45083,6 +45090,7 @@ function playComic(done) {
   #tcBody{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:5px;-webkit-overflow-scrolling:touch}
   .tcm{max-width:88%;padding:5px 9px;border-radius:10px;background:#ffffff14;word-break:break-word;line-height:1.3}
   .tcm.me{align-self:flex-end;background:#6d8cff55}
+.tcm .tclk{display:inline-block;margin:0 0 0 8px;padding:0 7px;min-height:22px;border-radius:99px;border:1px solid #fff2;background:none;color:#dde;font:700 11px/20px system-ui;cursor:pointer;vertical-align:middle}.tcm .tclk.on{border-color:#ff6b8a;background:#ff6b8a22}
   .tcm.hs{width:236px;max-width:92%}
   .tcm .n{font-weight:800;font-size:11px;display:block;margin-bottom:1px}
   .tcm .t{opacity:.45;font-size:10px;margin-left:6px;font-weight:600}
@@ -45270,11 +45278,26 @@ function playComic(done) {
   const myRk = () => { try { return window.advRkCode ? window.advRkCode() : 0; } catch (e) { return 0; } };
   const rkOf = m => { if (m.rk != null) return m.rk; try { for (const P of HUB.peers.values()) if (P.pid === m.pid && P.prof && P.prof.rk != null) return P.prof.rk | 0; } catch (e) {} return null; };
   const rkChip = m => { const v = rkOf(m) | 0; if (v < 100000 || m.me) return null; try { const T = window.advRkTier && window.advRkTier(Math.floor(v / 100000) - 1), n = v % 100000; if (!T) return null; const c = T.c, e = el('span', 'rkc', `${T.ic} ${T.n}${n ? ' · #' + n.toLocaleString() : ''}`); e.style.cssText = `display:inline-block;margin-right:5px;padding:0 6px;border-radius:99px;font:800 10px/16px system-ui;color:${c};border:1px solid ${c}88;background:${c}1a;vertical-align:1px`; e.title = `Ranked Ladder: ${T.n}${n ? ', rank #' + n : ''}`; return e; } catch (e) { return null; } };
+  /* ---------- likes: one heart per player on any message or shown Pokémon / item ---------- */
+  const likesOf = e => Object.assign({}, +e.n > 0 ? { n: Math.min(9999, e.n | 0) } : {}, e.l ? { liked: 1 } : {});
+  const likeText = m => (m.liked ? '❤️' : '🤍') + (m.n > 0 ? ' ' + m.n : '');
+  const allMsgs = () => GL.msgs.concat(st.world, ...Object.values(st.th).map(T => T.msgs));
+  function paintLike(m) { body.querySelectorAll('.tclk').forEach(b => { if (b.dataset.lk === m.i) { b.textContent = likeText(m); b.classList.toggle('on', !!m.liked); } }); }
+  function tapLike(m) {
+    const on = m.liked ? 0 : 1; let ok = false;
+    try {
+      if (st.tab === 'g') { if (glOnline()) { GL.ws.send(JSON.stringify({ t: 'lk', i: m.i, on })); ok = true; } }
+      else if (G.online()) { if (st.tab === 'w') { G.send({ t: 'lk', i: m.i, on }); ok = true; } else { const P = st.cur && G.peerByPid(st.cur); if (P) { G.send({ t: 'lk', i: m.i, on, to: P.sid }); ok = true; } } }
+    } catch (e) {}
+    if (!ok) return G.toast(st.tab === 'p' ? '⚠ They are not here right now' : '⚠ Not connected');
+    m.liked = on; m.n = Math.max(0, (m.n || 0) + (on ? 1 : -1)); paintLike(m); if (st.tab === 'p') save(); }
+  function onLike(d) { const i = clean(d.i, 20); for (const m of allMsgs()) { if (!i || m.i !== i) continue; m.n = d.p ? Math.max(0, (m.n || 0) + (d.on ? 1 : -1)) : Math.max(0, Math.min(9999, d.n | 0)); paintLike(m); if (d.p) save(); } }
+  const likeBtn = m => { const b = el('button', 'tclk' + (m.liked ? ' on' : ''), likeText(m)); b.type = 'button'; b.title = 'Like'; b.setAttribute('aria-label', 'Like'); b.dataset.lk = m.i; b.onclick = e => { e.stopPropagation(); G.click(); tapLike(m); }; return b; };
   const bubble = m => {
     const s = m.raw ? parseShare(m.raw) : null, d = el('div', 'tcm' + (m.me ? ' me' : '') + (s ? ' hs' : ''));
     if (!m.me && m.name) { const rc = rkChip(m); if (rc) d.appendChild(rc); const n = el('span', 'n', m.name); if (m.v || vipOf(m.pid)) { n.classList.add('vipn'); n.insertAdjacentHTML('afterbegin', vipLogo(12) + ' '); } else n.style.color = hueCol(m.pid || m.name); d.appendChild(n); }
-    if (s) { d.appendChild(chip(m, s)); d.appendChild(el('span', 'tt', hhmm(m.t))); return d; }
-    d.appendChild(document.createTextNode(m.x)); d.appendChild(el('span', 't', hhmm(m.t))); return d; };
+    if (s) { d.appendChild(chip(m, s)); d.appendChild(el('span', 'tt', hhmm(m.t))); if (m.i) d.appendChild(likeBtn(m)); return d; }
+    d.appendChild(document.createTextNode(m.x)); d.appendChild(el('span', 't', hhmm(m.t))); if (m.i) d.appendChild(likeBtn(m)); return d; };
 
   function unreadP() { let n = 0; for (const k in st.th) n += st.th[k].un || 0; return n; }
   function badges() {
@@ -45382,16 +45405,16 @@ function playComic(done) {
   /* send text (or a share code). Returns true = sent, 'off' = could not send but a note was added, false = nothing happened */
   function sendOut(text, local) {
     const now = Date.now(); if (now - st.last < GAP) { G.toast('Slow down a little 🙂'); return false; }
-    const me = G.me(), msg = Object.assign({ me: 1, x: text, t: now, name: me.name, pid: me.pid }, local || {});
+    const me = G.me(), msg = Object.assign({ me: 1, x: text, t: now, name: me.name, pid: me.pid, i: now.toString(36) + Math.random().toString(36).slice(2, 7) }, local || {});
     if (st.tab === 'g') { if (!glOnline()) { G.toast('⚠ Global chat is not connected yet'); return 'off'; }
-      try { GL.ws.send(JSON.stringify({ t: 'cw', pid: me.pid, name: me.name, text, rk: myRk() })); } catch (e) { return 'off'; }
+      try { GL.ws.send(JSON.stringify({ t: 'cw', i: msg.i, pid: me.pid, name: me.name, text, rk: myRk() })); } catch (e) { return 'off'; }
       glAdd(msg); st.last = now; return true; }
     if (!G.online()) { const sys = { sys: 1, x: '⚠ Not connected — message not sent', t: now }; st.tab === 'w' ? addWorld(sys) : addPm(st.cur, '', sys); return 'off'; }
-    if (st.tab === 'w') { G.send({ t: 'cw', pid: me.pid, name: me.name, text, rk: myRk() }); addWorld(msg); }
+    if (st.tab === 'w') { G.send({ t: 'cw', i: msg.i, pid: me.pid, name: me.name, text, rk: myRk() }); addWorld(msg); }
     else if (st.cur) {
       const P = G.peerByPid(st.cur);
       if (!P) { addPm(st.cur, '', { sys: 1, x: '⚠ They are not here right now', t: now }); return 'off'; }
-      G.send({ t: 'cp', to: P.sid, pid: me.pid, name: me.name, text, rk: myRk() }); addPm(st.cur, P.name, { me: 1, x: msg.x, t: now, raw: msg.raw });
+      G.send({ t: 'cp', i: msg.i, to: P.sid, pid: me.pid, name: me.name, text, rk: myRk() }); addPm(st.cur, P.name, { me: 1, i: msg.i, x: msg.x, t: now, raw: msg.raw });
     } else return false;
     st.last = now; return true;
   }
@@ -45413,7 +45436,7 @@ function playComic(done) {
     const rkv = d.rk != null && isFinite(+d.rk) ? Math.max(0, Math.min(999999, +d.rk | 0)) : null; if (d.t === 'cw' && d.i) { st.wi = st.wi || new Set(); if (st.wi.has(d.i)) return; st.wi.add(d.i); }
     const t = (d.t === 'cw' && +d.ts) || Date.now(), extra = sh ? { raw: rawT.slice(0, 200) } : {};
     if (d.t === 'cw') { addWorld(Object.assign({ x, t, name, pid }, d.i ? { i: d.i } : {}, d.v ? { v: 1 } : {}, rkv != null ? { rk: rkv } : {}, extra)); }
-    else { addPm(pid, name, Object.assign({ x, t }, rkv != null ? { rk: rkv } : {}, extra)); if (!G.dnd() && !(st.open && st.tab === 'p' && st.cur === pid)) G.toast('💬 ' + name + ': ' + x); }
+    else { addPm(pid, name, Object.assign({ x, t }, d.i ? { i: clean(d.i, 20) } : {}, rkv != null ? { rk: rkv } : {}, extra)); if (!G.dnd() && !(st.open && st.tab === 'p' && st.cur === pid)) G.toast('💬 ' + name + ': ' + x); }
     if (st.open && !st.pick) render(); else badges();
   }
 
@@ -45422,7 +45445,7 @@ function playComic(done) {
     const me = G.me(), L = Array.isArray(d.list) ? d.list.slice(-150) : [], H = []; st.wi = new Set();
     for (const e of L) { if (!e || typeof e !== 'object') continue; const pid = clean(e.pid, 16), rawT = e.text == null ? '' : String(e.text), sh = parseShare(rawT.slice(0, 200)), x = sh ? sh.label : clean(e.text, MAXLEN), mine = pid === me.pid;
       if (!x || !pid || (!mine && G.blocked(pid)) || (e.i && st.wi.has(e.i))) continue; if (e.i) st.wi.add(e.i);
-      H.push(Object.assign({ x, t: +e.ts || Date.now(), name: clean(e.name, 20) || 'Trainer', pid }, e.i ? { i: e.i } : {}, e.v ? { v: 1 } : {}, e.rk != null && isFinite(+e.rk) ? { rk: Math.max(0, Math.min(999999, +e.rk | 0)) } : {}, mine ? { me: 1 } : {}, sh ? { raw: rawT.slice(0, 200) } : {})); }
+      H.push(Object.assign({ x, t: +e.ts || Date.now(), name: clean(e.name, 20) || 'Trainer', pid }, e.i ? { i: e.i } : {}, e.v ? { v: 1 } : {}, e.rk != null && isFinite(+e.rk) ? { rk: Math.max(0, Math.min(999999, +e.rk | 0)) } : {}, likesOf(e), mine ? { me: 1 } : {}, sh ? { raw: rawT.slice(0, 200) } : {})); }
     st.world = H.concat(st.world.filter(m => m.sys)).sort((a, b) => (a.t || 0) - (b.t || 0)).slice(-150);   /* the hub's list replaces earlier world messages (it includes your own); system lines stay */
     if (st.open && !st.pick) render(); }
 
@@ -45430,8 +45453,8 @@ function playComic(done) {
   function roomRaw() { const r = roomInfo(); return r && !ADV_HUB_PLACES[r.id] ? r : null; }   /* the four meeting places use the plaza connection instead */
   function roomInfo() {   /* the chat room of the place you are standing in (null = none, or Tower City, which has its own plaza chat) */
     try { const A = ADV, m = A && A.m; if (!m || !A.S || A.ext) return null; const dv = document.getElementById('adv'); if (dv && dv.hidden) return null;
-      const nm = String(m.name || ''); if (/^Tower City/i.test(nm)) return null;
-      if (m.id === 'tog_arcade') return { id:'arcadec', label:'Arcade Center', tab:'Arcade', at:'in the Arcade Center' };
+      const nm = String(m.name || ''); if (/^Tower City/i.test(nm) && !advIsArcadeHouse(m)) return null;
+      if (advIsArcadeHouse(m)) return { id:'arcadec', label:'Arcade Center', tab:'Arcade', at:'in the Arcade Center' };
       if (m.id === 'memsanct') return { id:'sanct', label:'Memory Sanctuary', tab:'Sanctuary', at:'in the Memory Sanctuary' };
       if (m.id === 'tog_trainhouse' || /training\s*house/i.test(nm)) return { id:'arcade', label:'Arcade', tab:'Arcade', at:'in the Arcade' };   /* the Training House: arcade cabinets + the Arcade Kid */
       if (/pok[eé]mon\s*cent(er|re)/i.test(nm)) return { id:'center', label:'Pokémon Center', tab:'Center', at:'in the Pokémon Center' };
@@ -45445,7 +45468,7 @@ function playComic(done) {
   function glClose() { const w = GL.ws; GL.ws = null; GL.in = false; GL.sid = ''; GL.full = false; GL.tries = 0; GL.nextT = 0; if (w) { try { w.onopen = w.onmessage = w.onclose = w.onerror = null; w.close(); } catch (e) {} } }
   function glParse(e) { const me = G.me(), pid = clean(e.pid, 16), rawT = e.text == null ? '' : String(e.text), sh = parseShare(rawT.slice(0, 200)), x = sh ? sh.label : clean(e.text, MAXLEN), mine = pid === me.pid;
     if (!x || !pid || (!mine && G.blocked(pid))) return null;
-    return Object.assign({ x, t: +(e.ts) || Date.now(), name: clean(e.name, 20) || 'Trainer', pid }, e.i ? { i: e.i } : {}, e.v ? { v: 1 } : {}, e.rk != null && isFinite(+e.rk) ? { rk: Math.max(0, Math.min(999999, +e.rk | 0)) } : {}, mine ? { me: 1 } : {}, sh ? { raw: rawT.slice(0, 200) } : {}); }
+    return Object.assign({ x, t: +(e.ts) || Date.now(), name: clean(e.name, 20) || 'Trainer', pid }, e.i ? { i: e.i } : {}, e.v ? { v: 1 } : {}, e.rk != null && isFinite(+e.rk) ? { rk: Math.max(0, Math.min(999999, +e.rk | 0)) } : {}, likesOf(e), mine ? { me: 1 } : {}, sh ? { raw: rawT.slice(0, 200) } : {}); }
   function glOpen() {
     let url = ''; try { url = String(ADV_HUB_URL || '').replace(/\/$/, '') + '/room/world'; } catch (e) {} if (!/^wss?:\/\//.test(url)) return;
     let ws; try { ws = new WebSocket(url); } catch (e) { GL.nextT = performance.now() + 30000; return; }
@@ -45455,6 +45478,7 @@ function playComic(done) {
       try { switch (d && d.t) {
         case 'you': GL.sid = clean(d.sid, 20); break;
         case 'all': GL.in = true; GL.tries = 0; GL.full = false; if (st.open) render(); break;
+        case 'lk': onLike(d); break;
         case 'cw': { const m = glParse(d); if (m && !m.me) { glAdd(m); if (st.open && st.tab === 'g' && !st.pick) render(); else badges(); } break; }
         case 'cwh': { const H = []; GL.seen = new Set(); for (const e of (Array.isArray(d.list) ? d.list.slice(-150) : [])) { if (!e || typeof e !== 'object') continue; const m = glParse(e); if (!m || (m.i && GL.seen.has(m.i))) continue; if (m.i) GL.seen.add(m.i); H.push(m); }
           GL.msgs = H.sort((a, b) => (a.t || 0) - (b.t || 0)).slice(-150); if (st.open && st.tab === 'g' && !st.pick) render(); break; }
@@ -45479,12 +45503,13 @@ function playComic(done) {
       case 'leave': ROOM.peers.delete(String(d.sid)); if (st.open && st.tab === 'p' && !st.cur && !st.pick) render(); break;
       case 'pf': { const q = roomPeer(d.p); if (q && ROOM.peers.has(q.sid)) ROOM.peers.set(q.sid, q); break; }
       case 'cw': case 'cp': onMsg(d); break;
+      case 'lk': onLike(d); break;
       case 'cwh': onHist(d); break;
       case 'full': ROOM.full = true; if (st.open) render(); break; } }
 
   /* intercept the hub's incoming messages: chat is ours, everything else goes on to the game */
   try { const orig = window.advHubMsg;
-    if (typeof orig === 'function' && !orig.__tc) { const w = function (d) { if (d && (d.t === 'cw' || d.t === 'cp' || d.t === 'cwh')) { try { d.t === 'cwh' ? onHist(d) : onMsg(d); } catch (e) { console.warn('chat', e); } return; } return orig.apply(this, arguments); }; w.__tc = 1; window.advHubMsg = w; }
+    if (typeof orig === 'function' && !orig.__tc) { const w = function (d) { if (d && (d.t === 'cw' || d.t === 'cp' || d.t === 'cwh' || d.t === 'lk')) { try { d.t === 'cwh' ? onHist(d) : d.t === 'lk' ? onLike(d) : onMsg(d); } catch (e) { console.warn('chat', e); } return; } return orig.apply(this, arguments); }; w.__tc = 1; window.advHubMsg = w; }
   } catch (e) { console.warn('chat hook', e); }
 
   /* ---------- the popup card ---------- */
