@@ -40437,8 +40437,24 @@ const advBoxName = i => (ADV.S.boxMeta && ADV.S.boxMeta[i] && ADV.S.boxMeta[i].n
 const advBoxBg = i => { const k = advBoxMeta(i).b, B = ADV_PC_BIOMES[k]; return ADV_PC_BG[k] ? `url(${ADV_PC_BG[k]}) center bottom/cover no-repeat, ${B[2]}` : `linear-gradient(180deg, ${B[1]} 0%, ${B[2]} 100%)`; };
 /* move one stored Pokémon into another box (first free slot there) */
 function advBoxMove(i, to) { const S = ADV.S, p = S.box[i]; if (!p) return -1; S.box.splice(i, 1); delete p.bx; delete p.bs; const b = advBoxPlace(p, to); S.box.splice(i, 0, p); return b; }
+/* PC preview: Nature, IVs and EVs (and the resulting stats) under the Pokémon's portrait */
+function advPcInfo(p) { try { advFix(p); } catch (e) {}
+  const N = (typeof ADV_NAT !== 'undefined' && (ADV_NAT[p.nat] || ADV_NAT[0])) || ['Hardy'], keys = typeof ADV_IVK !== 'undefined' ? ADV_IVK : [['hp', 'HP'], ['atk', 'Atk'], ['def', 'Def'], ['spa', 'SpA'], ['spd', 'SpD'], ['spe', 'Spe']];
+  let st = null; try { st = advStats(p); } catch (e) {}
+  const SN = (() => { try { return ADV_STAT_NAME; } catch (e) { return { hp:'HP', atk:'Attack', def:'Defense', spa:'Sp. Atk', spd:'Sp. Def', spe:'Speed' }; } })();
+  let ivT = 0, evT = 0; const iv = k => Math.max(0, Math.min(31, (p.iv && p.iv[k]) | 0)), ev = k => Math.max(0, Math.min(252, (p.ev && p.ev[k]) | 0));
+  const mark = k => N[1] === k ? '<b class="up">▲</b>' : N[2] === k ? '<b class="dn">▼</b>' : '';
+  const head = keys.map(([k, l]) => `<th>${l}${mark(k)}</th>`).join('');
+  const ivs = keys.map(([k]) => { const v = iv(k); ivT += v; return `<td class="${v === 31 ? 'mx' : v >= 25 ? 'hi' : v <= 5 ? 'lo' : ''}">${v}</td>`; }).join('');
+  const evs = keys.map(([k]) => { const v = ev(k); evT += v; return `<td class="${v ? 'ev' : 'z'}">${v}</td>`; }).join('');
+  const sts = st ? keys.map(([k]) => `<td>${st[k]}</td>`).join('') : '';
+  return `<style>#advPanel .pcinfo{margin:6px 0 2px;padding:7px 8px;border-radius:10px;background:#ffffff0d;border:1px solid #ffffff1c}#advPanel .pcinfo .nat{font-size:13px}#advPanel .pcinfo .nat small{opacity:.8}#advPanel .pcinfo table{width:100%;border-collapse:collapse;margin-top:5px;text-align:center;font-size:12px}#advPanel .pcinfo th{font:700 10px system-ui;opacity:.7;padding:0 0 2px}#advPanel .pcinfo td{padding:2px 0;font-weight:700}#advPanel .pcinfo td.rl{text-align:left;font:700 10px system-ui;opacity:.7;width:30px}#advPanel .pcinfo .up{color:#ff7b7b;margin-left:1px}#advPanel .pcinfo .dn{color:#6fb3ff;margin-left:1px}#advPanel .pcinfo td.mx{color:#ffd166}#advPanel .pcinfo td.hi{color:#59e08f}#advPanel .pcinfo td.lo{color:#ff7b7b}#advPanel .pcinfo td.ev{color:#9fd0ff}#advPanel .pcinfo td.z{opacity:.35}#advPanel .pcinfo .tot{margin-top:4px;font-size:11px;opacity:.75}</style>`
+    + `<div class="pcinfo"><div class="nat">Nature: <b>${esc(N[0])}</b> <small>${N[1] ? `(+${esc(SN[N[1]] || N[1])}, −${esc(SN[N[2]] || N[2])})` : '(neutral)'}</small></div>`
+    + `<table><tr><th></th>${head}</tr><tr><td class="rl">IV</td>${ivs}</tr><tr><td class="rl">EV</td>${evs}</tr>${sts ? `<tr><td class="rl">Stat</td>${sts}</tr>` : ''}</table>`
+    + `<div class="tot">IV total ${ivT}/186 (${Math.round(ivT / 186 * 100)}%) · EV total ${evT}/510</div></div>`; }
 function advPcMon(i) { const S = ADV.S, p = S.box[i]; if (!p) return advPC(); const nb = advBoxCount(), used = advBoxLayout(), cnt = b => used.slice(b * ADV_BOX_SIZE, (b + 1) * ADV_BOX_SIZE).filter(Boolean).length; advPcStop();
   advPanel(`<h3>${esc(ROSTER[p.id].name)}${advMark(p)}${advGenderTag(p.g)} <small>Lv ${p.lv || '?'}</small></h3><div class="arow">${advPort(p.id)}<div class="grow"><small>In <b>${esc(advBoxName(p.bx || 0))}</b>${p.ab ? ' · ' + advAbTag(p.id, advAbOf(p)) : ''}</small></div></div>
+    ${advPcInfo(p)}
     <div class="acts" style="justify-content:flex-start;flex-wrap:wrap"><button class="ab go" data-take="1"${S.party.length >= 6 ? ' disabled' : ''}>⬆ Take into party</button>${S.party.length >= 6 ? '<small style="opacity:.7;align-self:center">Party is full</small>' : ''}</div>
     <b style="display:block;margin:8px 0 4px">📦 Move to box</b><div class="agrid">${Array.from({ length:nb }, (_, b) => `<button data-to="${b}"${b === p.bx || cnt(b) >= ADV_BOX_SIZE ? ' disabled' : ''} style="background:${advBoxBg(b)};text-shadow:0 1px 2px #000">${esc(advBoxName(b))}<br><small>${cnt(b)}/${ADV_BOX_SIZE}${b === p.bx ? ' · here' : ''}</small></button>`).join('')}</div>
     <div class="acts"><button class="ab go" data-x="1">Back</button></div>`, B => B.onclick = e => { const t = e.target.closest('button'); if (!t || t.disabled) return; SFX.click();
