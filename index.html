@@ -28163,7 +28163,7 @@ function koCheck(def) {
     return;
   }
   /* Online guest with multi-team: wait for host snap (do not end match early) */
-  if (netLive() && NET.role === 'guest' && game.match && (game.match.size || 1) > 1) {
+  if (netLive() && NET.role === 'guest' && game.match && (game.match.size || 1) > 1 && nextReserveIndex(def.isPlayer) >= 0) {   /* a reserve is coming (the host sends it); no reserve left = the match ends here too, instead of freezing */
     hitStop(0.12, def, def.lastHitBy);
     return;
   }
@@ -31576,18 +31576,18 @@ function bindConn(c) {
   c.on('open', () => { NET.on = true; netSend(Object.assign({ t:'hello' }, myNetInfo())); netStat(NET.ranked ? 'Connected. Starting…' : 'Connected — see room on the right'); SFX.perfect(); });
   c.on('data', onNet); c.on('close', () => netLost()); c.on('error', () => netLost());
 }
-function netLost() {
-  if (typeof advDuelLost === 'function' && ADV.duel && advDuelLost()) return;   /* Tower City duel */
+function netLost(why) {
+  if (typeof advDuelLost === 'function' && ADV.duel && advDuelLost(why)) return;   /* Tower City duel */
   if (SQUAD.on && !SQUAD.host) {
     const inBattle = game.multi && game.modeType === 'squad' && !game.multi.ended; netClose(true); sqClose(true);
     if (inBattle) { game.mode = 'over'; game.multi.ended = true; $('#overTitle').textContent = 'Host left'; $('#overText').textContent = ''; $('#overRewards').innerHTML = ''; setOverButtons([['Online lobby', () => { sqLeave(); }, 'go']]); $('#over').hidden = false; } else netStat('Host closed the room');
     return;
   }
   if (!NET.on && !NET.peer) return; const inMatch = game.modeType === 'online' && ['intro', 'battle', 'ko', 'paused'].includes(game.mode);
-  const rr = inMatch && NET.ranked ? rankApply('win') : null;
+  const rr = inMatch && NET.ranked ? rankApply('win') : null, quiet = why === 'silent';
   netClose(true);
-  if (inMatch) { game.mode = 'over'; $('#overTitle').textContent = 'Opponent left'; $('#overText').textContent = rr ? 'You win by default' : ''; $('#overRewards').innerHTML = rankResultHTML(rr); setOverButtons([['Online lobby', () => { showScreen('online'); renderOnline(); }, 'go'], ['Title screen', () => showScreen('title')]]); $('#over').hidden = false; }
-  else if (game.mode === 'over' && game.modeType === 'online') { $('#overText').textContent = 'Opponent left'; toast('Opponent left'); }
+  if (inMatch) { game.mode = 'over'; $('#overTitle').textContent = quiet ? 'Connection lost' : 'Opponent left'; $('#overText').textContent = (quiet ? 'Your opponent stopped responding (they may have quit, lost signal or closed the game). ' : 'Your opponent left the match. ') + (rr ? 'You win by default and your ranked win was counted.' : 'The match has ended and no result was recorded.'); $('#overRewards').innerHTML = rankResultHTML(rr); setOverButtons([['Online lobby', () => { showScreen('online'); renderOnline(); }, 'go'], ['Title screen', () => showScreen('title')]]); $('#over').hidden = false; }
+  else if (game.mode === 'over' && game.modeType === 'online') { $('#overText').textContent = 'Your opponent has left. The result above stands.'; toast('Opponent left'); setOverButtons([['Online lobby', () => { showScreen('online'); renderOnline(); }, 'go'], ['Title screen', () => showScreen('title')]]); }
   else netStat('Disconnected');
 }
 function onNet(m) {
@@ -37453,7 +37453,7 @@ function showResult() {
   else res = p.hp > 0 && f.hp <= 0 ? 'win' : p.hp <= 0 && f.hp <= 0 ? 'draw' : 'lose';
   const M = game.match;
   if (M && M.adv) { game.mode = 'over'; advRoundEnd(res); return; }
-  if (M && M.size > 1 && !surv.active && !M.rkl && !M.axd) {   /* Arcade teams: the reserves already came in during the fight (afterFaintSendNext), so the final KO ends the fight — re-running this block restarted it with fresh fainted flags forever */   /* Ranked Ladder (rkl) is one team battle: the reserves already came in during the fight, so the final KO decides it */
+  if (M && M.size > 1 && !surv.active && !M.rkl && !M.axd && !M.online) {   /* Online / duel team fights: the reserves come in DURING the fight too (afterFaintSendNext), so the final KO ends the match; this block restarted it with fresh teams forever */   /* Arcade teams: the reserves already came in during the fight (afterFaintSendNext), so the final KO ends the fight — re-running this block restarted it with fresh fainted flags forever */   /* Ranked Ladder (rkl) is one team battle: the reserves already came in during the fight, so the final KO decides it */
     const pLost = res !== 'win', oLost = res !== 'lose';
     if (pLost) M.yi++; if (oLost) M.oi++;
     if (M.yi < M.size && M.oi < M.size) {
@@ -42248,7 +42248,7 @@ const advIsFriend = pid => { try { return socState().friends.some(f => f.pid ===
 /* play time: every second the Tower is open and on screen — walking, menus and battles alike */
 setInterval(() => { try { if (ADV.S && !document.hidden && (ADV.onMap || ADV.B || ADV.ext) && !ADV.away) advRec().play += 1; } catch (e) {} }, 1000);
 function advHubProf() { const S = ADV.S; if (S.pubOff) return null; const all = [...S.party, ...S.box], c = advDexCount(); let pts = 0, rk = 0; try { pts = rankState().pts || 0; } catch (e) {} try { rk = window.advRkCode ? window.advRkCode() : 0; } catch (e) {}
-  return { rk, top:S.top || 0, dex:c.caught, shiny:all.filter(m => m.sh).length, alpha:all.filter(m => m.al).length, pts, play:Math.floor(advRec().play || 0), mon:Math.max(0, Math.floor(S.money || 0)) }; }   /* your team is shared with friends only, on request */
+  return { rk, top:S.top || 0, dex:c.caught, shiny:all.filter(m => m.sh).length, alpha:all.filter(m => m.al).length, pts, play:Math.floor(advRec().play || 0), mon:Math.max(0, Math.floor(S.money || 0)), tok:Math.max(0, Math.min(1e7, ((S.axd && S.axd.cd && S.axd.cd.tok) | 0))) }; }   /* your team is shared with friends only, on request. tok = arcade tokens (the GM tool watches money and token jumps) */
 function advHubSend(o) { try { if (HUB.ws && HUB.ws.readyState === 1) HUB.ws.send(JSON.stringify(o)); } catch (e) {} }
 /* ================= FOLLOWER SHOWS ITS SPECIAL FORM =================
    The first Pokémon in your party walks behind you. If it holds its own Mega Stone or signature item (Meteorite, Red / Blue Orb, Rusted Sword / Shield,
@@ -46094,11 +46094,36 @@ function playComic(done) {
     $('#overTitle').textContent = res === 'win' ? 'You win!' : res === 'lose' ? 'You lose' : 'Draw'; $('#overText').textContent = `Duel vs ${them}`;
     setOverButtons([['Rematch', () => { NET.rematch.me = true; netSend({ t:'rematch' }); $('#overText').textContent = 'Waiting for ' + them + '\u2026'; netRematchCheck(); }, 'go'], ['Back to Tower City', () => leave()]]);
     $('#overRewards').innerHTML = `<div class="rm">${esc2(prof.name || 'You')} vs ${esc2(them)}</div>`; $('#over').hidden = false; };
-  window.advDuelLost = function () {   /* the other player's connection dropped */
-    const d = ADV.duel; if (!d) return false;
-    if (game.match && game.match.duel) { clearInterval(d.tm); try { netClose(true); } catch (e) {} game.mode = 'over'; $('#overTitle').textContent = 'Opponent left'; $('#overText').textContent = '';
+  window.advDuelLost = function (why) {   /* the other player's connection dropped */
+    const d = ADV.duel; if (!d) return false; const quiet = why === 'silent';
+    if (game.match && game.match.duel) { clearInterval(d.tm); const done = game.mode === 'over'; try { netClose(true); } catch (e) {}
+      if (done) { $('#overText').textContent = `${d.name} has left. The result above stands.`; setOverButtons([['Back to Tower City', () => leave(), 'go']]); $('#over').hidden = false; return true; }   /* the fight was already decided: keep the result on screen */
+      game.mode = 'over'; $('#overTitle').textContent = quiet ? 'Connection lost' : 'Opponent left';
+      $('#overText').textContent = (quiet ? `${d.name} stopped responding (they may have quit, lost signal or closed the game). ` : `${d.name} left the duel. `) + 'The duel has ended and no result was recorded.';
       $('#overRewards').innerHTML = ''; setOverButtons([['Back to Tower City', () => leave(), 'go']]); $('#over').hidden = false; return true; }
     drop(d.name + ' left the duel'); return true; };
+})();
+</script>
+<script id="pvpguard">
+/* ONLINE / DUEL SAFETY NET: a tiny heartbeat both ways while connected. If the opponent goes completely silent in a match (app closed, signal lost, phone locked)
+   we first warn, then after 30 s end the match with a clear message instead of freezing. Only active once the opponent has sent a heartbeat (older versions don't). */
+(function () {
+  'use strict';
+  if (window.__pvpGuard) return; window.__pvpGuard = true;
+  const _on = window.onNet;
+  if (typeof _on === 'function') window.onNet = function (m) {
+    try { if (m && m.t) { if (m.t === 'hello') NET.hbSeen = false; NET.rxT = performance.now(); if (m.t === 'hb') { NET.hbSeen = true; return; } } } catch (e) {}
+    return _on.apply(this, arguments); };
+  setInterval(() => { try {
+    if (!(NET.on && NET.conn && NET.conn.open)) { NET.hbSeen = false; NET.rxT = 0; NET._warn = false; return; }
+    netSend({ t:'hb' });
+    const inMatch = game.modeType === 'online' && game.match && ['intro', 'battle', 'ko', 'paused'].includes(game.mode);
+    if (!inMatch || !NET.hbSeen || !NET.rxT) { NET._warn = false; return; }
+    const quiet = performance.now() - NET.rxT;
+    if (quiet > 30000) { NET._warn = false; netLost('silent'); }
+    else if (quiet > 7000) { if (!NET._warn) { NET._warn = true; try { toast('Connection to your opponent is unstable…'); } catch (e) {} } }
+    else NET._warn = false;
+  } catch (e) {} }, 1000);
 })();
 </script>
 <script id="arcade-fight">
