@@ -42256,8 +42256,8 @@ const ADV_QC = ['Hi! 👋', 'Nice team!', 'Want to trade?', 'Want to battle?', '
 const ADV_EMOTES = { wave:'👋', heart:'❤️', laugh:'😂', battle:'⚔️', shiny:'✨', gg:'🤝', wow:'😮', sad:'😢' };
 const ADV_EL = () => ADV_EL.e || (ADV_EL.e = $('#adv'));
 const advInCity = () => { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || ADV_EL().hidden) return false; if (m._tc === undefined) Object.defineProperty(m, '_tc', { value:/^Tower City/i.test(m.name || ''), writable:true, enumerable:false }); return m._tc; };
-const ADV_HUB_PLACES = { gf:'Ground Floor', center:'Pokémon Center', mart:'PokéMart', sanct:'Memory Sanctuary', arcade:'Arcade' };
-const advHubPlace = () => { try { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || ADV_EL().hidden) return ''; if (m._hp === undefined) { const n = String(m.name || ''); Object.defineProperty(m, '_hp', { value:m.id === 'memsanct' ? 'sanct' : (m.id === 'tog_trainhouse' || /training\s*house/i.test(n)) ? 'arcade' : /^Tower City/i.test(n) ? '' : /pok[eé]mon\s*cent(er|re)/i.test(n) ? 'center' : /pok[eé]\s*mart/i.test(n) ? 'mart' : /ground\s*floor/i.test(n) ? 'gf' : '', writable:true, enumerable:false }); } return m._hp; } catch (e) {} return ''; };
+const ADV_HUB_PLACES = { gf:'Ground Floor', center:'Pokémon Center', mart:'PokéMart', sanct:'Memory Sanctuary', arcade:'Arcade', arcadec:'Arcade Center' };
+const advHubPlace = () => { try { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || ADV_EL().hidden) return ''; if (m._hp === undefined) { const n = String(m.name || ''); Object.defineProperty(m, '_hp', { value:m.id === 'tog_arcade' ? 'arcadec' : m.id === 'memsanct' ? 'sanct' : (m.id === 'tog_trainhouse' || /training\s*house/i.test(n)) ? 'arcade' : /^Tower City/i.test(n) ? '' : /pok[eé]mon\s*cent(er|re)/i.test(n) ? 'center' : /pok[eé]\s*mart/i.test(n) ? 'mart' : /ground\s*floor/i.test(n) ? 'gf' : '', writable:true, enumerable:false }); } return m._hp; } catch (e) {} return ''; };
 const advInHub = () => advInCity() || !!advHubPlace();   /* the Tower City plaza, or one of the four meeting places */
 function advHubPid() { try { socState(); } catch (e) {} if (!prof.pid) { prof.pid = Math.random().toString(36).slice(2, 10).toUpperCase(); } return prof.pid; }   /* same as your friend code */
 const advIsFriend = pid => { try { return socState().friends.some(f => f.pid === pid); } catch (e) { return false; } };
@@ -45431,6 +45431,7 @@ function playComic(done) {
   function roomInfo() {   /* the chat room of the place you are standing in (null = none, or Tower City, which has its own plaza chat) */
     try { const A = ADV, m = A && A.m; if (!m || !A.S || A.ext) return null; const dv = document.getElementById('adv'); if (dv && dv.hidden) return null;
       const nm = String(m.name || ''); if (/^Tower City/i.test(nm)) return null;
+      if (m.id === 'tog_arcade') return { id:'arcadec', label:'Arcade Center', tab:'Arcade', at:'in the Arcade Center' };
       if (m.id === 'memsanct') return { id:'sanct', label:'Memory Sanctuary', tab:'Sanctuary', at:'in the Memory Sanctuary' };
       if (m.id === 'tog_trainhouse' || /training\s*house/i.test(nm)) return { id:'arcade', label:'Arcade', tab:'Arcade', at:'in the Arcade' };   /* the Training House: arcade cabinets + the Arcade Kid */
       if (/pok[eé]mon\s*cent(er|re)/i.test(nm)) return { id:'center', label:'Pokémon Center', tab:'Center', at:'in the Pokémon Center' };
