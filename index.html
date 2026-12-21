@@ -46427,7 +46427,7 @@ function playComic(done) {
       const r = _nb.apply(this, arguments); if (was) { try { const o = $('#online'); if (o) o.hidden = true; } catch (e) {} } return r; }; w.__axd = 1; window.advNetBack = w; } }
 
   window.advArcadeOpen = menu;
-  window.__axdTest = { FIGHTERS, ST, PAD, movesOfF };
+  window.__axdTest = { FIGHTERS, ST, PAD, movesOfF, stage:applyStage, faceX, live };
 })();
 </script>
 <script id="arcade-mode">
@@ -47794,11 +47794,17 @@ function playComic(done) {
       const r = _r.apply(this, arguments);
       try { const T = STx();
         if (T.rw >= 1 || T.ro >= 1) {   /* the fight is decided (one round = one fight; a replayed draw does not pay) */
-          const win = T.rw >= 1 && T.ro < 1, perfect = win && !!T.flaw && T.ro === 0, clear = win && (T.i | 0) >= 3, dk = (game.ai && game.ai.diff) || (window.arcDiffFor ? window.arcDiffFor((T.i | 0)) : 'normal'), mul = DIFFX[dk] || 1, n = Math.max(1, Math.round(((win ? WIN : LOSE) + (perfect ? PERFECT : 0) + (clear ? CLEAR : 0)) * mul)), g = grant(n); save();
+          const win = T.rw >= 1 && T.ro < 1, perfect = win && !!T.flaw && T.ro === 0, clear = win && (T.i | 0) >= 3, fb = dailyBonus('first'), dk = (game.ai && game.ai.diff) || (window.arcDiffFor ? window.arcDiffFor((T.i | 0)) : 'normal'), mul = DIFFX[dk] || 1, n = Math.max(1, Math.round(((win ? WIN : LOSE) + (perfect ? PERFECT : 0) + (clear ? CLEAR : 0)) * mul)), g = grant(n); save();
           const el = document.getElementById('overRewards');
-          if (el) el.insertAdjacentHTML('beforeend', `<div class="rm" style="font-size:15px;color:#ffd27a">🪙 +${g} token${g === 1 ? '' : 's'} · ${dk} ×${mul}${perfect ? ' (flawless bonus included)' : ''}${clear ? ' (all-clear bonus included)' : ''} · balance ${tok()}${g < n ? ' · daily limit reached' : ''}</div>`); } }
+          if (el) el.insertAdjacentHTML('beforeend', `<div class="rm" style="font-size:15px;color:#ffd27a">🪙 +${g} token${g === 1 ? '' : 's'} · ${dk} ×${mul}${perfect ? ' (flawless bonus included)' : ''}${clear ? ' (all-clear bonus included)' : ''} · balance ${tok()}${g < n ? ' · daily limit reached' : ''}</div>`);
+          if (el && fb) el.insertAdjacentHTML('beforeend', '<div class="rm" style="font-size:15px;color:#7dffb0">🎁 First fight of the day: +1 free pack! (Pack Dealer)</div>'); } }
       catch (e) { console.warn(e); }
       return r; }; w.__axp = 1; window.axdResult = w; } }
+
+  { const _g = window.advGoal; if (typeof _g === 'function' && !_g.__axp) { const w = function () {
+      const r = _g.apply(this, arguments);
+      try { const G = ADV.S && ADV.S.goals; if (G && G.bonus && dailyBonus('goals')) setTimeout(() => { try { toast('🎁 All Daily Goals done: +1 free pack! (Arcade → Pack Dealer)'); } catch (e) {} }, 3200); } catch (e) {}
+      return r; }; w.__axp = 1; window.advGoal = w; } }
 
   /* ---------- the card pool ---------- */
   let POOL = null;
@@ -47828,10 +47834,14 @@ function playComic(done) {
     const have = c.owned[k] | 0, g = gradeOfCard(k), cap = k[0] === 'i' ? 3 : 1;
     if (have < cap) { c.owned[k] = have + 1; return { k, g, st:have ? 'copy' : 'new' }; }
     const t = DUP[g]; c.sh = (c.sh | 0) + t; return { k, g, st:'dup', t }; }
-  /* FREE packs: 1 every 6 hours, up to 4 stored (= 4 a day, twice the 2 a day of Pokémon TCG Pocket); tokens earned in fights are on top of that */
-  const FREE_MAX = 4, FREE_EVERY = 6 * 3600 * 1000;
+  /* FREE packs, like Pokémon TCG Pocket: 1 every 12 hours, up to 2 stored. On top of that: +1 for the first Arcade fight of the day and +1 for finishing all the Daily Goals (those two arrive as "gift packs"); tokens earned in fights are extra */
+  const FREE_MAX = 2, FREE_EVERY = 12 * 3600 * 1000;
+  const dayKey = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+  function dailyBonus(kind) { const c = CDx(); if (!c) return false; const dk = dayKey(); if (!c.fd || c.fd.day !== dk) c.fd = { day:dk }; if (c.fd[kind]) return false; c.fd[kind] = 1; c.gp = (c.gp | 0) + 1; save(); return true; }
+  window.axcDailyBonus = dailyBonus;
+  window.axpGrant = grant;
   function freeState(c) { const now = Date.now(); if (!c.fp) c.fp = { t:now, n:2 };
-    if (c.fp.n >= FREE_MAX) { c.fp.n = FREE_MAX; c.fp.t = now; }
+    if (c.fp.n >= FREE_MAX) { c.fp.t = now; }   /* never take away packs a player already stored under the old 4-pack rule */
     else { const k = Math.floor((now - c.fp.t) / FREE_EVERY); if (k > 0) { c.fp.n = Math.min(FREE_MAX, c.fp.n + k); c.fp.t = c.fp.n >= FREE_MAX ? now : c.fp.t + k * FREE_EVERY; } }
     return { n:c.fp.n, next:c.fp.n >= FREE_MAX ? 0 : Math.max(0, c.fp.t + FREE_EVERY - now) }; }
   const fmtT = ms => { const m = Math.ceil(ms / 60000); return Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm'; };
@@ -47922,7 +47932,7 @@ function playComic(done) {
         `<div class="info"><h3>Arcade Card Pack</h3><div class="note">5 cards: heroes, item cards and rare tool cards (Mega Stone, Z-Crystal). At least 1 Pseudo-Legendary or better in every pack.</div>` +
         `<div class="rt">${Object.keys(RATES).map(k => `<i style="background:${GC[k]}"></i><span style="color:${GC[k]}">${GN[k]}</span><span>${RATES[k]}%</span>`).join('')}</div>` +
         `<div class="note">${left <= 1 ? '⭐ Your next pack is guaranteed to hold a Legendary or Mythical card!' : `A Legendary or Mythical card is guaranteed within ${left} packs.`}</div>` +
-        (() => { const f = freeState(c); return `<button class="go big" data-a="free" ${f.n ? '' : 'disabled'}>🎁 Free pack · ${f.n}/${FREE_MAX}${f.n < FREE_MAX ? ' · next in ' + fmtT(f.next) : ''}</button>`; })() +
+        (() => { const f = freeState(c); return `<button class="go big" data-a="free" ${f.n ? '' : 'disabled'}>🎁 Free pack · ${f.n}/${FREE_MAX}${f.n < FREE_MAX ? ' · next in ' + fmtT(f.next) : ''}</button><div style="font:700 11px/1.35 system-ui;color:#c9c6e8;margin:5px 0 2px">One free pack every 12 hours (keeps up to 2). Bonus packs today: ${(c.fd && c.fd.day === dayKey() && c.fd.first) ? '✅' : '⬜'} first Arcade fight · ${(c.fd && c.fd.day === dayKey() && c.fd.goals) ? '✅' : '⬜'} all Daily Goals done. Bonus packs show below as gift packs.</div>`; })() +
         `<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="go big" data-a="buy" ${t >= COST ? '' : 'disabled'}>Open ×1 · ${COST} 🪙</button><button class="go big" data-a="buy10" ${t >= COST10 ? '' : 'disabled'}>Open ×10 · ${COST10} 🪙 <small style="font:800 11px system-ui">(10% off)</small></button></div>` +
         ((c.gp | 0) > 0 ? `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button class="go" data-a="gift1">🎁 Gift pack ×1 (${c.gp | 0} left)</button><button class="go" data-a="gift10" ${(c.gp | 0) >= 10 ? '' : 'disabled'}>🎁 Gift packs ×10</button></div>` : '') +
         `<div class="note">${t >= COST ? '' : `You need ${COST - t} more token${COST - t === 1 ? '' : 's'}. `}Earn tokens by playing the Arcade: win +${WIN}, lose +${LOSE}, flawless win +${PERFECT}, clearing all 3 fights +${CLEAR}. Pay depends on difficulty: Easy ×0.5, Normal ×1, Hard ×1.5, Nightmare ×2 (max ${DAILY} a day). Duplicates turn into 🔷 shards (Normal ${DUP.normal}, Pseudo ${DUP.pseudo}, Legendary ${DUP.legend}, Mythical ${DUP.mythic}); spend shards on the exact card you want with Craft.</div></div></div>`;
@@ -48087,6 +48097,7 @@ function playComic(done) {
   function hello() { send({ t:'hello', v:1, name:myName(), deck:S.me }); }
   function onData(m) {
     if (!m || typeof m !== 'object') return;
+    if (window.axoRoute && window.axoRoute(m, S.started)) return;   /* the fight itself (step 2) */
     if (m.t === 'hello') { const d = cleanDeck(m.deck); if (!d) { send({ t:'reject', why:'Your deck is not valid' }); S.msg = 'The other player\'s deck is not valid'; S.them = null; return render(); }
       S.them = { name:String(m.name || 'Rival').slice(0, 16), deck:d }; S.scr = 'lobby'; S.msg = ''; S.rdyMe = S.rdyThem = false; if (S.role === 'host') hello(); return render(); }
     if (m.t === 'reject') { S.msg = String(m.why || 'Rejected').slice(0, 60); S.rdyMe = false; return render(); }
@@ -48139,7 +48150,7 @@ function playComic(done) {
     else if (S.scr === 'lobby' || S.scr === 'go') {
       const go = S.scr === 'go', t = S.them || { name:'Rival' };
       h = top('🌐 ' + (go ? 'Both ready!' : 'Room ' + esc(S.code))) + `<div class="cols"><div class="box"><div class="lbl">${esc(myName())} (you) ${S.rdyMe ? '<span class="ok">✔ ready</span>' : ''}</div>${deckHTML(S.me)}</div><div class="box"><div class="lbl">${esc(t.name)} ${S.rdyThem ? '<span class="ok">✔ ready</span>' : ''}</div>${deckHTML(S.them && S.them.deck)}</div></div>` +
-        (go ? `<div class="box st"><b>The fight is not built yet</b> — this version only checks the connection and decks (step 1 of 3). You can leave now.</div>` : `<div class="row" style="justify-content:center"><button class="${S.rdyMe ? 'on' : 'go'}" data-o="ready">${S.rdyMe ? 'Cancel ready' : '✔ Ready'}</button></div><div class="st">${S.rdyMe && !S.rdyThem ? 'Waiting for the other player…' : 'Both players press Ready to start'}</div>`) + msg;
+        (go ? `<div class="box st"><b>Starting the fight…</b> (1 vs 1 with the first hero of each deck)</div>` : `<div class="row" style="justify-content:center"><button class="${S.rdyMe ? 'on' : 'go'}" data-o="ready">${S.rdyMe ? 'Cancel ready' : '✔ Ready'}</button></div><div class="st">${S.rdyMe && !S.rdyThem ? 'Waiting for the other player…' : 'Both players press Ready to start'}</div>`) + msg;
     }
     ov.innerHTML = h; const i = ov.querySelector('#axoCode'); if (i && S._code) i.value = S._code; }
   function openUI() { if (!A()) return; try { document.getElementById('axc').classList.remove('on'); } catch (e) {} S.scr = 'menu'; S.msg = ''; ov.classList.add('on'); render(); }
@@ -48152,6 +48163,8 @@ function playComic(done) {
   const axc = document.getElementById('axc');
   if (axc) { const add = () => { const f = axc.querySelector('[data-a="fight"]'); if (f && !axc.querySelector('[data-a="online"]')) { const b = document.createElement('button'); b.className = 'go'; b.dataset.a = 'online'; b.textContent = '🌐 Online'; b.style.marginTop = '6px'; f.insertAdjacentElement('afterend', b); } };
     new MutationObserver(add).observe(axc, { childList:true }); axc.addEventListener('click', e => { const b = e.target.closest('[data-a="online"]'); if (b) { e.stopPropagation(); e.preventDefault(); openUI(); } }, true); add(); }
+  window.axoAfter = function () { S.started = false; S.rdyMe = S.rdyThem = false; window.axoSession = null; if (S.conn && S.conn.open && S.them) { S.scr = 'lobby'; S.msg = ''; } else { S.scr = 'menu'; S.msg = 'The other player left'; } ov.classList.add('on'); render(); };
+  window.axoLeave = function () { try { if (S.conn) send({ t:'bye' }); } catch (e) {} teardown(); ov.classList.remove('on'); };
   window.__axoTest = { S, cleanDeck, onData, render, openUI };
 })();
 </script>
@@ -48412,6 +48425,95 @@ function playComic(done) {
 
 
 
+<script id="arcade-online2">
+/* ARCADE ONLINE, STEP 2+3 (first slice): hero 1 of each deck fights 1 vs 1 over the room-code connection, then a shared result and tokens (+3 win / +1 lose).
+   It reuses the Pokémon online fight sync (NET: both screens simulate, the host settles hits / KOs and sends snapshots) and only adds the Arcade look and rules on top.
+   Not in this slice: team swaps, Mega Stone, Z-Crystal, item cards. */
+(function () {
+  'use strict';
+  if (window.__axo2) return; window.__axo2 = true;
+  const T = () => window.__axdTest, STt = () => T().ST;
+  const NETT = { ready:1, go:1, in:1, snap:1, ko:1, timeup:1, hz:1, emo:1, field:1 };
+  const ARENA_OK = ['stadium', 'gym', 'basalt', 'grove', 'dunes'];
+  const myName = () => String((window.prof && prof.name) || 'Trainer').slice(0, 16);
+  const AF = () => window.__axoFight;
+  const info = (name, id) => ({ name, av:'red', team:[id], items:{ [id]:'' }, moves:{ [id]:((typeof ARC_SETS !== 'undefined' && ARC_SETS[id]) || []).filter(k => MOVES[k]) }, pts:0, lb:'', pid:'', shiny:[], adv:{} });
+
+  /* the 4 moves both screens use: the Arcade sets */
+  { const _mm = window.netMoveMap; if (typeof _mm === 'function' && !_mm.__axo) { const w = function (inf, team) { if (AF() && AF().live) { const o = {}; for (const id of (team || [])) { const L = ((typeof ARC_SETS !== 'undefined' && ARC_SETS[id]) || []).filter(k => MOVES[k]).slice(0, 4); o[id] = L.length ? L : ROSTER[id].moves.slice(0, 4); } return o; } return _mm.apply(this, arguments); }; w.__axo = 1; window.netMoveMap = w; } }
+  /* every match created while the online arcade fight is starting carries the Arcade flags from the first frame */
+  { const _bm = window.beginMatch; if (typeof _bm === 'function' && !_bm.__axo) { const w = function () { if (AF() && AF().live && game.match) { game.match.axd = true; game.match.arc = true; game.match.axo2 = true; game.match.cpu = false; } return _bm.apply(this, arguments); }; w.__axo = 1; window.beginMatch = w; } }
+
+  /* messages from axo's connection while a fight is on */
+  window.axoRoute = function (m, started) {
+    if (!started || !m) return false;
+    if (m.t === 'axgo') { if (!AF() || AF().began) return true; try { run(m.m); } catch (e) { console.warn('axo go', e); fail('Could not start the fight'); } return true; }
+    if (m.t === 'bye') { if (AF() && AF().began && game.match && game.match.axo2 && game.mode !== 'over') oppLeft(); return true; }
+    if (NETT[m.t] && AF()) { try { onNet(m); } catch (e) { console.warn('axo net', e); } return true; }
+    return false; };
+
+  window.addEventListener('axo-start', e => { const s = e.detail; if (!s || !s.them || !s.me) return;
+    try {
+      const myId = s.me.deck.heroes[0].slice(2), thId = s.them.deck.heroes[0].slice(2);
+      if (!ROSTER[myId] || !ROSTER[thId]) return fail('Unknown hero in a deck');
+      NET.on = true; NET.role = s.role; NET.conn = s.conn; NET.code = s.code; NET.ranked = false; NET.lobbyWait = false; NET.readyMe = NET.readyThem = NET.goR = -1; NET.round = 0; NET.rematch = {}; NET.sendQ = 0; NET.remote = null;
+      NET.rules = Object.assign({}, NET.rules, { size:1, fmt:'one', mega:false, z:false, dmax:false, per:'team', items:false, switch:false, timer:99, cpu:false });
+      NET.them = info(s.them.name, thId);
+      window.__axoFight = { s, myId, thId, live:false, began:false, left:false };
+      try { s.conn.on('close', () => { if (AF() && AF().began && game.match && game.match.axo2 && game.mode !== 'over') oppLeft(); }); } catch (er) {}
+      if (s.role === 'host') {
+        const aks = ARENA_OK.filter(k => ARENAS[k] && !ARENAS[k].league && !ARENAS[k].skyOnly && !ARENAS[k].waterArena), ak = aks[Math.floor(Math.random() * aks.length)] || 'stadium';
+        const m = { t:'start', ak, weather:'', hz:'', host:info(myName(), myId), guest:info(s.them.name, thId), size:1, fmt:'one', rules:NET.rules, mid:'', duel:0 };
+        s.send({ t:'axgo', m }); run(m); }
+    } catch (er) { console.warn('axo start', er); fail('Could not start the fight'); } });
+
+  function fail(msg) { try { toast('⚠ ' + msg); } catch (e) {} cleanup(); try { if (window.axoAfter) window.axoAfter(); } catch (e) {} }
+
+  function run(m) {
+    const F = AF(); if (!F) return; F.began = true; F.live = true;
+    const ov = document.getElementById('axo'); if (ov) ov.classList.remove('on');
+    const ST = STt(); ST.on = true; ST.up = false; ST.team = null; ST.rw = 0; ST.ro = 0; ST.axp = ST.axo = undefined; ST.you = F.myId;
+    document.body.classList.add('towerNet', 'axd'); ADV.ext = 'axd'; ADV.onMap = false; { const a = document.getElementById('adv'); if (a) a.hidden = true; }
+    try { advPanelClose(); } catch (e) {} try { advMsgClose(); } catch (e) {}
+    settings.autoBattle = false; try { autoBattleSync(); } catch (e) {}
+    try { goFullscreen(); } catch (e) {}
+    netBegin(m);
+    game.lock = true; game.timeLeft = 99;
+    try { T().stage(); } catch (e) { console.warn('axo stage', e); }
+    const p = game.player, f = game.foe; if (p && f) { p.pos.set(-5, 0, 0); f.pos.set(5, 0, 0); T().faceX(p, f); T().faceX(f, p); }
+    try { cam.snap = true; } catch (e) {}
+    const ai = game.ai; if (ai && ai.update) { const u0 = ai.update.bind(ai); ai.update = function (dt) { const r = u0(dt); if (T().live()) { r.mz = 0; const Fo = game.foe; if (Fo) { Fo.pos.z = 0; if (Fo.state !== 'attack' && Fo.state !== 'dodge' && Fo.state !== 'ulting') T().faceX(Fo, game.player); } } return r; }; }
+    try { banner('FIGHT', '#ffd54a', 1.3); } catch (e) {}
+    try { toast('🌐 ' + (ROSTER[F.myId] ? ROSTER[F.myId].name : F.myId) + ' vs ' + (ROSTER[F.thId] ? ROSTER[F.thId].name : F.thId)); } catch (e) {}
+  }
+
+  function cleanup() {
+    window.__axoFight = null;
+    try { NET.on = false; NET.conn = null; NET.remote = null; NET.role = null; } catch (e) {}
+    try { game.modeType = 'single'; } catch (e) {}
+    try { STt().on = false; } catch (e) {}
+    document.body.classList.remove('towerNet', 'axd', 'arcT');
+    try { document.getElementById('over').hidden = true; } catch (e) {}
+    try { advNetBack(); } catch (e) {}
+  }
+
+  function showEnd(res, why) {
+    game.mode = 'over'; const win = res === 'win', draw = res === 'draw', n = win ? 3 : 1, F = AF(); let g = 0;
+    try { if (!draw && window.axpGrant) g = window.axpGrant(n); } catch (e) {}
+    const rival = (F && F.s && F.s.them && F.s.them.name) || 'Rival';
+    try { SFX[win ? 'win' : 'deny'] && SFX[win ? 'win' : 'deny'](); } catch (e) {}
+    $('#overTitle').textContent = draw ? 'Draw' : win ? (why ? 'You win!' : 'K.O.! You win') : 'K.O.! You lose';
+    $('#overText').textContent = why || ('Online fight vs ' + rival);
+    setOverButtons([['Back to the room', () => { cleanup(); try { if (window.axoAfter) window.axoAfter(); } catch (e) {} }, 'go'], ['Back to Tower City', () => { cleanup(); try { if (window.axoLeave) window.axoLeave(); } catch (e) {} }]]);
+    $('#overRewards').innerHTML = draw ? '<div class="rm" style="font-size:16px">No tokens for a draw</div>' : `<div class="rm" style="font-size:22px">🪙 +${g} token${g === 1 ? '' : 's'}${g < n ? ' (daily limit reached)' : ''}</div>`;
+    $('#over').hidden = false; }
+
+  function oppLeft() { const F = AF(); if (!F || F.left) return; F.left = true; showEnd('win', 'The other player left the match'); }
+
+  /* the Arcade result screen is replaced for online fights (this wrapper sits outside the token one, so the normal Arcade pay is skipped) */
+  { const _r = window.axdResult; if (typeof _r === 'function' && !_r.__axo2) { const w = function (res) { if (game.match && game.match.axo2) { showEnd(res); return; } return _r.apply(this, arguments); }; w.__axo2 = 1; window.axdResult = w; } }
+})();
+</script>
 <script id="offline-market">
 (() => {
   async function mktCall(path, body) {
