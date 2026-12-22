@@ -49305,7 +49305,7 @@ function playComic(done) {
 /* ======================================================================================================================
    CHRISTMAS EVENT  (until Dec 31, by the player's clock; GMs always see it and own every reward from the start)
    - Christmas Candy lies on every Tower floor (fresh each day, DAILY CAP below) and drops 5 per won casual duel against Tower City's roaming trainers.
-   - Santa (Tower City) trades candy: one costume per trainer 100 each (any player can buy any), Mega Stone Optional Box 80, Gold Bottle Cap 80, mounts 300 each, small rewards.
+   - Santa (Tower City) trades candy: one costume per trainer 100 each (any player can buy any, each is worn only by its own trainer), Mega Stone Optional Box 80, Gold Bottle Cap 80, mounts 300 each, small rewards.
    - Tune everything in XM below.
    ====================================================================================================================== */
 (() => {
@@ -49334,9 +49334,9 @@ function playComic(done) {
   const _ml = window.advMountLoad; window.advMountLoad = function (id) { if (MNT.some(r => r[0] === id)) return mountLoad(id); return _ml.apply(this, arguments); };
   ADV_OUTFIT_IMG.xmas = SHEET; ADV_OUTFIT_KEYS.xmas = KEYS;   /* old single 'xmas' outfit: only kept so old saves still draw; it is swapped for the new per-trainer costumes below */
   const heroName = k => { const h = ADV_HEROES.find(x => (x.h || x.k) === k || x.k === k); return h ? h.name : k === 'santa' ? 'Santa Claus' : k; };
-  KEYS.forEach((k, row) => { const id = 'xm_' + k, rows = { length:KEYS.length, indexOf:() => row, includes:() => true };   /* every trainer may wear every costume: any trainer maps to this costume's row */
+  KEYS.forEach((k, row) => { const id = 'xm_' + k, rows = { length:KEYS.length, indexOf:() => row, includes:x => k === 'santa' || x === k };   /* each costume is worn by its own trainer only (Hilda sees Xmas Hilda, never Xmas Red) */
     ADV_OUTFIT_IMG[id] = SHEET; ADV_OUTFIT_KEYS[id] = rows;
-    ADV_OUTFITS[id] = { n:'Xmas ' + heroName(k), ic:'🎄', d:'A Christmas costume (' + heroName(k) + '). Any trainer can wear it. Trade ' + XM.costume + ' Christmas Candy to Santa in Tower City (event until Dec 31).', price:0, evt:1 }; });
+    ADV_OUTFITS[id] = { n:'Xmas ' + heroName(k), ic:'🎄', d:'The Christmas costume of ' + heroName(k) + '. Only ' + heroName(k) + ' can wear it. Trade ' + XM.costume + ' Christmas Candy to Santa in Tower City (event until Dec 31).', price:0, evt:1 }; });
   ADV_ITEMS.xmascandy = ['Christmas Candy', 0];
   try { ADV_IDESC.xmascandy = 'Festive candy found on Tower floors and won from casual duels in Tower City. Trade it to Santa in Tower City for the Christmas costume, a Mega Stone Optional Box and more.'; } catch (e) {}
   try { ADV_GEM_ICON.xmascandy = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M6 12c3-6 10-8 16-5l-2 4c-4-2-9-1-11 3z" fill="#fff"/><path d="M8 9l3 2M12 7l2 3M17 6l1 3" stroke="#e11d48" stroke-width="3" stroke-linecap="round"/><path d="M6 12c-1 2-1 4 0 6" stroke="#e11d48" stroke-width="3" fill="none"/><circle cx="23" cy="21" r="7" fill="#e11d48"/><path d="M17 21h12" stroke="#fff" stroke-width="2.5"/><path d="M23 14v14" stroke="#fff" stroke-width="2.5"/><path d="M15 17l-5-3 1 6z M31 17l5-3-1 6z" fill="#16a34a" transform="translate(-1 6) scale(.8)"/></svg>'); } catch (e) {}
@@ -49399,7 +49399,7 @@ function playComic(done) {
   function buyCostume() {
     const O = advOutfitsOf(), has = k => O.own.includes('xm_' + k), cards = KEYS.map(k => { const h = ADV_HEROES.find(x => (x.h || x.k) === k), face = h ? `<img src="${advFace(h)}" alt="" style="width:46px;height:46px;object-fit:contain" onerror="this.style.visibility='hidden'">` : '<span style="font-size:34px;line-height:46px">🎅</span>';
       return `<button class="ab${has(k) ? '' : ' go'}" data-c="${k}" style="display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px">${face}<small>${esc(heroName(k))}</small><small>${has(k) ? '✓ Owned' : '🍬 ' + XM.costume}</small></button>`; }).join('');
-    advPanel(`<h3>🎄 Christmas costumes</h3><p style="font-size:13px;color:#ccc">You have <b>🍬 ${candy()}</b>. ${XM.costume} candy each. Any trainer can wear any costume. Wear them in the Wardrobe.</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;max-height:56vh;overflow-y:auto">${cards}</div><div class="acts"><button class="ab" data-x="1">Back</button></div>`,
+    advPanel(`<h3>🎄 Christmas costumes</h3><p style="font-size:13px;color:#ccc">You have <b>🍬 ${candy()}</b>. ${XM.costume} candy each. Every trainer has their own costume: buy the ones you want and wear each in that trainer's Wardrobe.</p><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;max-height:56vh;overflow-y:auto">${cards}</div><div class="acts"><button class="ab" data-x="1">Back</button></div>`,
       B => { B.onclick = e => { const t = e.target.closest('button'); if (!t) return; if (t.dataset.x) { advPanelClose(); return menu(); } const k = t.dataset.c; if (!k) return;
         advPanelClose(); if (has(k)) return advSay([W('You already have that costume! Open Wardrobe on your phone and put it on.')], buyCostume);
         advAsk(`Trade ${XM.costume} candy for the Xmas ${heroName(k)} costume?`, ['Yes', 'No'], i => { if (i) return buyCostume(); if (!pay(XM.costume)) return;
