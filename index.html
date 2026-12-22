@@ -40296,7 +40296,7 @@ function advHud() { const S = ADV.S, m = ADV.m, d = ADV_EL(); if (!S || !d) retu
   if (ADV_HUD.av !== h.av) { ADV_HUD.av = h.av; const im = $('#advAv'); im.style.display = h.av ? '' : 'none'; if (h.av) { im.onerror = () => { im.style.display = 'none'; }; im.src = avURL(h.av); } }
   const loc = m.floor > 0 ? `🗼 Floor ${m.floor} <span style="font-size:.78em;padding:1px 6px;border-radius:8px;background:#ffd76a;color:#3a2a00;font-weight:800;vertical-align:1px">Cap Lv ${advCap()}</span>${(() => { const T = m.floor >= ADV_ALL_FROM ? advFloorTally(m) : null; if (!T || !T.total) return ''; const ok = T.left === 0; return ` <span style="font-size:.78em;padding:1px 6px;border-radius:8px;background:${ok ? '#4ade80' : '#fb923c'};color:#1a1200;font-weight:800;vertical-align:1px">${ok ? '✅' : '🏆'} ${T.total - T.left}/${T.total}</span>`; })()}<small>${esc(m.name || '')}</small>` : esc(m.name || '');   /* your current level cap rides next to the floor number */
   const hb = $('#advTop [data-a=home]'); if (hb) hb.style.display = m.floor > 0 ? '' : 'none';
-  const rb = $('#advTop [data-a=ride]'); if (rb) { const R = S.ride || {}; rb.style.display = R.arc || advVip() ? '' : 'none'; rb.classList.toggle('on', !!(R.on && !m.indoor)); }
+  const rb = $('#advTop [data-a=ride]'); if (rb) { const R = S.ride || {}; rb.style.display = R.arc || advVip() || (S.xm && S.xm.mounts && Object.keys(S.xm.mounts).length) ? '' : 'none';   /* a Christmas ride from Santa works at any floor */ rb.classList.toggle('on', !!(R.on && !m.indoor)); }
   if (ADV_HUD.loc !== loc) { ADV_HUD.loc = loc; $('#advLoc').innerHTML = loc; }
   { const sc = advShortcuts(), sg = sc.join(), box = $('#advSc'); if (box && ADV_HUD.sc !== sg) { ADV_HUD.sc = sg; box.innerHTML = sc.map(k => `<button class="aq" data-sc="${k}" title="${esc(ADV_APPS[k][1])}">${ADV_APPS[k][0]}</button>`).join(''); } }
   const sig = S.party.filter(p => ROSTER[p.id]).map(p => p.id + ':' + (p.lv || 0) + ':' + Math.round((p.hp || 0) * 50)).join('|');
@@ -49422,6 +49422,7 @@ function playComic(done) {
   .xs-buy{width:100%;border:0;border-radius:10px;padding:8px;font-weight:800;font-size:13.5px;color:#fff;cursor:pointer;background:linear-gradient(#e11d48,#9f1239);box-shadow:0 3px 0 #5b0a21}
   .xs-buy.arm{background:linear-gradient(#f59e0b,#b45309);box-shadow:0 3px 0 #6b3306}.xs-buy[disabled]{background:#334155;box-shadow:none;color:#cbd5e1;cursor:default}
   @media (max-width:560px){.xs-b{flex-direction:column}.xs-p{max-width:none;min-height:150px}.xs-g{flex-basis:auto;max-height:36vh}}`; document.head.appendChild(c); }
+  const rideLock = () => !gm() && ((ADV.S.top | 0) < ADV_RIDE_FLOOR);   /* Christmas rides need the Ride Pager: reach Floor 15 first */
   const GI = { box:'📦', gcap:'🧢', ac:'💊', inc:'🔮', cap:'🧢', rev:'❤️', rc:'🍬', ub:'⚪' }, ST = { tab:'c', sel:{ c:null, r:'xmassawsbuck', g:'box' }, arm:null, tm:0 };
   const tr = k => KEYS.filter(x => x !== 'santa');
   const sprite = (row, fr, px) => `width:${px}px;height:${px}px;background-image:url(${SHEET});background-size:${12 * px}px ${KEYS.length * px}px;background-position:${-fr * px}px ${-row * px}px`;
@@ -49437,10 +49438,10 @@ function playComic(done) {
       prev = `<div class="xs-big"><i id="xmPrev" data-kind="c" data-row="${row}" style="${sprite(row, 1, 130)}"></i></div><h4>🎄 Xmas ${esc(heroName(k))}</h4><p>Only ${esc(heroName(k))} can wear it. Put it on in that trainer's Wardrobe.</p>` +
         (own ? '<button class="xs-buy" disabled>✓ Owned</button>' : `<button class="xs-buy${ST.arm === 'c:' + k ? ' arm' : ''}" data-buy="c:${k}"${can ? '' : ' style="opacity:.6"'}>${ST.arm === 'c:' + k ? 'Tap again to confirm' : 'Trade 🍬 ' + XM.costume}</button>`);
     } else if (tab === 'r') {
-      cards = MNT.map(r => `<button class="xs-k${ST.sel.r === r[0] ? ' sel' : ''}" data-k="${r[0]}"><img src="assets/mc/xmas_${r[2]}_p.png" alt=""><small>${esc(r[1].replace('Christmas ', ''))}</small><em class="${X.mounts[r[0]] ? 'ok' : ''}">${X.mounts[r[0]] ? '✓ Owned' : '🍬 ' + r[5]}</em></button>`).join('');
+      cards = MNT.map(r => `<button class="xs-k${ST.sel.r === r[0] ? ' sel' : ''}" data-k="${r[0]}"><img src="assets/mc/xmas_${r[2]}_p.png" alt=""><small>${esc(r[1].replace('Christmas ', ''))}</small><em class="${X.mounts[r[0]] ? 'ok' : ''}">${X.mounts[r[0]] ? '✓ Owned' : rideLock() ? '🔒 Floor ' + ADV_RIDE_FLOOR : '🍬 ' + r[5]}</em></button>`).join('');
       const r = MNT.find(m => m[0] === ST.sel.r) || MNT[0], own = !!X.mounts[r[0]], can = gm() || candy() >= r[5], sc = 140 / r[3][1];
-      prev = `<div class="xs-big"><i id="xmPrev" data-kind="r" data-f="${r[2]}" data-w="${r[3][0]}" data-h="${r[3][1]}" style="width:${r[3][0] * sc}px;height:${140}px;background-image:url(assets/mc/xmas_${r[2]}.png);background-size:${r[3][0] * 6 * sc}px ${r[3][1] * 8 * sc}px;background-position:0 0"></i></div><h4>🐎 ${esc(r[1])}</h4><p>A rideable Christmas mount (x2.1 speed). Climb on from the Ride menu on your phone.</p>` +
-        (own ? '<button class="xs-buy" disabled>✓ Owned</button>' : `<button class="xs-buy${ST.arm === 'r:' + r[0] ? ' arm' : ''}" data-buy="r:${r[0]}"${can ? '' : ' style="opacity:.6"'}>${ST.arm === 'r:' + r[0] ? 'Tap again to confirm' : 'Trade 🍬 ' + r[5]}</button>`);
+      prev = `<div class="xs-big"><i id="xmPrev" data-kind="r" data-f="${r[2]}" data-w="${r[3][0]}" data-h="${r[3][1]}" style="width:${r[3][0] * sc}px;height:${140}px;background-image:url(assets/mc/xmas_${r[2]}.png);background-size:${r[3][0] * 6 * sc}px ${r[3][1] * 8 * sc}px;background-position:0 0"></i></div><h4>🐎 ${esc(r[1])}</h4><p>A rideable Christmas mount (x2.1 speed). Needs the Ride Pager from Floor ${ADV_RIDE_FLOOR}. Climb on from the Ride button.</p>` +
+        (own ? '<button class="xs-buy" disabled>✓ Owned</button>' : rideLock() ? `<button class="xs-buy" disabled>🔒 Reach Floor ${ADV_RIDE_FLOOR} first (you: ${ADV.S.top | 0})</button>` : `<button class="xs-buy${ST.arm === 'r:' + r[0] ? ' arm' : ''}" data-buy="r:${r[0]}"${can ? '' : ' style="opacity:.6"'}>${ST.arm === 'r:' + r[0] ? 'Tap again to confirm' : 'Trade 🍬 ' + r[5]}</button>`);
     } else {
       cards = XM.shop.map(r => `<button class="xs-k${ST.sel.g === r[0] ? ' sel' : ''}" data-k="${r[0]}"><span class="xs-e">${GI[r[0]] || '🎁'}</span><small>${esc(r[4])}</small><em class="${left(r) ? '' : 'no'}">${left(r) ? '🍬 ' + r[1] : 'Sold out'}</em></button>`).join('');
       const r = XM.shop.find(m => m[0] === ST.sel.g) || XM.shop[0], l = left(r), can = gm() || candy() >= r[1];
@@ -49457,7 +49458,7 @@ function playComic(done) {
         if (t.dataset.x) { clearInterval(ST.tm); return advPanelClose(); }
         if (t.dataset.tab) { ST.arm = null; return shop(t.dataset.tab); }
         if (t.dataset.k) { ST.sel[ST.tab] = t.dataset.k; ST.arm = null; return shop(); }
-        if (t.dataset.buy) { const key = t.dataset.buy, [kind, id] = key.split(':'); if (ST.arm !== key) { ST.arm = key; return shop(); } ST.arm = null;
+        if (t.dataset.buy) { const key = t.dataset.buy, [kind, id] = key.split(':'); if (kind === 'r' && rideLock()) { toast(`Reach Floor ${ADV_RIDE_FLOOR} to unlock rides`); return shop(); } if (ST.arm !== key) { ST.arm = key; return shop(); } ST.arm = null;
           const price = kind === 'c' ? XM.costume : kind === 'r' ? MNT.find(m => m[0] === id)[5] : XM.shop.find(m => m[0] === id)[1];
           if (!gm() && candy() < price) { try { SFX.deny(); } catch (er) {} toast(`Need ${price} candy, you have ${candy()}`); return shop(); }
           if (kind === 'g') { const r = XM.shop.find(m => m[0] === id); if (!left(r)) return shop(); X.bought[r[0]] = (X.bought[r[0]] | 0) + 1; ADV.S.bag[r[2]] = (ADV.S.bag[r[2]] | 0) + r[3]; }
