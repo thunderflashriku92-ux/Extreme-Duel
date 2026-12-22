@@ -38985,6 +38985,7 @@ window.advScatterDebug = function () { const m = ADV.m, r = { map:m && m.id, flo
   console.log(r); console.table(r.sample); return r; };
 const advTSig = o => (ADV.m ? ADV.m.floor : 0) + '|' + (o.e.name || '') + '|' + o.e.x + ',' + o.e.y + '|' + (o.e.team || '');   /* floor + name + spot + team: survives a re-saved map with new ids */
 function advTalk(o) { const e = o.e, who = e.name, S = ADV.S; ADV.sp = o; if (e.cv) { advFaceEach(o); return advCityTalk(o); } if (e.guide && !ADV.gb) { advFaceEach(o); if (advGuideTalk(o)) return; } if (e.visit) { advFaceEach(o); return advVisitTalk(o); } if (e.t === 'mon') { ADV.sp = null; o.face = { u:'d', d:'u', l:'r', r:'l' }[ADV.dir] || o.face; try { if (typeof playCry === 'function') playCry(e.mon); } catch (er) {} return advSay(advPages(e.text || `${ROSTER[e.mon] ? ROSTER[e.mon].name : 'It'} looks happy to see you!`)); } if (e.t === 'item') { ADV.sp = null; return advPickItem(ADV.m, e); }
+  if (window.__GM && !ADV.gmArc && (e.role === 'packs' || e.role === 'arcade')) return advGmArcadeMenu(o);   /* GM: open / close the Arcade for everyone */
   if ((e.mach || e.role === 'packs' || e.role === 'arcade') && advArcadeClosed()) return advSay([ADV_ARCADE_MSG]);
   if (e.t === 'sign' && e.mach) return advSay(advPages(e.text || 'An arcade machine!'), () => advAsk('Play a round?', ['⚔ Play (pick 1-3 Pokémon)', 'Not now'], i => { advMsgClose(); if (i === 0) window.advArcadeBattle(); }));   /* arcade cabinet (Arcade Center) */
   if (e.t === 'sign') return advSay(advPages(e.text || '…'));
@@ -42332,8 +42333,36 @@ const ADV_EL = () => ADV_EL.e || (ADV_EL.e = $('#adv'));
 /* the blue Arcade house, whatever the town file calls it: its name says Arcade, or the Pack Dealer / arcade machines are inside (never the city itself or the Training House) */
 function advIsArcadeHouse(m) { if (!m || m.id === 'mmwipi0mz1' || m.id === 'tog_trainhouse' || /^tower city$/i.test(m.name || '') || /training\s*house/i.test(m.name || '')) return false;
   return m.id === 'tog_arcade' || /arcade/i.test(m.name || '') || (m.ev || []).some(e => e.role === 'packs' || e.role === 'arcade' || e.mach); }
-/* ARCADE CLOSED to players for now: only GM mode gets in. To open it to everyone, make this return false. */
-const advArcadeClosed = () => false;   /* Arcade is open to every player (was: GM only) */
+/* ARCADE access: controlled by the GM through the Pack Dealer (see ARCADE LOCK below). */
+/* ARCADE LOCK: the GM opens / closes the WHOLE Arcade (the blue Arcade Center door, the 4 machines and the Pack Dealer) for every player by talking to the Pack Dealer.
+   The flag lives on the hub (GET /api/arcade -> {closed}, GM: POST /gm/arcade/set {closed}) exactly like the theme-pack release. GM mode is never locked out.
+   If the hub cannot be reached the last known state is kept (it starts OPEN), so a network problem never locks everybody out. */
+const ARCL = { closed:false, t:0, busy:false };
+const advArcHub = () => String(typeof LEADERBOARD_URL === 'string' ? LEADERBOARD_URL : '').replace(/\/$/, '');
+function advArcadeFetch(force) {
+  if (ARCL.busy || (!force && Date.now() - ARCL.t < 45000)) return Promise.resolve(ARCL.closed);
+  ARCL.busy = true;
+  return fetch(advArcHub() + '/api/arcade', { cache:'no-store' }).then(r => r.json()).then(d => { if (d && typeof d.closed === 'boolean') ARCL.closed = d.closed; ARCL.t = Date.now(); return ARCL.closed; })
+    .catch(() => { ARCL.t = Date.now() - 15000; return ARCL.closed; }).finally(() => { ARCL.busy = false; });
+}
+const advArcadeClosed = () => { if (window.__GM) return false; advArcadeFetch(); return ARCL.closed; };
+setTimeout(() => advArcadeFetch(true), 2500); setInterval(() => { if (!document.hidden) advArcadeFetch(true); }, 60000);
+function advGmArcadeSet(closed) {
+  try { advMsgClose(); } catch (e) {}
+  fetch(advArcHub() + '/gm/arcade/set', { method:'POST', headers:{ authorization:'Bearer ' + (window.__GMKEY || ''), 'content-type':'application/json' }, body:JSON.stringify({ closed:!!closed }) })
+    .then(r => r.json()).then(d => {
+      if (d && d.ok) { ARCL.closed = !!d.closed; ARCL.t = Date.now(); try { advSay([d.closed ? '🔒 The Arcade is now CLOSED for all players.' : '🔓 The Arcade is now OPEN for all players!']); } catch (e) {} }
+      else { try { toast('Failed: ' + ((d && (d.why || d.error)) || 'the hub needs the arcade update')); } catch (e) {} } })
+    .catch(() => { try { toast('Could not reach the hub'); } catch (e) {} });
+}
+/* GM only: talking to the Pack Dealer first shows this switch ("Talk normally" carries on with the usual dealer / arcade talk) */
+function advGmArcadeMenu(o) {
+  const ask = () => { const closed = ARCL.closed;
+    advSay([`GM switch: the Arcade is ${closed ? 'CLOSED 🔒' : 'OPEN 🔓'} for players right now.`], () => advAsk('What do you want to do?', [closed ? '🔓 Open the Arcade for everyone' : '🔒 Close the Arcade for everyone', 'Talk normally', 'Cancel'], i => {
+      if (i === 0) return advGmArcadeSet(!closed);
+      advMsgClose(); if (i === 1) { ADV.gmArc = 1; try { advTalk(o); } finally { ADV.gmArc = 0; } } })); };
+  advArcadeFetch(true).then(ask, ask);
+}
 const ADV_ARCADE_MSG = 'The Arcade is closed for now. Please come back later!';
 const advInCity = () => { const m = ADV.m; if (!m || !ADV.onMap || ADV.B || ADV.ext || ADV_EL().hidden) return false; if (advIsArcadeHouse(m)) return false; if (m._tc === undefined) Object.defineProperty(m, '_tc', { value:/^Tower City/i.test(m.name || ''), writable:true, enumerable:false }); return m._tc; };
 const ADV_HUB_PLACES = { gf:'Ground Floor', center:'Pokémon Center', mart:'PokéMart', sanct:'Memory Sanctuary', arcade:'Arcade', arcadec:'Arcade Center' };
@@ -48298,7 +48327,7 @@ function playComic(done) {
   { const st = document.createElement('style'); st.textContent = '#axc .axpX button{font:800 13px/1 system-ui;border-radius:10px;border:2px solid #394563;background:#0e1424;color:#dfe7ff;padding:9px 12px;touch-action:manipulation;cursor:pointer}'; document.head.appendChild(st); }
 
   /* ---------- the ARCADE CENTER: the empty blue house next to the Training House (Tower City, door at 41,23) ----------
-     Holds the Arcade Kid and the Pack Dealer. They are moved out of the Training House, also in saves that already have it. */
+     Holds the Pack Dealer and the four arcade machines (the only way to play the Arcade). The old Arcade Kid NPC is removed from every map, also in saves that already had him. */
   const AC = { id:'tog_arcade', dx:41, dy:23, px:40, py:23 };
   /* ARCADE CABINET TILES: tile sheet 13 (4 colours, each a 1x2 cabinet: top tile = index 0-3, bottom tile = 4-7) */
   const MS = 13; try { if (!ADV_COLS[MS]) ADV_COLS[MS] = 4; if (!ADV.img['s' + MS]) { const im = new Image(); im.src = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAAAgCAYAAACinX6EAAADX0lEQVR42u2ZX0hTcRTHv1vDXM6xDO6g0CDNFi0TCRElEumPJdqD5UOWYUQPFkFYFhWYlP3xIUqihyGEhAqCD6EmQohYhMgUw4051NbEwrvJtnS6tNAetjbv3d390336YeflnnN+fM7vcu7v77kKhISiDGuQIC7XuGK9TSqv+Atn37HB67CLgt32LvhGmsJBKMqwRmenwe71iuK73G40+JQMfo+5GPPmb6J474ev+NniYfbfooXT6hfFvx3+gfreRLhc4wrV+gZrc76oAFTODU5/jnVKFH+P0nL6nRf7RPHayl2c/sz7HlF8XfGmsK6Myu7JNHjHSmM+Bb8OYXxUAvD0AHDrc+ynkBDGq9iOrfs7gsq7Se6ngJDGMxIQF6eDHBHPr8rk5fa/EHsELC6vIst3OmwPjPWHdc2hOSRsVvKGJo1XcQUpepGNB7U1QegfvgRJfFQCEral4VmjCYePnYV5eCia8H/hDUgaH3M8ccIShBSeMwF0z2VeW0hI4rlHQGM76BM60JYy0JYylDtO4cirbvFvQBAfcwroe3zQG9uhN7YDAN5XFUn6CqTwnAlI7RmEBuNhe7AqlWELCUl81C6wOz4JQC7LG7EnBFZh0nglNrhs+ARETYGJObOsgKTx4QRoKKDguU002DfSxHRoNKALMkXzDX2jDFudnIRM+oJofrSlmelIVoMeUIvdI1DfS3NPgbbHGRE9Nw8AML0SsttKhGNbrRH9yTQAIK+wLXRTWRTEezNaI7qzM3h6bb4dtEs+Cfd/Zl1VKP5XsP/B0IXoplZ4DSgzGMK6qXUWADDbbwraTqdg/6Tx4aKiLuuSpLnDLorW6FYl8eyiaHx5kiSeXRS9e3xBEh9VFE0vrJZUFWZLdXq6pKowW3Zez5NUFWbLtYodkqrCMXcBX/9VXliX/5K3vdTPvxB1aAK87b/rXPyrdi3FXwt4vZ23vbvyu/A5wPLxHCxvliJ2ihqWFLXo4UUSz1kRgsPEMI3TAWmbMUE8ZwKM57fIOoyQxDMS4HfboNp3hRfwu2Mflmx+Px6CfyGy8TQvOTxAhYqXX3HE/vtjnQmg4Sj/3ynrDE8CAp4pWZmfCgRk8csz87L4SXrl/2Xony9DQ4/2ygqkH5qUlU/7wU55/ZfPA0iUzP0B1l9bRTPRlbsAAAAASUVORK5CYII='; ADV.img['s' + MS] = im; } } catch (e) { console.warn(e); }
@@ -48313,17 +48342,17 @@ function playComic(done) {
   function arcadeCenter(P) {
     const city = P.maps.find(m => m.id === 'mmwipi0mz1') || P.maps.find(m => /^tower city$/i.test(m.name || '')), th = P.maps.find(m => m.id === 'tog_trainhouse'); if (!city) return;
     let ac = P.maps.find(m => m.id === AC.id);
+    const noKid = m => { if (m && m.ev) for (let j = m.ev.length - 1; j >= 0; j--) if (m.ev[j].role === 'arcade') m.ev.splice(j, 1); };
+    noKid(th); noKid(ac);   /* the old Arcade Kid NPC is gone for good (also from saves that had him): the arcade machines are the only way to play */
     const house = (city.pr || []).some(r => r[1] === AC.px && r[2] === AC.py && ((P.props || {})[r[0]] || {}).w >= 4), free = !(city.ev || []).some(e => e.x === AC.dx && e.y === AC.dy);
     if (!ac && !(house && free)) { /* the town was changed: keep the dealer in the Training House */
       if (th && th.ev && !th.ev.some(e => e.role === 'packs')) th.ev.push(Object.assign({}, DEALER, { x:7, y:4, counter:false })); return; }
-    let kid = null;   /* take the NPCs out of the Training House */
-    if (th && th.ev) { const i = th.ev.findIndex(e => e.role === 'arcade'); if (i >= 0) kid = th.ev.splice(i, 1)[0]; for (let j = th.ev.length - 1; j >= 0; j--) if (th.ev[j].role === 'packs') th.ev.splice(j, 1); }
+    if (th && th.ev) { for (let j = th.ev.length - 1; j >= 0; j--) if (th.ev[j].role === 'packs') th.ev.splice(j, 1); }   /* the Pack Dealer works in the Arcade Center only */
     if (!ac) {
-      const tpl = JSON.parse(JSON.stringify(ADV_TRAINHOUSE)), k0 = tpl.ev.find(e => e.role === 'arcade');
-      ac = Object.assign(tpl, { id:AC.id, name:'Arcade Center', ev:[{ t:'warp', x:5, y:8, to:city.id, tx:AC.dx, ty:AC.dy + 1 }, JSON.parse(JSON.stringify(DEALER)), kid || k0] });
+      const tpl = JSON.parse(JSON.stringify(ADV_TRAINHOUSE));
+      ac = Object.assign(tpl, { id:AC.id, name:'Arcade Center', ev:[{ t:'warp', x:5, y:8, to:city.id, tx:AC.dx, ty:AC.dy + 1 }, JSON.parse(JSON.stringify(DEALER))] });
       addMachines(ac); P.maps.push(ac); city.ev.push({ t:'warp', x:AC.dx, y:AC.dy, to:AC.id, tx:5, ty:7 }); if (city.c) city.c[AC.dy * city.w + AC.dx] = 0; return; }
     addMachines(ac);
-    if (!ac.ev.some(e => e.role === 'arcade')) ac.ev.push(kid || JSON.parse(JSON.stringify(ADV_TRAINHOUSE.ev.find(e => e.role === 'arcade'))));
     if (!ac.ev.some(e => e.role === 'packs')) ac.ev.push(JSON.parse(JSON.stringify(DEALER)));
     if (!city.ev.some(e => e.t === 'warp' && e.to === AC.id)) { city.ev.push({ t:'warp', x:AC.dx, y:AC.dy, to:AC.id, tx:5, ty:7 }); if (city.c) city.c[AC.dy * city.w + AC.dx] = 0; } }
   { const _th = window.advTrainHouse; if (typeof _th === 'function' && !_th.__axp) { const w = function (P) { const r = _th.apply(this, arguments); try { if (P && P.maps) arcadeCenter(P); } catch (e) { console.warn(e); } return r; }; w.__axp = 1; window.advTrainHouse = w; } }
