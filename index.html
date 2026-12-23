@@ -41228,8 +41228,8 @@ const a3InSight = (x, y) => { const F = A3.fog; if (!F || F.m !== ADV.m) return 
 function a3Frame(dt) { const m = ADV.m; if (A3.m !== m) a3Build(m); a3WaterTick(dt); a3Cut(false); a3GrassTick(); a3FogUpdate(); if (A3.fog) A3.fog.pl.visible = !ADV.B;
   const k = ADV.moving ? Math.min(1, ADV.mt / ADV.dur) : 1; a3OwFrame(A3.me, ADV.dir, ADV.moving && k < 0.55 && !A3.surfing && !advRiding() ? (ADV.stepN % 2 ? 0 : 2) : null);   /* surfing or riding: you're carried, so stand still */ A3.me.g.position.set(ADV.px + 0.5, ADV.moving && ADV.jump ? Math.sin(k * Math.PI) * 0.6 : 0, ADV.py + 0.55); a3Surf(m);
   { const rid = (advRiding() && advMountReady() && !A3.surfing) || advSeaRide(), rideId = A3.surfing ? 'lapras' : ADV.S.ride && ADV.S.ride.on, me = A3.me, n = me.rows || ADV_OWK.length;   /* riding: only your top half shows, seated on the mount's back */
-    if (rid) { const xmM = !!(ADV_MOUNTS[rideId] && ADV_MOUNTS[rideId].xm), hM = advMonH(rideId), bob = ADV.moving && !xmM ? Math.abs(Math.sin(k * Math.PI)) * 0.06 : 0, cut = 0; for (const c of me.g.children) if (c !== me.mesh) c.visible = false; me.t.repeat.y = (1 / n) * (1 - cut); me.t.offset.y += (1 / n) * cut;
-      const RK = ADV_OW_K * 0.7; me.mesh.scale.set(RK, RK * (1 - cut), RK); const fb = ADV.dir === 'd' || ADV.dir === 'u'; const Mm = A3.mons.get('mount'), idle = !xmM && Mm && Mm.aKey === 'Idle', xs = xmM && window.advXmSeat ? window.advXmSeat(Mm, rideId) : null; me.g.position.y += (xs != null ? xs : hM * ADV_MOUNT_K * (ADV.dir === 'u' ? 0.55 : ADV.dir === 'd' ? (idle ? 0.54 : 0.45) : idle ? 0.68 : 0.8)) + bob; me.g.position.z += ADV.dir === 'd' ? -0.5 : 0.3; if (A3.surfing) me.g.position.y -= 0.22;   /* like a ROM-hack ride sprite: the rider sits on top of the mount, the mount's mane, paws and tail frame them */ me.rideOn = true; me.mesh.renderOrder = 2; me.mesh.rotation.z = (ADV.dir === 'l' || ADV.dir === 'r') && !xmM ? (ADV.dir === 'l' ? -1 : 1) * (idle ? 0.22 : 0.05) : 0;   /* lean with the mount's back line: it slopes up toward the head when the mount sits */   /* side: rider in front of the mount; facing you / away: rider sits behind the head or the tail, which cover the lower body */ }
+    if (rid) { const xmM = !!(ADV_MOUNTS[rideId] && ADV_MOUNTS[rideId].xm), hM = advMonH(rideId), bob = ADV.moving && !xmM ? Math.abs(Math.sin(k * Math.PI)) * 0.06 : 0, cut = xmM && (ADV.dir === 'd' || ADV.dir === 'u') ? 0.34 : 0;   /* Xmas mounts seen from the front / back: only the rider's upper body shows (legs hidden), so it looks seated */ for (const c of me.g.children) if (c !== me.mesh) c.visible = false; me.t.repeat.y = (1 / n) * (1 - cut); me.t.offset.y += (1 / n) * cut;
+      const RK = ADV_OW_K * 0.7; me.mesh.scale.set(RK, RK * (1 - cut), RK); const fb = ADV.dir === 'd' || ADV.dir === 'u'; const Mm = A3.mons.get('mount'), idle = !xmM && Mm && Mm.aKey === 'Idle', xs = xmM && window.advXmSeat ? window.advXmSeat(Mm, rideId) : null; me.g.position.y += (xs != null ? xs : hM * ADV_MOUNT_K * (ADV.dir === 'u' ? 0.55 : ADV.dir === 'd' ? (idle ? 0.54 : 0.45) : idle ? 0.68 : 0.8)) + bob; me.g.position.z += ADV.dir === 'd' ? -0.5 * (xmM ? ((ADV_MOUNTS[rideId] || {}).big || 1) : 1) : 0.3; if (A3.surfing) me.g.position.y -= 0.22;   /* like a ROM-hack ride sprite: the rider sits on top of the mount, the mount's mane, paws and tail frame them */ me.rideOn = true; me.mesh.renderOrder = 2; me.mesh.rotation.z = (ADV.dir === 'l' || ADV.dir === 'r') && !xmM ? (ADV.dir === 'l' ? -1 : 1) * (idle ? 0.22 : 0.05) : 0;   /* lean with the mount's back line: it slopes up toward the head when the mount sits */   /* side: rider in front of the mount; facing you / away: rider sits behind the head or the tail, which cover the lower body */ }
     else if (me.rideOn) { me.rideOn = false; me.t.repeat.y = 1 / n; me.mesh.scale.setScalar(ADV_OW_K); me.mesh.rotation.z = 0; for (const c of me.g.children) c.visible = true; } }
   /* NPCs / trainers */
   const liveO = new Set(); for (const o of ADV.objs) { if (o.e.mach) continue; if (o.e.t === 'sign') { liveO.add(o); let s = A3.npc.get(o); if (!s) { const g = new THREE.Group(), mesh = new THREE.Mesh(a3SignGeo(), new THREE.MeshBasicMaterial({ map:a3SignTex(), transparent:true, alphaTest:0.4 })); mesh.rotation.x = -0.35; g.add(mesh); a3Shadow(g, 0.3); s = { g, mesh, item:true }; A3.npc.set(o, s); A3.world.add(s.g); } s.g.position.set(o.x + 0.5, 0, o.y + 0.6); continue; }   /* signposts you can see */
@@ -41243,16 +41243,16 @@ function a3Frame(dt) { const m = ADV.m; if (A3.m !== m) a3Build(m); a3WaterTick(
     a3OwFrame(s, P.d || 'd', P.walk && !ridng ? (Math.floor(P.stepT * 7) % 2 ? 0 : 2) : null); s.g.position.set(P.px + 0.5, 0, P.py + 0.55);
     if (ridng) {   /* same seating as your own ride: only the rider's top half shows, sitting on the mount's back */
       const dr = P.d || 'd', xmM = !!(ADV_MOUNTS[rm] && ADV_MOUNTS[rm].xm), hM = advMonH(rm), bob = P.walk && !xmM ? Math.abs(Math.sin(P.stepT * 7)) * 0.06 : 0, Mm = A3.mons.get('pm:' + P.sid), idle = !xmM && Mm && Mm.aKey === 'Idle', RK = ADV_OW_K * 0.7, xs = xmM && window.advXmSeat ? window.advXmSeat(Mm, rm) : null;
-      for (const c of s.g.children) if (c !== s.mesh) c.visible = false; s.mesh.scale.set(RK, RK, RK);
-      s.g.position.y += (xs != null ? xs : hM * ADV_MOUNT_K * (dr === 'u' ? 0.55 : dr === 'd' ? (idle ? 0.54 : 0.45) : idle ? 0.68 : 0.8)) + bob; s.g.position.z += dr === 'd' ? -0.5 : 0.3;
+      for (const c of s.g.children) if (c !== s.mesh) c.visible = false; s.mesh.scale.set(RK, RK, RK); { const cutP = xmM && (dr === 'd' || dr === 'u') ? 0.34 : 0, nP = s.rows || ADV_OWK.length; s.t.repeat.y = (1 / nP) * (1 - cutP); s.t.offset.y += (1 / nP) * cutP; }
+      s.g.position.y += (xs != null ? xs : hM * ADV_MOUNT_K * (dr === 'u' ? 0.55 : dr === 'd' ? (idle ? 0.54 : 0.45) : idle ? 0.68 : 0.8)) + bob; s.g.position.z += dr === 'd' ? -0.5 * (xmM ? ((ADV_MOUNTS[rm] || {}).big || 1) : 1) : 0.3;
       s.rideOn = true; s.mesh.renderOrder = 2; s.mesh.rotation.z = (dr === 'l' || dr === 'r') && !xmM ? (dr === 'l' ? -1 : 1) * (idle ? 0.22 : 0.05) : 0; }
-    else if (s.rideOn) { s.rideOn = false; s.mesh.scale.setScalar(ADV_OW_K * (s.sc || 1)); s.mesh.rotation.z = 0; s.mesh.renderOrder = 0; for (const c of s.g.children) c.visible = true; } }
+    else if (s.rideOn) { s.rideOn = false; s.t.repeat.y = 1 / (s.rows || ADV_OWK.length); s.mesh.scale.setScalar(ADV_OW_K * (s.sc || 1)); s.mesh.rotation.z = 0; s.mesh.renderOrder = 0; for (const c of s.g.children) c.visible = true; } }
   /* Pokémon: follower, roaming wild ones, the fainted one waiting to be caught */
   const want = new Map(); const lead = ADV.S.party[0], F = ADV.fol;
-  if ((advRiding() && advMountReady() && !A3.surfing) || advSeaRide()) want.set('mount', { id:A3.surfing ? 'lapras' : ADV.S.ride.on, x:ADV.px, y:ADV.py, dir:ADV.dir, mv:ADV.moving, big:ADV_MOUNT_K, hy:A3.surfing ? -0.22 + Math.sin((ADV.time || 0) * 2) * 0.03 : 0 });
+  if ((advRiding() && advMountReady() && !A3.surfing) || advSeaRide()) want.set('mount', { id:A3.surfing ? 'lapras' : ADV.S.ride.on, x:ADV.px, y:ADV.py, dir:ADV.dir, mv:ADV.moving, big:ADV_MOUNT_K * (A3.surfing ? 1 : ((ADV_MOUNTS[ADV.S.ride.on] || {}).big || 1)), hy:A3.surfing ? -0.22 + Math.sin((ADV.time || 0) * 2) * 0.03 : 0 });
   if (lead && !A3.surfing && !(advRiding() && advMountReady()) && !(F.x === ADV.x && F.y === ADV.y && !ADV.moving)) { const fv = advFolForm(lead); want.set('fol', { id:advFolResolve(lead.id, fv, !!lead.sh), x:F.px, y:F.py, dir:F.dir, mv:ADV.moving, sh:!!lead.sh, big:lead.al ? ADV_ALPHA_K : 1, mfx:fv ? advFormFx(lead.id, fv) : null, aura:!!fv && !advIs2D() }); }   /* holding its Mega Stone / signature item: it shows its special form */
   { const T = advTotem(m); if (T) { const d = Math.abs(T.x - ADV.x) + Math.abs(T.y - ADV.y); if (d < 9 && !T.seen) { T.seen = 1; advSave(); toast(`🛡️ You sense a powerful aura… a Totem ${ROSTER[T.id].name}!`); } want.set('totem', { id:T.id, x:T.x, y:T.y, dir:ADV.y > T.y ? 'd' : ADV.y < T.y ? 'u' : ADV.x < T.x ? 'l' : 'r', mv:false, big:ADV_TOTEM_K, aura:true }); } }
-  if (advInHub()) for (const P of HUB.peers.values()) if (P.r && P.rm && !advBlocked(P.pid) && typeof real !== 'undefined' && real[P.rm] && (ROSTER[P.rm] || ADV_MOUNT_X[P.rm])) want.set('pm:' + P.sid, { id:P.rm, x:P.px, y:P.py, dir:P.d || 'd', mv:!!P.walk, big:ADV_MOUNT_K });
+  if (advInHub()) for (const P of HUB.peers.values()) if (P.r && P.rm && !advBlocked(P.pid) && typeof real !== 'undefined' && real[P.rm] && (ROSTER[P.rm] || ADV_MOUNT_X[P.rm])) want.set('pm:' + P.sid, { id:P.rm, x:P.px, y:P.py, dir:P.d || 'd', mv:!!P.walk, big:ADV_MOUNT_K * ((ADV_MOUNTS[P.rm] || {}).big || 1) });
   if (advInHub()) for (const P of HUB.peers.values()) if (P.fol && ROSTER[P.fol] && !advBlocked(P.pid) && !(P.r && P.rm && typeof real !== 'undefined' && real[P.rm]) && !(Math.round(P.fpx) === P.x && Math.round(P.fpy) === P.y && !P.walk)) { const pv = typeof P.fm === 'string' && P.fm && MEGA[P.fol] && MEGA[P.fol][P.fm] ? P.fm : ''; want.set('peer:' + P.sid, { id:advFolResolve(P.fol, pv, !!P.fsh), x:P.fpx, y:P.fpy, dir:P.fdir || P.d || 'd', mv:!!P.fwalk, sh:!!P.fsh, mfx:pv ? advFormFx(P.fol, pv) : null, aura:!!pv && !advIs2D() }); }
   for (const q of ADV.roam) want.set(q, { id:q.id, x:q.px, y:q.py, dir:q.dir, mv:!!q.mv, a:q.born, sh:q.sh, al:q.al, big:q.al ? ADV_ALPHA_K : 1, hy:advSwimY(m, q) });
   if (ADV.amb && ADV.ambM === m) for (const q of ADV.amb) if (q.a > 0.02) want.set(q, { id:q.id, x:q.x - 0.5 + 0.5, y:q.y, dir:q.dir || 'd', mv:q.k === 'sky' || !!q.mv, a:q.a, hy:q.k === 'sky' ? q.h + Math.sin(q.ph) * 0.15 : q.k === 'water' ? -0.15 : q.h || 0 });
@@ -43373,7 +43373,7 @@ function advRadarDraw(ctx, scr, sz, W, H) { const p = advTgtPos(); if (!p || ADV
     ctx.translate(ex, ey + bob); ctx.rotate(ang); ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.moveTo(r * 1.5, 0); ctx.lineTo(-r, -r); ctx.lineTo(-r * 0.4, 0); ctx.lineTo(-r, r); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.rotate(-ang); ctx.font = `700 ${Math.round(sz * 0.26)}px system-ui`; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.lineWidth = Math.max(2, sz / 12); const d = Math.abs(Math.round(p.x) - ADV.x) + Math.abs(Math.round(p.y) - ADV.y); ctx.strokeText(d + '', 0, -r * 1.4); ctx.fillText(d + '', 0, -r * 1.4); }
   ctx.restore(); }
-const ADV_APPS = { wardrobe:['👗', 'Wardrobe', '#c05ac8'], tag:['🏷️', 'Name Tags', '#2aa7c9'], home:['🏠', 'Pokémon Home', '#3a9ae0'], dex:['📖', 'Pokédex', '#e8473c'], party:['<svg viewBox="0 0 32 32" width="32" height="32"><path d="M2 16a14 14 0 0 1 28 0z" fill="#ee2b2b"/><path d="M2 16a14 14 0 0 0 28 0z" fill="#fff"/><circle cx="16" cy="16" r="14" fill="none" stroke="#222" stroke-width="2"/><path d="M2 16h28" stroke="#222" stroke-width="2.5"/><circle cx="16" cy="16" r="4.5" fill="#fff" stroke="#222" stroke-width="2"/></svg>', 'Pokémon', '#f05a4f'], radar:['📡', 'PokéRadar', '#16a37a'], bag:['🎒', 'Bag', '#d9752b'], map:['🗺️', 'Map', '#2f9e6b'], pc:['💻', 'PC', '#4f6ad9'], lift:['🛗', 'Elevator', '#3a8fd6'],
+const ADV_APPS = { wardrobe:['👗', 'Wardrobe', '#c05ac8'], tag:['🏷️', 'Name Tags', '#2aa7c9'], home:['🏠', 'Pokémon Home', '#3a9ae0'], dex:['<svg viewBox="0 0 32 32" width="32" height="32"><rect x="4.5" y="2" width="23" height="28" rx="4" fill="#b81e24" stroke="#1d1d1d" stroke-width="2"/><circle cx="11.5" cy="8.5" r="5" fill="#fff" stroke="#1d1d1d" stroke-width="1.6"/><circle cx="11.5" cy="8.5" r="3.4" fill="#37b6ff"/><circle cx="10.2" cy="7.2" r="1.1" fill="#fff"/><circle cx="20" cy="6" r="1.2" fill="#ff7a7a" stroke="#1d1d1d" stroke-width="0.7"/><circle cx="23.5" cy="6" r="1.2" fill="#ffd34a" stroke="#1d1d1d" stroke-width="0.7"/><circle cx="20" cy="10" r="1.2" fill="#5fd47a" stroke="#1d1d1d" stroke-width="0.7"/><rect x="8" y="15.5" width="16" height="7" rx="1.5" fill="#c8f3df" stroke="#1d1d1d" stroke-width="1.6"/><path d="M12 25v3.4M10.3 26.7h3.4" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/><circle cx="21.5" cy="26.8" r="1.5" fill="#fff" stroke="#1d1d1d" stroke-width="0.8"/></svg>', 'Pokédex', '#e8473c'], party:['<svg viewBox="0 0 32 32" width="32" height="32"><path d="M2 16a14 14 0 0 1 28 0z" fill="#ee2b2b"/><path d="M2 16a14 14 0 0 0 28 0z" fill="#fff"/><circle cx="16" cy="16" r="14" fill="none" stroke="#222" stroke-width="2"/><path d="M2 16h28" stroke="#222" stroke-width="2.5"/><circle cx="16" cy="16" r="4.5" fill="#fff" stroke="#222" stroke-width="2"/></svg>', 'Pokémon', '#f05a4f'], radar:['📡', 'PokéRadar', '#16a37a'], bag:['🎒', 'Bag', '#d9752b'], map:['🗺️', 'Map', '#2f9e6b'], pc:['💻', 'PC', '#4f6ad9'], lift:['🛗', 'Elevator', '#3a8fd6'],
   goals:['📅', 'Daily Goals', '#e0a024'], card:['🪪', 'Trainer Card', '#3d7fd1'], vip:['👑', 'VIP', '#a55be0'], tips:['💡', 'Tips', '#e8c13a'], set:['⚙️', 'Settings', '#6b7385'], save:['💾', 'Save', '#5560a8'],
   cred:['📜', 'Credits', '#b5824a'], maps:['📂', 'Load maps', '#d0a03a'], exit:['🏟️', 'Lobby', '#7b5cc4'], friends:['👥', 'Friends', '#2bb3a3'], fb:['🐞', 'Bug / Feedback', '#e0573b'], mail:['📬', 'Mailbox', '#e8a33c'], discord:['<svg viewBox="0 0 24 24" width="30" height="30"><path fill="#fff" d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.4004-.4053-.8742-.6178-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z"/></svg>', 'Discord', '#5865f2'], quest:['🎯', 'Journey', '#e0457b'], gift:['🎁', 'Mystery Gift', '#e0457b'], wiki:['📚', 'Wiki', '#2d7ff9'], board:['🏆', 'Rankings', '#e0a024'] };
 function advPhoneOpen(k) { ADV.inPhone = true; if (ADV_APP_TIPS[k]) setTimeout(() => { try { advTip('app_' + k, ADV_APP_TIPS[k]); } catch (e) {} }, 400); if (ADV_APPS[k] && !['maps', 'exit'].includes(k)) { ADV.recent = [k, ...(ADV.recent || []).filter(x => x !== k)].slice(0, 6); } if (k === 'x') advPanelClose(); else if (k === 'dex') advPokedex(); else if (k === 'party') advParty(); else if (k === 'bag') advBag(); else if (k === 'map') advMapApp(); else if (k === 'pc') advPC(true); else if (k === 'lift') advElevator(); else if (k === 'card') advCard(); else if (k === 'goals') advGoalsApp(); else if (k === 'tips') advTipsApp();
@@ -49039,15 +49039,41 @@ function playComic(done) {
     try {
       const r = await fetch(url, payload ? { method: 'POST', body: JSON.stringify(payload), signal: ctl.signal, headers: { 'content-type': 'text/plain' } } : { signal: ctl.signal });
       return await r.json();
+    } catch (e) {
+      return null;   /* no answer (timeout / network): the request MAY have reached the server, so callers never assume 'failed' from null */
     } finally {
       clearTimeout(t);
     }
   }
+  /* ---- Safe market requests. Every listing / purchase carries a one-time id (op) and is saved in the profile (S.mkp) BEFORE it is sent, so a lost answer, a double tap or a retry can never list twice, duplicate or lose an item ---- */
+  const newOp = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  let mktBusy = false;
+  async function mktResolve() {   /* finish the pending listing / purchase (if any). Returns true when nothing is pending any more */
+    const S = ADV.S; if (!S || !S.mkp) return true; const P = S.mkp;
+    for (let i = 0; i < 3; i++) {
+      const res = P.k === 'put' ? await mktCall('/market/put', { name: P.name, item: P.item, qty: P.qty, price: P.price, op: P.op }) : await mktCall('/market/buy', { id: P.id, qty: P.qty, op: P.op });
+      if (res && res.ok) { S.mkp = null; if (P.k === 'buy') { S.bag = S.bag || {}; S.bag[res.item] = (S.bag[res.item] || 0) + res.qty; } advSave();   /* cleared and credited in the same save: applied exactly once */
+        if (P.k === 'put') toast(`🌐 Listed ${P.qty}× ${advItemName(P.item)} for 48h!`); else { try { SFX.win(); } catch {} toast(`🛍️ Bought ${res.qty}× ${advItemName(res.item)}!`); } return true; }
+      if (res && res.why === 'wait') { await new Promise(r => setTimeout(r, 1700)); continue; }
+      if (res) { S.mkp = null; if (P.k === 'put') { S.bag = S.bag || {}; S.bag[P.item] = (S.bag[P.item] || 0) + P.qty; toast(res.why === 'max6' ? 'Max 6 active listings reached (items returned)' : 'Could not list item (items returned)'); } else { S.money = (S.money || 0) + P.cost; toast(res.why === 'self' ? "Can't buy your own item (refunded)" : 'Already sold out — refunded'); } advSave(); return true; }
+      await new Promise(r => setTimeout(r, 900));
+    }
+    toast('Server not answering. Your items / money are held safely: open the market again to finish.'); return false; }
+  async function mktClaim(quiet) {   /* collect cash and returned items. Each parcel has an id: applied once, then confirmed (ack) */
+    const S = ADV.S; if (!S) return null; const res = await mktCall('/market/claim', {}); if (!res || !res.ok) return null;
+    const back = Array.isArray(res.back) ? res.back.filter(r => r && r[0] && r[1] > 0) : [];
+    if (!(res.cash > 0 || back.length)) return { cash:0, back:[] };
+    if (res.cid && S.mkDone !== res.cid) { S.bag = S.bag || {}; if (res.cash > 0) S.money = (S.money || 0) + res.cash; for (const [bk, bn] of back) S.bag[bk] = (S.bag[bk] || 0) + (bn | 0); S.mkDone = res.cid; advSave(); if (!quiet) { try { SFX.win(); } catch {} } }
+    else if (!res.cid) { S.bag = S.bag || {}; if (res.cash > 0) S.money = (S.money || 0) + res.cash; for (const [bk, bn] of back) S.bag[bk] = (S.bag[bk] || 0) + (bn | 0); advSave(); }
+    if (res.cid) mktCall('/market/ack', { cid: res.cid });
+    return { cash:res.cash | 0, back }; }
 
   async function openMarket(tab = 'buy') {
     const S = ADV.S; if (!S) return;
     S.bag = S.bag || {};
     advPanel(`<h3>🌐 24/7 Offline Market</h3><p style="font-size:12px;color:#ccc">Loading listings…</p>`);
+    if (S.mkp) await mktResolve();   /* an unfinished listing / purchase from before is completed first */
+    try { const c = await mktClaim(true); if (c && (c.cash > 0 || c.back.length)) toast((c.cash > 0 ? `💰 Claimed ₽${c.cash.toLocaleString()} from offline sales! ` : '') + (c.back.length ? `📦 ${c.back.length} item stack${c.back.length > 1 ? 's' : ''} returned to your bag.` : '')); } catch (e) {}   /* cancelled / expired listings and sales are collected automatically */
     let d;
     try { d = await mktCall('/market/list'); } catch { return advPanelClose(), toast('Market unreachable'); }
     if (!d || !d.ok) return advPanelClose(), toast('Market unavailable');
@@ -49091,41 +49117,26 @@ function playComic(done) {
         if (t.dataset.a === 'sell') return pickSell();
         if (t.dataset.a === 'claim') {
           t.disabled = true;
-          const res = await mktCall('/market/claim', {});
-          const back = (res && res.ok && Array.isArray(res.back)) ? res.back.filter(r => r && r[0] && r[1] > 0) : [];
-          if (res && res.ok && (res.cash > 0 || back.length)) {
-            if (res.cash > 0) S.money = (S.money || 0) + res.cash;
-            for (const [bk, bn] of back) S.bag[bk] = (S.bag[bk] || 0) + (bn | 0);   /* listings that ran out after 48 h come back to the bag */
-            advSave(); SFX.win();
-            toast((res.cash > 0 ? `💰 Claimed ₽${res.cash.toLocaleString()} from offline sales!` : '') + (res.cash > 0 && back.length ? ' ' : '') + (back.length ? `📦 ${back.length} expired listing${back.length > 1 ? 's' : ''} returned to your bag.` : ''));
-          } else {
-            toast('No unclaimed earnings yet.');
-          }
+          const c = await mktClaim();
+          if (c && (c.cash > 0 || c.back.length)) toast((c.cash > 0 ? `💰 Claimed ₽${c.cash.toLocaleString()} from offline sales!` : '') + (c.cash > 0 && c.back.length ? ' ' : '') + (c.back.length ? `📦 ${c.back.length} item stack${c.back.length > 1 ? 's' : ''} returned to your bag.` : ''));
+          else toast(c ? 'No unclaimed earnings yet.' : 'Server not answering. Try again in a moment.');
           return openMarket(tab);
         }
         if (t.dataset.cancel) {
-          t.disabled = true;
-          const res = await mktCall('/market/cancel', { id: t.dataset.cancel });
-          if (res && res.ok) {
-            S.bag[res.item] = (S.bag[res.item] || 0) + res.qty;
-            advSave(); toast(`Returned ${res.qty}× ${advItemName(res.item)} to bag`);
-          } else toast('Could not cancel listing');
+          if (mktBusy) return; mktBusy = true; t.disabled = true;
+          try { const res = await mktCall('/market/cancel', { id: t.dataset.cancel });   /* the server moves the items into your return box first; they are then collected below (and again whenever the market opens) */
+            if (res && res.ok) toast(`Cancelled: ${res.qty}× ${advItemName(res.item)} coming back to your bag`); else if (!res) toast('Server not answering. If the listing is gone, open the market again: its items come back by themselves.'); else toast('Could not cancel listing');
+          } finally { mktBusy = false; }
           return openMarket('mine');
         }
         if (t.dataset.buy) {
+          if (mktBusy) return;
           const id = t.dataset.buy, qty = +t.dataset.n;
           const row = list.find(x => x.id === id); if (!row) return;
           const cost = row.price * qty; if ((S.money || 0) < cost) return toast('Not enough money');
-          t.disabled = true; S.money = (S.money || 0) - cost; advSave();
-          const res = await mktCall('/market/buy', { id, qty });
-          if (res && res.ok) {
-            S.bag[res.item] = (S.bag[res.item] || 0) + res.qty;
-            advSave(); try { SFX.win(); } catch {}
-            toast(`🛍️ Bought ${res.qty}× ${advItemName(res.item)}!`);
-          } else {
-            S.money = (S.money || 0) + cost; advSave();
-            toast(res && res.why === 'self' ? "Can't buy your own item" : 'Already sold out — refunded');
-          }
+          if (S.mkp) return toast('Finishing your last market action first…'), openMarket(tab);
+          mktBusy = true; t.disabled = true;
+          try { S.mkp = { k:'buy', op:newOp(), id, qty, cost }; S.money = (S.money || 0) - cost; advSave(); await mktResolve(); } finally { mktBusy = false; }   /* money is held while the request is open; refunded only when the server says it failed */
           return openMarket('buy');
         }
       }
@@ -49157,14 +49168,10 @@ function playComic(done) {
         const t = e.target.closest('button'); if (!t || t.disabled) return; SFX.click();
         if (t.dataset.b) return pickSell();
         if ((S.bag[k] || 0) < n) return toast('Not enough items'), openMarket('mine');
-        t.disabled = true;
-        const res = await mktCall('/market/put', { name: String(S.name || prof.name || 'Trainer').slice(0, 16), item: k, qty: n, price: +t.dataset.p });
-        if (res && res.ok) {
-          S.bag[k] -= n; advSave();
-          toast(`🌐 Listed ${n}× ${advItemName(k)} for 48h!`);
-        } else {
-          toast(res && res.why === 'max6' ? 'Max 6 active listings reached' : 'Could not list item');
-        }
+        if (mktBusy) return; if (S.mkp) return toast('Finishing your last market action first…'), openMarket('mine');
+        mktBusy = true; t.disabled = true;
+        try { S.mkp = { k:'put', op:newOp(), name:String(S.name || prof.name || 'Trainer').slice(0, 16), item:k, qty:n, price:+t.dataset.p }; S.bag[k] -= n; advSave(); await mktResolve(); }   /* the items are taken out of the bag first and held; they are returned only if the server says no. A double tap cannot list twice. */
+        finally { mktBusy = false; }
         return openMarket('mine');
       }
     );
@@ -49420,7 +49427,9 @@ function playComic(done) {
   const PLAY = KEYS.filter(x => x !== 'santa');   /* the trainers that have a wearable costume */
   /* ---- Christmas mounts: own sprite sheets in assets/mc/ (6 walking frames x 8 directions, standard row order d,dr,r,ur,u,ul,l,dl) ---- */
   const MNT = [['xmassawsbuck', 'Christmas Sawsbuck', 'sawsbuck', [112, 143], 19, 150], ['xmasxerneas', 'Christmas Xerneas', 'xerneas', [112, 179], 30, 250], ['xmasvirizion', 'Christmas Virizion', 'virizion', [112, 159], 20, 200]];   /* [id, name, file, frame size, height, candy price] */
-  for (const [id, nm, f, d, h] of MNT) { ADV_MOUNTS[id] = { sp:2.1, price:0, leg:1, xm:1 }; ADV_MOUNT_X[id] = { name:nm, dex:0, img:'assets/mc/xmas_' + f + '_p.png' }; try { ADV_HGT_ALL[id] = h; } catch (e) {} }
+  /* SIZE of the Christmas mounts when ridden (1 = the old size). Everything follows it: the rider's seat, the XM_DROP and the rider's distance behind the head. */
+  const XM_BIG = { xmassawsbuck:1.3, xmasxerneas:1.3, xmasvirizion:1.3 };
+  for (const [id, nm, f, d, h] of MNT) { ADV_MOUNTS[id] = { sp:2.1, price:0, leg:1, xm:1, big:XM_BIG[id] || 1 }; ADV_MOUNT_X[id] = { name:nm, dex:0, img:'assets/mc/xmas_' + f + '_p.png' }; try { ADV_HGT_ALL[id] = h; } catch (e) {} }
   /* Less hop while walking: in each direction row every frame is nudged up or down so its body (centre of mass) stays near the row's usual height.
      MNT_CALM = how much of the bounce is removed: 0 = none, 1 = all (the real sheets bounce 13-26 px, so 0.85 leaves about 2-4 px) */
   const MNT_CALM = 0.5;   /* the mount keeps a gentle hop and the rider follows it frame by frame (see advXmSeat) */
@@ -49440,9 +49449,13 @@ function playComic(done) {
   const SEAT = {}, SEAT_UP = 0.24;
   function mntSeat(im, fw, fh) { try { const W = im.width, H = im.height, cols = Math.floor(W / fw), rows = Math.floor(H / fh), c0 = document.createElement('canvas'); c0.width = W; c0.height = H; const x0 = c0.getContext('2d'); x0.drawImage(im, 0, 0); const d = x0.getImageData(0, 0, W, H).data, v = [];
       for (let r = 0; r < rows; r++) { const row = []; for (let c = 0; c < cols; c++) { let t = -1, b = -1, sum = 0, n = 0; for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) if (d[((r * fh + y) * W + c * fw + x) * 4 + 3] > 40) { if (t < 0) t = y; b = y; sum += y; n++; }
-          row.push(n ? sum / n - SEAT_UP * (b - t) : null); } v.push(row); } return { v }; } catch (e) { return null; } }
+          row.push(n ? sum / n - (r === ADV_PMD_ROW.d || r === ADV_PMD_ROW.u ? 0 : SEAT_UP * (b - t)) : null); } v.push(row); } return { v }; } catch (e) { return null; } }
+  /* Seat height fix for mounts with huge antlers: the seat is measured from the sprite's centre of mass, and Xerneas' antlers pull that point far above its back,
+     so the rider floated above the mount. XM_DROP lowers the rider (world units; the rider's visible half is about 0.7 tall) so the hips sit behind the head / neck and the
+     mount's head and antlers cover the rider's lower body and edge in front of the face. d = facing you, u = facing away, s = sideways. Tune these three numbers if needed. */
+  const XM_DROP = { xmasxerneas:{ d:0.26, u:0.16, s:0 } };
   window.advXmSeat = function (M, id) { const T = SEAT[id]; if (!T || !M || !M.mesh || !M.a || M.fi == null) return null; const row = T.v[M.row], p = row && row[M.fi]; if (p == null) return null;
-    const k = A3_MON_PX, rs = M.mesh.scale.x; return M.g.position.y + M.g.scale.x * (M.mesh.position.y + (M.a.fh / 2 - p) * k * rs * Math.cos(0.35)) - 0.22; };   /* -0.22: the rider's hips sink into the back */
+    const k = A3_MON_PX, rs = M.mesh.scale.x; return M.g.position.y + M.g.scale.x * (M.mesh.position.y + (M.a.fh / 2 - p) * k * rs * Math.cos(0.35)) - (M.row === ADV_PMD_ROW.d || M.row === ADV_PMD_ROW.u ? 0.02 : 0.22) - (XM_DROP[id] ? XM_DROP[id][M.row === ADV_PMD_ROW.d ? 'd' : M.row === ADV_PMD_ROW.u ? 'u' : 's'] || 0 : 0) * ((ADV_MOUNTS[id] || {}).big || 1); };   /* -0.22: the rider's hips sink into the back; XM_DROP: extra drop for big-antler mounts (scaled with the mount's size) */
   let mntT = 0;
   function mountLoad(id) { if (typeof real === 'undefined' || real[id] || Date.now() - (mntT[id] || 0) < 15000) return; if (typeof mntT !== 'object') mntT = {}; mntT[id] = Date.now();
     const m = MNT.find(r => r[0] === id); if (!m) return; const im = new Image();
