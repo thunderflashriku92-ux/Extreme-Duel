@@ -41841,6 +41841,26 @@ function a3HeroSprite() { const h = advLookHero();
 /* some hero sheets fill the whole 32 px frame and stand taller than everyone else: shrink those to the usual ~27 px */
 const ADV_HERO_SC = {ethan: 0.957, lucas: 0.88, hilbert: 0.688, hilda: 0.786, calem: 0.815, elio: 0.688, victor: 0.733, florian: 0.786, juliana: 0.786, gloria: 0.688, selene: 0.688, serena: 0.846, dawn: 0.917, lyra: 0.846};   /* every trainer sprite drawn ~22 px tall (FireRed trainers are ~20, BW ones 25–31) */
 const ADV_BW2H = [29, 22, 23, 26, 27, 26, 26, 26, 26, 25, 26, 29, 28, 29, 27, 29, 29, 29, 29, 28, 29, 26, 28, 27, 27, 29, 29, 27, 28, 28, 27, 30, 28, 22, 23, 28, 27, 28, 27, 29, 26, 28, 29, 28, 28, 28, 29, 29, 29, 30, 29, 29, 28, 30, 29, 29, 28, 28, 28, 28, 27, 29, 28, 29, 28, 28, 29, 27, 29, 29, 29, 30, 29, 29, 29, 28, 29, 25, 27, 29, 29, 28, 29, 28, 28, 29, 29, 29, 27, 28, 24, 24, 23, 18, 15, 26, 18, 21, 19, 22, 29, 30, 27, 29, 29, 30, 30, 23, 23, 28, 26, 29, 29, 29, 29, 29, 29, 29, 29, 30, 18, 26, 31, 29, 29, 13, 29, 30, 30, 29, 29, 29, 28, 29, 29, 27, 29, 29, 29, 28, 28, 28, 27, 28, 29, 29, 25, 26, 29, 29, 29, 29, 29, 29, 26, 30, 28, 30, 28, 30, 28, 28, 29, 27, 26, 30, 25, 29, 30, 26, 30, 30, 30, 30, 29, 28, 29, 29, 28, 27, 31, 29, 30, 28, 27, 28, 30, 29, 29, 29, 20, 16, 21, 27, 18, 17, 18, 20, 19, 17, 20, 17, 12, 18, 27, 28, 27, 27, 29, 26, 25, 23, 25, 24, 24, 29, 26, 31, 28, 27, 27, 19, 28, 22, 27, 25, 23, 27, 21, 27, 27, 28, 28, 26, 29, 22, 30, 29, 28, 21, 25, 29, 24, 31, 26, 27];   /* drawn height of each BW trainer sprite */
+/* ---- Xmas costumes: the costume sheet's art fills more of its cells than the normal sheets, so every costume drew far bigger than the trainer's normal sprite.
+   Fix: measure the standing front frame of the costume and of that trainer's normal sprite (once per trainer) and scale the costume to the SAME on-screen size.
+   Height and width are averaged so a Santa hat or a bulky coat does not skew it. Console: advXmFitReport() prints every trainer's factor. ---- */
+const A3_xmFit = {};
+function advBBox(d, w, h) { let x0 = w, x1 = -1, y0 = h, y1 = -1;   /* box of the pixels the game really draws (alpha >= 128, same as alphaTest .5) */
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d.data[(y * w + x) * 4 + 3] >= 128) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  return x1 < 0 ? null : { w:x1 - x0 + 1, h:y1 - y0 + 1 }; }
+function advCellBox(img, rows, row) {   /* opaque box (as a fraction of the cell) of the standing front frame = column 1 of one row of a 12-column sheet */
+  if (!img || !(img.complete && img.naturalWidth > 0)) return null; const cw = Math.floor(img.naturalWidth / 12), ch = Math.floor(img.naturalHeight / rows); if (cw < 8 || ch < 8) return null;
+  const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; const cx = cv.getContext('2d', { willReadFrequently:true }); cx.drawImage(img, cw, ch * row, cw, ch, 0, 0, cw, ch);
+  const b = advBBox(cx.getImageData(0, 0, cw, ch), cw, ch); return b ? { fw:b.w / cw, fh:b.h / ch } : null; }
+function advXmFit(hk, ot, img) {   /* factor for a costume sprite, or null (= keep the old size) */
+  const key = hk + '|' + ot; if (key in A3_xmFit) return A3_xmFit[key];
+  try { const ref = advHeroSheet(hk, ''), xs = advHeroSheet(hk, ot);
+    if (xs.two !== 2 || (ref.two === 0 && ADV_HERO_KEYS.indexOf(hk) < 0)) return (A3_xmFit[key] = null);   /* e.g. the Santa NPC has no normal sprite to match */
+    const a = advCellBox(ref.two ? ADV.img.hero2 : ADV.img.hero, ref.rows, ref.row), b = advCellBox(img, xs.rows, xs.row); if (!a || !b) return null;   /* a picture is not ready yet: ask again later */
+    const sc = ref.two ? 1 : (ADV_HERO_SC[hk] || 1), f = Math.sqrt((a.fh * sc / b.fh) * (a.fw * sc / b.fw));
+    return (A3_xmFit[key] = Math.max(0.35, Math.min(1.5, f)));
+  } catch (e) { return (A3_xmFit[key] = null); } }   /* e.g. a picture from another site cannot be read: keep the old size */
+window.advXmFitReport = function () { const o = {}; try { for (const h of ADV_HEROES) { const k = h.h; if (k == null) continue; const id = 'xm_' + k, sh = advHeroSheet(k, id); if (sh.two === 2) o[k] = advXmFit(k, id, ADV.img['ot_' + id]); } } catch (e) {} console.table(o); return o; };
 function a3HeroOw(hk, ot) {
   const sh = advHeroSheet(hk, ot), ck = sh.two === 2 ? 'o:' + sh.ot : sh.two ? 'h2' : 'h1'; A3_heroTexs = A3_heroTexs || {}; let base = A3_heroTexs[ck];
   /* the picture this sheet needs. If it is not ready yet (cold start straight into a skin), load it now and refresh the texture the moment it arrives, so the character is never left as an empty picture (invisible, only the aura showing) */
@@ -41850,8 +41870,10 @@ function a3HeroOw(hk, ot) {
   if (!base) { base = new THREE.Texture(img); base.magFilter = base.minFilter = THREE.NearestFilter; base.generateMipmaps = false; base.needsUpdate = true; A3_heroTexs[ck] = base;
     if (img && !(img.complete && img.naturalWidth > 0)) { const fix = () => { try { base.needsUpdate = true; if (typeof A3 !== 'undefined' && A3.me && A3.me.t) { A3.me.t.needsUpdate = true; } setTimeout(() => { try { advMeRefresh(); } catch (e) {} }, 50); } catch (e) {} }; img.addEventListener('load', fix, { once:true }); } }
   const n = sh.rows, i = sh.row, t = base.clone(); t.needsUpdate = true; t.repeat.set(1 / 12, 1 / n);
-  const geo = new THREE.PlaneGeometry(2, 2); geo.translate(0, 1, 0); const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map:t, transparent:true, alphaTest:0.5 })), g = new THREE.Group(); mesh.rotation.x = -0.35; const sc = sh.two ? 1 : (ADV_HERO_SC[hk] || 1); mesh.scale.setScalar(ADV_OW_K * sc); g.add(mesh); a3Shadow(g, 0.32 * ADV_OW_K); A3.world.add(g);
-  return { g, mesh, t, i, rows:n, sc }; }
+  const geo = new THREE.PlaneGeometry(2, 2); geo.translate(0, 1, 0); const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map:t, transparent:true, alphaTest:0.5 })), g = new THREE.Group(); mesh.rotation.x = -0.35; const xmOt = sh.two === 2 && /^xm_/.test(sh.ot), fit = xmOt ? advXmFit(hk, sh.ot, img) : null, sc = fit || (sh.two ? 1 : (ADV_HERO_SC[hk] || 1)); mesh.scale.setScalar(ADV_OW_K * sc); g.add(mesh); a3Shadow(g, 0.32 * ADV_OW_K); A3.world.add(g);
+  const obj = { g, mesh, t, i, rows:n, sc };
+  if (xmOt && !fit && img && !(img.complete && img.naturalWidth > 0)) img.addEventListener('load', () => setTimeout(() => { const f = advXmFit(hk, sh.ot, img); if (f) { obj.sc = f; mesh.scale.setScalar(ADV_OW_K * f); } }, 0), { once:true });   /* picture arrives late: fit it then */
+  return obj; }
 
 /* ================= Rotom Phone (menu + apps) & Rotom tips (the tutorial) ================= */
 /* battled at least once → the Pokédex may show where it lives (before that, its location stays secret) */
@@ -49360,7 +49382,8 @@ function playComic(done) {
       ['rc', 8, 'rarecandy', 3, 'Rare Candy x3', 99],
       ['ub', 5, 'ultraball', 10, 'Ultra Ball x10', 99]] };
   const SHEET = 'assets/mc/xmas.png';
-  const KEYS = ['red', 'ethan', 'brendan', 'lucas', 'calem', 'victor', 'elio', 'florian', 'may', 'dawn', 'hilda', 'gloria', 'juliana', 'selene', 'serena', 'santa'];   /* row 16 = Santa (art for the Santa NPC) */
+  const KEYS = ['red', 'ethan', 'brendan', 'lucas', 'calem', 'victor', 'elio', 'florian', 'may', 'dawn', 'hilda', 'gloria', 'juliana', 'selene', 'serena', 'santa'];   /* row 16 = Santa (art for the Santa NPC only: nobody can wear it) */
+  const PLAY = KEYS.filter(x => x !== 'santa');   /* the trainers that have a wearable costume */
   /* ---- Christmas mounts: own sprite sheets in assets/mc/ (6 walking frames x 8 directions, standard row order d,dr,r,ur,u,ul,l,dl) ---- */
   const MNT = [['xmassawsbuck', 'Christmas Sawsbuck', 'sawsbuck', [112, 143], 19, 150], ['xmasxerneas', 'Christmas Xerneas', 'xerneas', [112, 179], 30, 250], ['xmasvirizion', 'Christmas Virizion', 'virizion', [112, 159], 20, 200]];   /* [id, name, file, frame size, height, candy price] */
   for (const [id, nm, f, d, h] of MNT) { ADV_MOUNTS[id] = { sp:2.1, price:0, leg:1, xm:1 }; ADV_MOUNT_X[id] = { name:nm, dex:0, img:'assets/mc/xmas_' + f + '_p.png' }; try { ADV_HGT_ALL[id] = h; } catch (e) {} }
@@ -49387,9 +49410,9 @@ function playComic(done) {
   const _ml = window.advMountLoad; window.advMountLoad = function (id) { if (MNT.some(r => r[0] === id)) return mountLoad(id); return _ml.apply(this, arguments); };
   ADV_OUTFIT_IMG.xmas = SHEET; ADV_OUTFIT_KEYS.xmas = KEYS;   /* old single 'xmas' outfit: only kept so old saves still draw; it is swapped for the new per-trainer costumes below */
   const heroName = k => { const h = ADV_HEROES.find(x => (x.h || x.k) === k || x.k === k); return h ? h.name : k === 'santa' ? 'Santa Claus' : k; };
-  KEYS.forEach((k, row) => { const id = 'xm_' + k, rows = { length:KEYS.length, indexOf:() => row, includes:x => k === 'santa' || x === k };   /* each costume is worn by its own trainer only (Hilda sees Xmas Hilda, never Xmas Red) */
+  KEYS.forEach((k, row) => { const id = 'xm_' + k, rows = { length:KEYS.length, indexOf:h => (k === 'santa' && h !== 'santa' ? -1 : row), includes:x => x === k };   /* each costume is worn by its own trainer only (Hilda sees Xmas Hilda, never Xmas Red) */
     ADV_OUTFIT_IMG[id] = SHEET; ADV_OUTFIT_KEYS[id] = rows;
-    ADV_OUTFITS[id] = { n:'Xmas ' + heroName(k), ic:'🎄', d:'The Christmas costume of ' + heroName(k) + '. Only ' + heroName(k) + ' can wear it. Trade ' + XM.costume + ' Christmas Candy to Santa in Tower City (event until Dec 31).', price:0, evt:1 }; });
+    ADV_OUTFITS[id] = { n:'Xmas ' + heroName(k), ic:'🎄', d:'The Christmas costume of ' + heroName(k) + '. Only ' + heroName(k) + ' can wear it. Trade ' + XM.costume + ' Christmas Candy to Santa in Tower City (event until Dec 31).', price:0, evt:1 }; if (k === 'santa') delete ADV_OUTFITS[id]; });   /* the Santa row stays only as the NPC's picture */
   ADV_ITEMS.xmascandy = ['Christmas Candy', 0];
   try { ADV_IDESC.xmascandy = 'Festive candy found on Tower floors and won from casual duels in Tower City. Trade it to Santa in Tower City for the Christmas costume, a Mega Stone Optional Box and more.'; } catch (e) {}
   try { ADV_GEM_ICON.xmascandy = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><path d="M6 12c3-6 10-8 16-5l-2 4c-4-2-9-1-11 3z" fill="#fff"/><path d="M8 9l3 2M12 7l2 3M17 6l1 3" stroke="#e11d48" stroke-width="3" stroke-linecap="round"/><path d="M6 12c-1 2-1 4 0 6" stroke="#e11d48" stroke-width="3" fill="none"/><circle cx="23" cy="21" r="7" fill="#e11d48"/><path d="M17 21h12" stroke="#fff" stroke-width="2.5"/><path d="M23 14v14" stroke="#fff" stroke-width="2.5"/><path d="M15 17l-5-3 1 6z M31 17l5-3-1 6z" fill="#16a34a" transform="translate(-1 6) scale(.8)"/></svg>'); } catch (e) {}
@@ -49522,9 +49545,11 @@ function playComic(done) {
   function menu() { shop(); }
   /* old saves that bought the single 'xmas' outfit get every new costume; GMs own every costume + every ride + plenty of candy from the start, and buy everything for free */
   function sync() { try { const O = advOutfitsOf(); let ch = false;
-    if (O.own.includes('xmas')) for (const k of KEYS) if (!O.own.includes('xm_' + k)) { O.own.push('xm_' + k); ch = true; }
+    if (O.own.includes('xm_santa')) { O.own = O.own.filter(x => x !== 'xm_santa'); ch = true; }   /* nobody becomes Santa: remove it from saves that already got it */
+    for (const hk in O.worn) if (O.worn[hk] === 'xm_santa') { O.worn[hk] = ''; ch = true; }
+    if (O.own.includes('xmas')) for (const k of PLAY) if (!O.own.includes('xm_' + k)) { O.own.push('xm_' + k); ch = true; }
     for (const hk in O.worn) if (O.worn[hk] === 'xmas') { const h = ADV_HEROES.find(x => x.k === hk), r = h && (h.h || h.k); O.worn[hk] = KEYS.includes(r) ? 'xm_' + r : ''; ch = true; }
-    if (gm() && ADV.S && ADV.S.bag) { const X = st(); if (!X.gm) { X.gm = 1; ch = true; for (const k of KEYS) if (!O.own.includes('xm_' + k)) O.own.push('xm_' + k); X.mounts = X.mounts || {}; for (const r of MNT) X.mounts[r[0]] = 1; if (candy() < 999) ADV.S.bag.xmascandy = 999; try { advSave(); } catch (e) {} } }
+    if (gm() && ADV.S && ADV.S.bag) { const X = st(); if (!X.gm) { X.gm = 1; ch = true; for (const k of PLAY) if (!O.own.includes('xm_' + k)) O.own.push('xm_' + k); X.mounts = X.mounts || {}; for (const r of MNT) X.mounts[r[0]] = 1; if (candy() < 999) ADV.S.bag.xmascandy = 999; try { advSave(); } catch (e) {} } }
     if (ch) { try { saveProfile(); } catch (e) {} try { advProfSync(); } catch (e) {} } } catch (e) {} }
   setInterval(sync, 3000);
   /* name tag over Santa's head (drawn with the other name plates every frame) */
