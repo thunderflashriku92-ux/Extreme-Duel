@@ -48996,6 +48996,40 @@ function playComic(done) {
   } catch (e) { console.warn('rotom forms', e); }
 })();
 </script>
+<script id="one-login">
+/* one login at a time: when the same account signs in on another device, this device gets an alert and is logged out */
+(() => {
+  const SID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); let dead = false;
+  const dev = (() => { const u = navigator.userAgent || ''; return /iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Android/.test(u) ? 'Android phone' : /Windows/.test(u) ? 'Windows PC' : /Mac/.test(u) ? 'Mac' : 'another device'; })();
+  const call0 = LB.call.bind(LB);
+  LB.call = function (p, body) {
+    if (dead) return Promise.reject(new Error('logged out: signed in on another device'));
+    if (body && (p === '/hello' || p === '/sess/check')) body = Object.assign({ ssid:SID, dev }, body);
+    return call0(p, body);
+  };
+  function lock() {
+    if (dead) return; dead = true;
+    try { ADV.noSave = true; if (typeof ADV_CLOUD === 'object') { ADV_CLOUD.dirty = false; clearTimeout(ADV_CLOUD.t); } } catch (e) {}
+    try { PRES.off = true; } catch (e) {}
+    const o = document.createElement('div'); o.id = 'oneLogin'; o.style.cssText = 'position:fixed;inset:0;z-index:200000;background:#000e;display:flex;align-items:center;justify-content:center;padding:14px;font-family:system-ui,sans-serif';
+    let n = 8; o.innerHTML = '<div style="background:#1d1b38;color:#eee;border:2px solid #ffb347;border-radius:14px;padding:16px 18px;width:min(420px,100%);font-size:14px;line-height:1.5;text-align:center"><h3 style="margin:0 0 8px;color:#ffb347;font-size:18px">⚠️ Account signed in elsewhere</h3><p style="margin:0 0 10px">Your account was just signed in on <b id="olDev">another device</b>. Only one device can be logged in at a time.</p><p id="olMsg" style="margin:0 0 12px;color:#ffd76a"></p><button id="olBtn" type="button" style="padding:10px 16px;border-radius:9px;border:0;background:#3b82f6;color:#fff;font:800 14px system-ui;display:none">Log in here again</button></div>';
+    document.body.appendChild(o); const msg = o.querySelector('#olMsg'), btn = o.querySelector('#olBtn'); btn.onclick = () => location.reload();
+    msg.textContent = 'Logging you out in ' + n + 's… (progress is already saved)';
+    const t = setInterval(() => { n--; if (n > 0) { msg.textContent = 'Logging you out in ' + n + 's… (progress is already saved)'; return; } clearInterval(t); msg.textContent = 'You are logged out on this device. Logging in again here will log out the other device.'; btn.style.display = 'inline-block'; const bg = o.firstChild; bg.style.borderColor = '#e5484d'; try { if (typeof advMeStop === 'function') advMeStop(); } catch (e) {} }, 1000);
+    return o;
+  }
+  window.oneLoginLock = lock;   /* for testing */
+  let busy = false;
+  async function check() {
+    if (dead || busy || window.__GM || !prof.lbId || !prof.lbKey || LB.ok !== true) return; busy = true;
+    try { const d = await call0('/sess/check', { id:prof.lbId, key:prof.lbKey, ssid:SID }); if (d && d.kicked) { const o = lock(); try { if (d.dev) o.querySelector('#olDev').textContent = d.dev; } catch (e) {} } } catch (e) {}
+    busy = false;
+  }
+  setInterval(() => { if (!document.hidden) check(); }, 75000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(check, 800); });
+  window.oneLoginCheck = check;
+})();
+</script>
 <script id="offline-market">
 (() => {
   async function mktCall(path, body) {
