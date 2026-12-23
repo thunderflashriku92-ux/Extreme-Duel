@@ -49030,6 +49030,41 @@ function playComic(done) {
   window.oneLoginCheck = check;
 })();
 </script>
+<style id="ios-sa-css">
+/* iPhone "Add to Home Screen": keep the whole game inside the safe area so the status bar / Dynamic Island never covers it */
+html.ios-sa{padding:0!important;height:100%;background:#000}
+html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bottom:var(--sab,0px);height:auto!important;transform:translateZ(0);overflow:hidden}
+</style>
+<script id="ios-sa">
+(() => { try {
+  const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const sa = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+  if (!ios || !sa) return;
+  const probe = document.createElement('div'); probe.style.cssText = 'position:fixed;top:0;left:0;width:0;height:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);visibility:hidden';
+  const apply = () => { try { document.body.appendChild(probe); const cs = getComputedStyle(probe); let t = parseFloat(cs.height) || 0, b = parseFloat(cs.paddingBottom) || 0;
+    const full = window.innerHeight >= screen.height - 2 || window.innerHeight >= screen.width - 2 && window.innerWidth > window.innerHeight;   /* the page really reaches under the status bar */
+    if (t < 20 && full && window.innerHeight > window.innerWidth) t = 59;   /* iOS gave no inset but draws the status bar over the page: use the Dynamic Island height */
+    const r = document.documentElement; r.style.setProperty('--sat', t + 'px'); r.style.setProperty('--sab', b + 'px'); r.classList.add('ios-sa');
+    window.dispatchEvent(new Event('resize')); } catch (e) {} };
+  const go = () => apply(); if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+  window.addEventListener('orientationchange', () => setTimeout(go, 400));
+} catch (e) {} })();
+</script>
+<script id="xm-report">
+/* Christmas candy monitor: tell the hub how much candy this player holds / spent / got today (the GM can watch it and sees impossible numbers) */
+(() => {
+  let last = '', lastT = 0, busy = false;
+  async function rep() {
+    if (busy || window.__GM || !window.xmStat || !prof.lbId || !prof.lbKey || LB.ok !== true) return;
+    const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); if (d.getMonth() === 0 && d.getDate() > 3) return; if (d.getMonth() === 11 ? md < 1222 : d.getMonth() !== 0) return;   /* Dec 22 - Jan 3 only */
+    const st = window.xmStat(); if (!st) return; const sig = JSON.stringify(st); if (sig === last || Date.now() - lastT < 60000) return; busy = true;
+    try { await LB.call('/xmas/report', Object.assign({ id:prof.lbId, key:prof.lbKey }, st)); last = sig; lastT = Date.now(); } catch (e) { lastT = Date.now(); }
+    busy = false; }
+  setInterval(() => { if (!document.hidden) rep(); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) rep(); });
+  setTimeout(rep, 20000);
+})();
+</script>
 <script id="offline-market">
 (() => {
   async function mktCall(path, body) {
@@ -49456,7 +49491,7 @@ function playComic(done) {
   const XM_DROP = { xmasxerneas:{ d:0.26, u:0.16, s:0 } };
   /* How much of the RIDER's bottom is hidden when she is seen from the front (d) / back (u). 0.34 hid her legs but also cut off her hips: from behind her butt was missing.
      Smaller = more of the hips / thighs show (u:0.20). The rider is lowered by the same amount so her head stays where it was. */
-  const XM_CUT = { d:0.34, u:0.20 };
+  const XM_CUT = { d:0.14, u:0.05 };   /* was 0.34 / 0.20: it cut the rider's hips in half ('half butt'). Raise a number to hide more of her legs, lower it to show more */
   window.advXmCut = dir => (dir === 'd' || dir === 'u') ? XM_CUT[dir] : 0;
   window.advXmCutDrop = dir => (dir === 'd' || dir === 'u') ? 2 * ADV_OW_K * 0.7 * (0.34 - XM_CUT[dir]) : 0;
   window.advXmSeat = function (M, id) { const T = SEAT[id]; if (!T || !M || !M.mesh || !M.a || M.fi == null) return null; const row = T.v[M.row], p = row && row[M.fi]; if (p == null) return null;
@@ -49602,6 +49637,9 @@ function playComic(done) {
           else { if (X.mounts[id]) return shop(); X.mounts[id] = 1; }
           if (!gm()) ADV.S.bag.xmascandy -= price; advSave(); try { SFX.win(); } catch (er) {}
           toast(kind === 'c' ? `🎄 You got the Xmas ${heroName(id)} costume! Wear it in the Wardrobe` : kind === 'r' ? `🐎 You got the ${MNT.find(m => m[0] === id)[1]}! Ride it from your phone` : '🎁 Enjoy your gift!'); return shop(); } }; }); }
+  window.xmStat = function () { try { const S = ADV.S; if (!S || gm() || (S.xm && S.xm.gm)) return null; const X = st(), O = advOutfitsOf(), nc = O.own.filter(x => x.indexOf('xm_') === 0).length, mk = Object.keys(X.mounts || {}).filter(k => X.mounts[k]);
+      let sp = nc * XM.costume; for (const r of XM.shop) sp += (X.bought[r[0]] | 0) * r[1]; for (const k of mk) { const r = MNT.find(m => m[0] === k); if (r) sp += r[5]; }
+      return { candy:candy(), spent:sp, got:X.got | 0, day:X.day, costumes:nc, mounts:mk.length }; } catch (e) { return null; } };   /* read by the candy monitor report (GM page: Xmas candy monitor) */
   function menu() { shop(); }
   /* old saves that bought the single 'xmas' outfit get every new costume; GMs own every costume + every ride + plenty of candy from the start, and buy everything for free */
   function sync() { try { const O = advOutfitsOf(); let ch = false;
