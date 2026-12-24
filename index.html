@@ -23928,7 +23928,7 @@ const TRENCH = { list:[], N:16 };
 RIPU.uWh = { value:Array.from({ length:4 }, () => new THREE.Vector4(0, 0, -99, 0)) }; RIPU.uWh2 = { value:Array.from({ length:4 }, () => new THREE.Vector4(1, 0, 0, 0)) };   /* whirlpools: (x, z, t0, dur), (radius, depth, spin, arms) */
 const WHIRL_MOVES = new Set(['hurricane', 'bleakwindstorm', 'twister', 'whirlpool', 'tailwind', 'aircutter', 'sandtomb']);
 function waterWhirl(x, z, r, dur) {   /* a huge whirlpool: the water sinks into a spinning funnel, spray whirls round the rim */
-  if (!WATER.on || !WATER.flooded) return; const t = WATERU.uTime.value; let k = 0, oldest = 1e9;
+  if (!WATER.on || !WATER.flooded || (WATER.disc && WATER.disc.userData.simple)) return; const t = WATERU.uTime.value; let k = 0, oldest = 1e9;
   RIPU.uWh.value.forEach((v, i) => { if (t - v.z > v.w) { if (oldest > -1) { k = i; oldest = -1; } } else if (oldest > -1 && v.z < oldest) { oldest = v.z; k = i; } });
   RIPU.uWh.value[k].set(x, z, t, dur); RIPU.uWh2.value[k].set(r, 1.1 + r * 0.12, 3.2, 3);
   waterRipple(x, z, 1.2, { force:true });
@@ -23946,13 +23946,13 @@ function waterBigSplash(x, z, r, power) {   /* a huge splash: a water column, a 
   try { shockRing(AV(x, wy, z), '#e6f8ff', r * 2.2, 0.5, 0.8); } catch (e) {}
 }
 function waterTrench(ax, az, bx, bz, width, depth, dur, slot) {   /* part the water along a segment for a while */
-  if (!WATER.on || !WATER.flooded) return -1; const t = WATERU.uTime.value; let k = slot;
+  if (!WATER.on || !WATER.flooded || (WATER.disc && WATER.disc.userData.simple)) return -1; const t = WATERU.uTime.value; let k = slot;
   if (k == null || k < 0) { k = 0; let oldest = 1e9; for (let i = 0; i < TRENCH.N; i++) { const T = RIPU.uTr2.value[i]; if (t - T.x > T.y) { k = i; oldest = -1; break; } if (T.x < oldest) { oldest = T.x; k = i; } } RIPU.uTr2.value[k].set(t, dur, width, depth); }
   else { const T = RIPU.uTr2.value[k]; T.y = Math.max(T.y, (t - T.x) + dur); T.z = width; T.w = depth; }   /* keep an existing split open */
   RIPU.uTr.value[k].set(ax, az, bx, bz); return k;
 }
 function waterRipple(x, z, amp, o = {}) {   /* amp: 0.05 (step) .. 1.2 (huge blast) */
-  if (!WATER.on || WATER.level < -0.8 || !WATER.flooded) return;
+  if (!WATER.on || WATER.level < -0.8 || !WATER.flooded || (WATER.disc && WATER.disc.userData.simple)) return;
   if (typeof waterCell === 'function' && waterCell(x, z) === 'land' && !o.force) return;
   const t = WATERU.uTime.value, L = RIP.list; let k = L.length < RIP.N ? L.length : 0;
   if (L.length >= RIP.N) { let oldest = 1e9; for (let i = 0; i < L.length; i++) if (L[i].t0 < oldest) { oldest = L[i].t0; k = i; } }
@@ -24084,7 +24084,18 @@ function ripFighterTick(f, dt) {   /* steps, sprints, dashes, jumps, landings an
   if (sp > 1.2 || dash || knock > 4) { f._spT = (f._spT || 0) - dt; if (f._spT <= 0) { const big = dash || knock > 4, d = f.dir(), h = f.bodyH || 1.6; f._spT = big ? 0.045 : 0.13;   /* spray plume kicked up behind */
     const kx = knock > 4 ? f.knock.x / knock : -d.x, kz = knock > 4 ? f.knock.z / knock : -d.z; sprayPuff(f.pos.x - kx * h * 0.3 * (knock > 4 ? -1 : 1), WATER.level + 0.4, f.pos.z - kz * h * 0.3 * (knock > 4 ? -1 : 1), (knock > 4 ? -kx : kx) * rand(1, 3) + rand(-1, 1), rand(2, big ? 6 : 3.5), (knock > 4 ? -kz : kz) * rand(1, 3) + rand(-1, 1), h * (big ? 0.9 : 0.55), h * (big ? 2.6 : 1.6), rand(0.8, big ? 1.5 : 1.1)); } }
 }
+/* SIMPLE WATER (default on phones and whenever graphics are not High): the sea is a flat, still surface with a soft shimmer and a foam ring round the islands.
+   No wave shader, no 32-source ripple grid, no beam trenches, no whirlpools: the heavy part is gone, splashes and spray stay. Force the real shader with localStorage 'br-water' = 'real'. */
+const waterSimple = () => { try { if (localStorage.getItem('br-water') === 'real') return false; if (localStorage.getItem('br-water') === 'simple') return true; } catch (e) {} try { if (!IS_PHONE && JSON.parse(localStorage.getItem('br-settings') || '{}').gfx === 'high') return false; } catch (e) {} return true; };
+const WSIMPLE_FS = `precision mediump float; varying vec3 vWP; uniform float uTime; uniform vec3 uLand[24]; uniform float uN; uniform vec3 uCam;
+void main(){ vec2 p = vWP.xz; float dl = 99.0; for (int i = 0; i < 24; i++) { if (float(i) >= uN) break; vec3 L = uLand[i]; dl = min(dl, length(p - L.xy) - L.z); }
+  float shallow = 1.0 - smoothstep(0.2, 5.0, dl); vec3 col = mix(vec3(0.02, 0.17, 0.36), vec3(0.10, 0.64, 0.74), shallow * 0.9);
+  col += vec3(0.03, 0.07, 0.09) * (0.5 + 0.5 * sin(p.x * 1.3 + p.y * 0.9 + uTime * 0.8));
+  float shore = (1.0 - smoothstep(0.0, 0.9, dl)) * smoothstep(-0.25, 0.05, dl); col = mix(col, vec3(0.95, 1.0, 1.0), shore * 0.55);
+  gl_FragColor = vec4(col, mix(0.93, 0.72, shallow)); }`;
 function waterSurfaceMat() {
+  if (waterSimple()) { const L = WATER.land, arr = []; for (let i = 0; i < 24; i++) { const l = L[i]; arr.push(l ? new THREE.Vector3(l.cx, l.cz, Math.max(0.5, l.rad * 0.82)) : new THREE.Vector3(0, 0, -99)); }
+    return new THREE.ShaderMaterial({ uniforms:{ uTime:WATERU.uTime, uCam:{ value:new THREE.Vector3(0, 30, 30) }, uLand:{ value:arr }, uN:{ value:Math.min(24, L.length) } }, vertexShader:WSURF_VS, fragmentShader:WSIMPLE_FS, transparent:true, depthWrite:false, side:THREE.DoubleSide }); }
   const L = WATER.land, arr = []; for (let i = 0; i < 24; i++) { const l = L[i]; arr.push(l ? new THREE.Vector3(l.cx, l.cz, Math.max(0.5, l.rad * 0.82)) : new THREE.Vector3(0, 0, -99)); }
   const mat = new THREE.ShaderMaterial({ uniforms:{ uTime:WATERU.uTime, uCam:{ value:new THREE.Vector3(0, 30, 30) }, uLand:{ value:arr }, uN:{ value:Math.min(24, L.length) }, uRip:RIPU.uRip, uRip2:RIPU.uRip2, uTr:RIPU.uTr, uTr2:RIPU.uTr2, uWh:RIPU.uWh, uWh2:RIPU.uWh2 }, vertexShader:RIP_VS, fragmentShader:ripFS(WSURF_FS), extensions:{ derivatives:true }, transparent:true, depthWrite:false, side:THREE.DoubleSide });
   return mat;
@@ -24202,8 +24213,8 @@ function buildWaterArena(key, A, G) {
     const pts = l.poly.map(([x, z]) => new THREE.Vector3(x, 0, z)), fo = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color:'#ffffff', transparent:true, opacity:0.75 })); fo.userData.keep = true; G.add(fo); l.foam = fo;
   }
   const wt = waterSurfTex(); waterTex = wt;
-  const disc = new THREE.Mesh(RECT ? new THREE.PlaneGeometry(RX * 2, RZ * 2, IS_PHONE ? 100 : 150, IS_PHONE ? 66 : 100) : new THREE.PlaneGeometry(62, 62, IS_PHONE ? 110 : 160, IS_PHONE ? 110 : 160), waterSurfaceMat()); RIP.list.length = 0; RIPU.uRip.value.forEach(v => v.set(0, 0, -99, 0));   /* dense grid so waves can bend it */ disc.renderOrder = -1; disc.onBeforeRender = (r, sc, cam) => { disc.material.uniforms.uCam.value.copy(cam.position); };   /* real water: see REAL WATER block */
-  disc.rotation.x = -Math.PI / 2; disc.userData.keep = true; G.add(disc); WATER.disc = disc; WATER.group = G;
+  const SW = waterSimple(), disc = new THREE.Mesh(SW ? (RECT ? new THREE.PlaneGeometry(RX * 2, RZ * 2, 1, 1) : new THREE.PlaneGeometry(62, 62, 1, 1)) : RECT ? new THREE.PlaneGeometry(RX * 2, RZ * 2, IS_PHONE ? 100 : 150, IS_PHONE ? 66 : 100) : new THREE.PlaneGeometry(62, 62, IS_PHONE ? 110 : 160, IS_PHONE ? 110 : 160), waterSurfaceMat()); RIP.list.length = 0; RIPU.uRip.value.forEach(v => v.set(0, 0, -99, 0));   /* dense grid so waves can bend it */ disc.renderOrder = -1; disc.onBeforeRender = (r, sc, cam) => { disc.material.uniforms.uCam.value.copy(cam.position); };   /* real water: see REAL WATER block */
+  disc.rotation.x = -Math.PI / 2; disc.userData.keep = true; disc.userData.simple = SW; G.add(disc); WATER.disc = disc; WATER.group = G;
   if (RECT) { const k = (ARENA_SCALE || 1) / ADV_WATER_MUL, ik = 1 / ADV_WATER_MUL;   /* the arena group is scaled by ARENA_SCALE, so land is shrunk back by ik: it ends up the size it had before the water doubled */
     for (const l of WATER.land) { l.poly = l.poly.map(([x, z]) => [x * k, z * k]); l.cx *= k; l.cz *= k; l.rad *= k; l.dn = null; if (l.mesh) l.mesh.scale.set(ik, ik, 1); if (l.foam) l.foam.scale.set(ik, 1, ik); } WATER.spawnZ *= k;
     try { const U = disc.material.uniforms.uLand.value; WATER.land.slice(0, 24).forEach((l, i) => U[i].set(l.cx, l.cz, Math.max(0.5, l.rad * 0.82))); } catch (e) {} }   /* shallow-water tint follows the land   /* the Tower field is scaled down after it's built: land outlines and spawn line follow */
@@ -40475,8 +40486,8 @@ const ADV_TRAINHOUSE = {"id": "tog_trainhouse", "name": "Training House", "w": 1
 function advTrainHouse(P) { try { if (!P || !P.maps || P.maps.some(m => m.id === 'tog_trainhouse')) return P;
   const city = P.maps.find(m => m.id === 'mmwipi0mz1') || P.maps.find(m => /^tower city$/i.test(m.name || '')); if (!city || !(city.pr || []).some(r => r[1] === 35 && r[2] === 23) || (city.ev || []).some(e => e.x === 36 && e.y === 23)) return P;
   const h = JSON.parse(JSON.stringify(ADV_TRAINHOUSE)); h.ev[0].to = city.id; P.maps.push(h); city.ev.push({ t:'warp', x:36, y:23, to:h.id, tx:5, ty:7 }); if (city.c) city.c[23 * city.w + 36] = 0; } catch (e) {} return P; }
-const advTrainBan = k => !!ADV_BOXES[k] || /^(mega|z):/.test(k) || /^(megabox|zbox|zcrystalbox)/.test(k) || k === 'dmax' || k === 'goldbottlecap';   /* the Training Shop never sells Mega Stones, Z-Crystals, Optional / Random boxes or the Gold Bottle Cap */
-const advTrainStock = () => [...ADV_MINT_NAT.map(([k]) => 'mint:' + k), ...Object.keys(ADV_POWER), 'evreset', 'bottlecap', 'rarecandy', 'abilitycapsule', 'shinyincense'].filter(k => (ADV_ITEMS[k] || ITEMS[k]) && !advTrainBan(k));   /* the regular held items (Leftovers, Choice Band...) are sold in the Poké Marts only */
+const advTrainBan = k => !!ADV_BOXES[k] || /^(mega|z):/.test(k) || /^(megabox|zbox|zcrystalbox)/.test(k) || k === 'dmax';   /* the Training Shop never sells Mega Stones, Z-Crystals, Optional / Random boxes or the Gold Bottle Cap */
+const advTrainStock = () => [...ADV_MINT_NAT.map(([k]) => 'mint:' + k), ...Object.keys(ADV_POWER), 'evreset', 'bottlecap', 'rarecandy', 'abilitycapsule', 'shinyincense', 'goldbottlecap'].filter(k => (ADV_ITEMS[k] || ITEMS[k]) && !advTrainBan(k));   /* the regular held items (Leftovers, Choice Band...) are sold in the Poké Marts only */
 function advBagUsable(k) { return k === 'chipset' || !!ADV_BOXES[k] || k === 'rarecandy' || advRareItem(k) || k === 'abilitycapsule' || k === 'evreset' || ADV_HEAL[k] != null || ADV_REV[k] != null || k === 'escaperope' || !!advTmMove(k) || advIsHeld(k); }
 const ADV_POCKET_IC = { all:'🧳', medicine:'💊', items:'🧰', balls:'🔴', tms:'💿', held:'💎', berries:'🍓', key:'🔑' };
 const ADV_SORTS = [['def', 'Default'], ['name', 'Name A–Z'], ['count', 'Most first'], ['use', 'Usable first']];
@@ -40721,7 +40732,8 @@ function advMartInfo(k, sell) { try { const nm = advItemName(k); let d = advMart
     const price = advPrice(k); o.innerHTML = `<div style="background:#1d1b38;color:#eee;border:2px solid #6d8cff;border-radius:14px;padding:14px 16px;width:min(380px,100%);max-height:88dvh;overflow:auto;font-size:14px;line-height:1.5"><div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><div style="width:44px;height:44px;border-radius:10px;background:#0d0c20;display:flex;align-items:center;justify-content:center">${advIcon(k)}</div><div><b style="font-size:16px">${esc(nm)}</b><div style="color:#ffd76a;font-size:13px">${sell ? 'Sells for ₽' + advMartSellPrice(k).toLocaleString() : 'Costs ₽' + price.toLocaleString()}${(ADV.S.bag[k] | 0) ? ' · 🎒 ×' + (ADV.S.bag[k] | 0) : ''}</div></div></div><p style="margin:0 0 6px">${esc(d || 'No extra description for this item.')}</p>${ex.map(x => `<p style="margin:0 0 6px;color:#9fe3ff">${esc(x)}</p>`).join('')}<div style="text-align:right;margin-top:8px"><button type="button" style="padding:8px 18px;border-radius:9px;border:0;background:#3b82f6;color:#fff;font:800 14px system-ui">OK</button></div></div>`;
     o.onclick = e => { if (e.target === o || e.target.tagName === 'BUTTON') o.remove(); }; document.body.appendChild(o); } catch (e) { console.warn(e); } }
 function advMart(list, mode, lim) { const S = ADV.S; lim = lim || null; list = [...new Set(list)];
-  const lused = k => { const d = S.dayBuy; return d && d.day === advDayKey() ? (d[k] | 0) : 0; }, lleft = k => lim && lim[k] != null ? Math.max(0, lim[k] - lused(k)) : Infinity;   /* daily purchase limits (VIP Shop) */
+  const wkey = () => { const t = new Date(Date.now() + 8 * 36e5), d = t.getUTCDay() || 7; return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - d + 1)).toISOString().slice(0, 10); }, WKL = ADV.m && ADV.m.id === 'tog_trainhouse' ? { goldbottlecap: 1 } : {}, wused = k => { const w = S.weekBuy; return w && w.wk === wkey() ? (w[k] | 0) : 0; }, wleft = k => WKL[k] != null ? Math.max(0, WKL[k] - wused(k)) : Infinity;   /* weekly limit (Mon-Sun, UTC+8): Gold Bottle Cap 1 a week in the Training Shop */
+  const lused = k => { const d = S.dayBuy; return d && d.day === advDayKey() ? (d[k] | 0) : 0; }, lleft = k => Math.min(lim && lim[k] != null ? Math.max(0, lim[k] - lused(k)) : Infinity, wleft(k));   /* daily purchase limits (VIP Shop) */
   if (ADV.m && ADV.m.id === 'tog_trainhouse') list = list.filter(k => !advTrainBan(k) && !(typeof REGULAR !== 'undefined' && REGULAR.includes(k)));
   list = list.filter(k => k !== 'revive' && k !== 'maxrevive' && (ADV_ITEMS[k] || (typeof ITEMS !== 'undefined' && ITEMS[k])));
   const st = ADV.mt = Object.assign({ cat:'all', sort:'default', q:'' }, ADV.mtOpen ? ADV.mt : {}); ADV.mtOpen = true; let sell = mode === 'sell';
@@ -40737,8 +40749,8 @@ function advMart(list, mode, lim) { const S = ADV.S; lim = lim || null; list = [
     return { r, cnt }; };
   const card = k => { const have = S.bag[k] | 0, p = sell ? advMartSellPrice(k) : advPrice(k), d = advMartDesc(k), ow = !sell && owned(k), can = sell || S.money >= p;
     const btns = sell ? `<button class="mtb" data-s="${k}" data-n="1">Sell 1</button>${have > 1 ? `<button class="mtb alt" data-s="${k}" data-n="${have}">All ×${have}</button>` : ''}`
-      : ow ? '<button class="mtb" disabled>Owned</button>' : lleft(k) < Infinity ? (lleft(k) < 1 ? '<button class="mtb" disabled>Sold out today</button>' : `<button class="mtb go" data-k="${k}" data-n="1" ${can ? '' : 'disabled'}>Buy</button>${lleft(k) > 1 ? `<button class="mtb alt" data-k="${k}" data-n="${lleft(k)}" ${S.money >= p * lleft(k) ? '' : 'disabled'}>×${lleft(k)}</button>` : ''}`) : `<button class="mtb go" data-k="${k}" data-n="1" ${can ? '' : 'disabled'}>Buy</button>${advTmMove(k) || (advIsHeld(k) && !ADV_POWER[k]) ? '' : `<button class="mtb alt" data-k="${k}" data-n="5" ${S.money >= p * 5 ? '' : 'disabled'}>×5</button>`}`;
-    return `<div class="mtc${can ? '' : ' poor'}"><div class="mti">${advIcon(k)}</div><div class="mtx"><b>${esc(advItemName(k))}</b><small>${esc(d)}${lleft(k) < Infinity ? ' · ' + lleft(k) + ' left today (max ' + lim[k] + ' a day)' : ''}</small><div class="mtm"><span class="mtp">₽${p.toLocaleString()}</span>${have ? `<span class="mtq">🎒 ×${have}</span>` : ''}<button type="button" class="mtin" data-i="${k}" aria-label="Item info">ⓘ</button></div></div><div class="mtbs">${btns}</div></div>`; };
+      : ow ? '<button class="mtb" disabled>Owned</button>' : lleft(k) < Infinity ? (lleft(k) < 1 ? '<button class="mtb" disabled>' + (wleft(k) < 1 ? 'Sold out this week' : 'Sold out today') + '</button>' : `<button class="mtb go" data-k="${k}" data-n="1" ${can ? '' : 'disabled'}>Buy</button>${lleft(k) > 1 ? `<button class="mtb alt" data-k="${k}" data-n="${lleft(k)}" ${S.money >= p * lleft(k) ? '' : 'disabled'}>×${lleft(k)}</button>` : ''}`) : `<button class="mtb go" data-k="${k}" data-n="1" ${can ? '' : 'disabled'}>Buy</button>${advTmMove(k) || (advIsHeld(k) && !ADV_POWER[k]) ? '' : `<button class="mtb alt" data-k="${k}" data-n="5" ${S.money >= p * 5 ? '' : 'disabled'}>×5</button>`}`;
+    return `<div class="mtc${can ? '' : ' poor'}"><div class="mti">${advIcon(k)}</div><div class="mtx"><b>${esc(advItemName(k))}</b><small>${esc(d)}${wleft(k) < Infinity ? ' · ' + wleft(k) + ' left this week (max ' + WKL[k] + ' a week)' : lleft(k) < Infinity ? ' · ' + lleft(k) + ' left today (max ' + lim[k] + ' a day)' : ''}</small><div class="mtm"><span class="mtp">₽${p.toLocaleString()}</span>${have ? `<span class="mtq">🎒 ×${have}</span>` : ''}<button type="button" class="mtin" data-i="${k}" aria-label="Item info">ⓘ</button></div></div><div class="mtbs">${btns}</div></div>`; };
   advPanel(`<style>
     #advPanel .ap:has(.mt){width:min(780px,100%);padding:12px}.mt{display:flex;flex-direction:column;gap:8px;max-height:calc(92vh - 26px);min-height:0}
     .mt .mth{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mt .mth h3{margin:0;flex:1;font-size:19px;letter-spacing:.3px;white-space:nowrap}
@@ -40773,8 +40785,9 @@ function advMart(list, mode, lim) { const S = ADV.S; lim = lim || null; list = [
         if (t.dataset.c) { st.cat = t.dataset.c; L.scrollTop = 0; SFX.click(); return draw(); }
         if (t.dataset.i) { SFX.click(); return advMartInfo(t.dataset.i, sell); }
         if (t.dataset.s) { const k = t.dataset.s, n = Math.min(+t.dataset.n | 0, S.bag[k] || 0); if (n < 1 || !advMartSellOk(k)) return; S.bag[k] -= n; if (S.bag[k] <= 0) delete S.bag[k]; S.money += advMartSellPrice(k) * n; SFX.click(); toast(`Sold ${n}× ${advItemName(k)} for ₽${(advMartSellPrice(k) * n).toLocaleString()}`); advSave(); const y = L.scrollTop; draw(); L.scrollTop = y; return; }
-        const k = t.dataset.k; if (!k) return; let n = +t.dataset.n; if (lleft(k) < Infinity) { n = Math.min(n, lleft(k)); if (n < 1) { SFX.deny(); toast('Sold out for today. Come back tomorrow!'); return; } } const c = advPrice(k) * n;
-        if (lleft(k) < Infinity) { if (!S.dayBuy || S.dayBuy.day !== advDayKey()) S.dayBuy = { day:advDayKey() }; if (S.money >= c) S.dayBuy[k] = (S.dayBuy[k] | 0) + n; }
+        const k = t.dataset.k; if (!k) return; let n = +t.dataset.n; if (lleft(k) < Infinity) { n = Math.min(n, lleft(k)); if (n < 1) { SFX.deny(); toast(wleft(k) < 1 ? 'Sold out for this week. Come back next Monday!' : 'Sold out for today. Come back tomorrow!'); return; } } const c = advPrice(k) * n;
+        if (S.money >= c && wleft(k) < Infinity) { if (!S.weekBuy || S.weekBuy.wk !== wkey()) S.weekBuy = { wk:wkey() }; S.weekBuy[k] = (S.weekBuy[k] | 0) + n; }
+        if (lim && lim[k] != null) { if (!S.dayBuy || S.dayBuy.day !== advDayKey()) S.dayBuy = { day:advDayKey() }; if (S.money >= c) S.dayBuy[k] = (S.dayBuy[k] | 0) + n; }
         if (S.money < c) { SFX.deny(); toast('Not enough money'); return; } S.money -= c; S.bag[k] = (S.bag[k] || 0) + n; SFX.click(); toast(`Bought ${n}× ${advItemName(k)}`); advSave(); const y = L.scrollTop; draw(); L.scrollTop = y; };
       $q('#mtQ').oninput = e => { st.q = e.target.value; draw(); }; $q('#mtS').onchange = e => { st.sort = e.target.value; draw(); }; }); }
 function advPickStarter(done) { let mine = []; try { mine = storyState().unlocked.filter(id => ROSTER[id]); } catch (e) {}
@@ -49195,6 +49208,63 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
   try { if (/mem/.test(location.hash)) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:2147483000;background:#000b;color:#7CFC9A;font:11px/1.35 monospace;padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre'; document.body.appendChild(d); let t0 = Date.now(); setInterval(() => { const m = window.glMem(); d.textContent = typeof m === 'object' ? 'tex ' + m.textures + '  geo ' + m.geometries + '  obj ' + m.worldObjects + '  spr ' + m.sprites + '  up ' + Math.round((Date.now() - t0) / 60000) + 'm' : String(m); }, 1500); } } catch (e) {}
   const hist = window.__glHist = []; const o = window.advFloorIn; if (typeof o === 'function' && !o.__gp) { const w = function () { const r = o.apply(this, arguments); try { setTimeout(() => { const m = window.glMem(); hist.push(m); if (hist.length > 30) hist.shift(); if (typeof m === 'object' && m.textures > 900) { try { advTrimSprites(); } catch (e) {} console.warn('glMem high', m); } }, 1500); } catch (e) {} return r; }; w.__gp = 1; window.advFloorIn = w; } })();
 </script>
+<script id="ctrl-skin">
+/* clearer, more professional adventure joystick + A/B buttons (look only, controls unchanged) */
+(function () {
+  const css = `
+  #advStick .asb{width:124px!important;height:124px!important;margin:-62px 0 0 -62px!important;opacity:.9!important;
+    background:radial-gradient(circle at 50% 38%,rgba(70,90,125,.55),rgba(8,12,22,.78) 72%)!important;
+    border:3px solid rgba(255,255,255,.55)!important;
+    box-shadow:0 0 0 2px rgba(0,0,0,.55),0 8px 22px rgba(0,0,0,.55),inset 0 2px 8px rgba(255,255,255,.18),inset 0 -6px 14px rgba(0,0,0,.5)!important}
+  #advStick .asb.on{opacity:1!important;border-color:#8fe3ff!important;box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 18px rgba(110,210,255,.55),0 8px 22px rgba(0,0,0,.55),inset 0 2px 8px rgba(255,255,255,.2)!important}
+  #advStick .asb::before{content:'';position:absolute;inset:9px;border-radius:50%;border:1px dashed rgba(255,255,255,.28)}
+  #advStick .ask{width:56px!important;height:56px!important;
+    background:radial-gradient(circle at 35% 28%,#fff 0,#d9e6f5 38%,#8fa6c4 100%)!important;
+    border:2px solid rgba(255,255,255,.9);
+    box-shadow:0 4px 10px rgba(0,0,0,.6),inset 0 -5px 8px rgba(40,60,90,.45),inset 0 2px 3px #fff!important}
+  #advStick .arw{position:absolute;color:rgba(255,255,255,.85);font-size:13px;line-height:1;text-shadow:0 1px 3px #000;pointer-events:none}
+  #advStick .arw.u{left:50%;top:6px;transform:translateX(-50%)}#advStick .arw.d{left:50%;bottom:6px;transform:translateX(-50%)}
+  #advStick .arw.l{top:50%;left:8px;transform:translateY(-50%)}#advStick .arw.r{top:50%;right:8px;transform:translateY(-50%)}
+  #advAB{width:158px!important;height:150px!important}
+  #advAB button{width:68px!important;height:68px!important;border-radius:50%!important;font:900 26px/1 system-ui,Arial,sans-serif!important;color:#fff!important;
+    text-shadow:0 2px 3px rgba(0,0,0,.65);border:3px solid rgba(255,255,255,.85)!important;
+    box-shadow:0 0 0 2px rgba(0,0,0,.55),0 6px 14px rgba(0,0,0,.6),inset 0 3px 5px rgba(255,255,255,.45),inset 0 -6px 10px rgba(0,0,0,.35)!important;
+    -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;transition:transform .06s,box-shadow .06s}
+  #advAB [data-k=a]{right:0!important;top:30px!important;background:radial-gradient(circle at 35% 28%,#ff9a8a,#e5322d 62%,#a31616)!important}
+  #advAB [data-k=b]{right:80px!important;top:74px!important;background:radial-gradient(circle at 35% 28%,#ffe58a,#f0b21c 62%,#b57b05)!important}
+  #advAB button:active{transform:scale(.92) translateY(2px);box-shadow:0 0 0 2px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.6),inset 0 3px 8px rgba(0,0,0,.4)!important}
+  #advAB button::after{position:absolute;left:0;right:0;bottom:-15px;font:800 9px/1 system-ui,Arial,sans-serif;letter-spacing:.08em;color:#fff;text-shadow:0 1px 3px #000,0 0 3px #000}
+  #advAB [data-k=a]::after{content:'TALK / OK'}#advAB [data-k=b]::after{content:'RUN / BACK'}
+  /* battle stick */
+  #stickBase{border:3px solid rgba(255,255,255,.55)!important;background:radial-gradient(circle at 50% 38%,rgba(70,90,125,.5),rgba(8,12,22,.75) 72%)!important;box-shadow:0 0 0 2px rgba(0,0,0,.5),0 8px 22px rgba(0,0,0,.55),inset 0 2px 8px rgba(255,255,255,.18)!important}
+  #stickKnob{width:58px!important;height:58px!important;margin:-29px 0 0 -29px!important;background:radial-gradient(circle at 35% 28%,#fff,#d9e6f5 38%,#8fa6c4)!important;border:2px solid rgba(255,255,255,.9);box-shadow:0 4px 10px rgba(0,0,0,.6),inset 0 -5px 8px rgba(40,60,90,.45)!important}
+  /* portrait battle: compact plates that still show the full name, types, bars and status */
+  @media (orientation:portrait) and (max-width:700px){
+    #hud .plate{width:calc(50vw - 38px)!important;max-width:none!important}
+    #hud .plate .inner{grid-template-columns:28px 1fr!important;gap:0 5px!important;padding:5px 6px 5px!important;align-items:start!important}
+    #hud .plate.them .inner{grid-template-columns:1fr 28px!important}
+    #hud .plate .pavatar{width:28px!important;height:28px!important}
+    #hud .plate .ptop{flex-wrap:wrap!important;gap:2px 3px!important}
+    #hud .plate .nm{font-size:13px!important;letter-spacing:0!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;flex:1 1 100%!important;overflow-wrap:anywhere;line-height:1.05!important}
+    #hud .plate .chips{flex-wrap:wrap!important;flex:1 1 100%!important;gap:2px!important}
+    #hud .plate .chip{font-size:7.5px!important;padding:0 4px!important;line-height:1.35!important}
+    #hud .plate .bar{height:8px!important}#hud .plate .bar.en{height:4px!important}#hud .plate .bar.bu{height:3px!important}
+    #hud .plate .row{flex-wrap:wrap!important;gap:2px!important}
+    #hud .plate .stg{flex-wrap:wrap!important}
+    #hud .plate.them .ptop{flex-direction:row!important;justify-content:flex-end;text-align:right}
+    #hud .plate.them .chips{justify-content:flex-end}
+    #hud .plate.them .row{flex-direction:row-reverse!important}
+    #hud .plate .tag{display:none!important}
+  }`;
+  const st = document.createElement('style'); st.id = 'ctrl-skin-css'; st.textContent = css;
+  const add = () => { document.head.appendChild(st);
+    const asb = document.querySelector('#advStick .asb');
+    if (asb && !asb.querySelector('.arw')) for (const [c, g] of [['u', '▲'], ['d', '▼'], ['l', '◀'], ['r', '▶']]) { const s = document.createElement('i'); s.className = 'arw ' + c; s.textContent = g; s.style.fontStyle = 'normal'; asb.insertBefore(s, asb.firstChild); } };
+  const go = () => { if (document.querySelector('#advStick')) add(); else setTimeout(go, 400); };
+  go();
+})();
+</script>
+
 <script id="offline-market">
 (() => {
   async function mktCall(path, body) {
