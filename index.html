@@ -49019,10 +49019,11 @@ function playComic(done) {
 (() => {
   const SID = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); let dead = false;
   const dev = (() => { const u = navigator.userAgent || ''; return /iPhone|iPad/.test(u) ? 'iPhone/iPad' : /Android/.test(u) ? 'Android phone' : /Windows/.test(u) ? 'Windows PC' : /Mac/.test(u) ? 'Mac' : 'another device'; })();
+  const DID = (() => { try { let d = localStorage.getItem('tog-did'); if (!d || !/^[A-Za-z0-9_-]{6,24}$/.test(d)) { d = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-5); localStorage.setItem('tog-did', d); } return d; } catch (e) { return SID; } })();   /* one id per browser: two tabs on the same phone are NOT a second login */
   const call0 = LB.call.bind(LB);
   LB.call = function (p, body) {
     if (dead) return Promise.reject(new Error('logged out: signed in on another device'));
-    if (body && (p === '/hello' || p === '/sess/check')) body = Object.assign({ ssid:SID, dev }, body);
+    if (body && (p === '/hello' || p === '/sess/check')) body = Object.assign({ ssid:SID, did:DID, dev }, body);
     return call0(p, body);
   };
   function lock() {
@@ -49040,7 +49041,8 @@ function playComic(done) {
   let busy = false;
   async function check() {
     if (dead || busy || window.__GM || !prof.lbId || !prof.lbKey || LB.ok !== true) return; busy = true;
-    try { const d = await call0('/sess/check', { id:prof.lbId, key:prof.lbKey, ssid:SID }); if (d && d.kicked) { const o = lock(); try { if (d.dev) o.querySelector('#olDev').textContent = d.dev; } catch (e) {} } } catch (e) {}
+    try { let d = await call0('/sess/check', { id:prof.lbId, key:prof.lbKey, ssid:SID, did:DID }); if (d && d.kicked) { await new Promise(r => setTimeout(r, 6000)); d = await call0('/sess/check', { id:prof.lbId, key:prof.lbKey, ssid:SID, did:DID }); }   /* asked twice, 6 s apart: one odd answer never logs anybody out */
+    if (d && d.kicked) { const o = lock(); try { if (d.dev) o.querySelector('#olDev').textContent = d.dev; } catch (e) {} } } catch (e) {}
     busy = false;
   }
   setInterval(() => { if (!document.hidden) check(); }, 75000);
