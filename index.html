@@ -23782,6 +23782,8 @@ function glHelp(title) {
 }
 /* phones start on Low graphics; smooth edges only when graphics are High */
 const IS_PHONE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (!!window.matchMedia && matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900);
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const PR_CAP = IS_IOS ? 1.25 : 1.75;   /* iPhone / iPad: a 3x screen at 1.75x plus the glow targets ran Safari out of memory (the page is killed and the game restarts at the menu) */
 const START_AA = (() => { try { const g = JSON.parse(localStorage.getItem('br-settings') || '{}').gfx; return g ? g === 'high' : !IS_PHONE; } catch (e) { return !IS_PHONE; } })();
 function makeRenderer() {
   const tries = [{ antialias:START_AA, powerPreference:'high-performance' }, { antialias:false, powerPreference:'default' }, { antialias:false, powerPreference:'low-power', precision:'mediump', depth:true, stencil:false, failIfMajorPerformanceCaveat:false }];
@@ -23791,7 +23793,7 @@ function makeRenderer() {
 }
 const renderer = makeRenderer();
 renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); glHelp('Graphics were reset'); }, false);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PR_CAP));
 stageEl.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#6a7a88'); scene.fog = new THREE.Fog('#6a7a88', 32, 75);
@@ -28641,7 +28643,7 @@ const GradeShader = {
 let composer = null, bloomPass = null, gradePass = null, LOW_RES = false;   /* LOW_RES: still lagging on Low, so draw at 75% resolution */
 function setupPost() {
   composer = null;
-  renderer.setPixelRatio(Math.max(0.5, (settings.gfx === 'high' ? Math.min(window.devicePixelRatio || 1, 1.75) : LOW_RES ? 0.75 : 1) * (typeof PG !== 'undefined' ? PG.scale : 1)));
+  renderer.setPixelRatio(Math.max(0.5, (settings.gfx === 'high' ? Math.min(window.devicePixelRatio || 1, PR_CAP) : LOW_RES ? 0.75 : 1) * (typeof PG !== 'undefined' ? PG.scale : 1)));
   if (settings.gfx !== 'high' || !THREE.EffectComposer || !THREE.UnrealBloomPass || !THREE.RenderPass || !THREE.ShaderPass) return;
   try {
     composer = new THREE.EffectComposer(renderer);
@@ -34991,7 +34993,7 @@ const PG_SCALE = [1, 0.85, 0.7, 0.55], PG_SKIP = [0, 0.25, 0.45, 0.65];
 const PG_TOUCH = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
 function pgSet(lv) {
   lv = clamp(lv, PG.base, 3); if (lv === PG.level && PG.scale === PG_SCALE[lv]) return; PG.level = lv; PG.skip = PG_SKIP[lv];
-  const sc = PG_SCALE[lv]; if (sc !== PG.scale) { PG.scale = sc; try { const basePR = settings.gfx === 'high' ? Math.min(window.devicePixelRatio || 1, 1.75) : LOW_RES ? 0.75 : 1; renderer.setPixelRatio(Math.max(0.5, basePR * sc)); resize(); } catch (e) {} }
+  const sc = PG_SCALE[lv]; if (sc !== PG.scale) { PG.scale = sc; try { const basePR = settings.gfx === 'high' ? Math.min(window.devicePixelRatio || 1, PR_CAP) : LOW_RES ? 0.75 : 1; renderer.setPixelRatio(Math.max(0.5, basePR * sc)); resize(); } catch (e) {} }
 }
 function pgBattleStart() {   /* Battle Royale on touch devices starts one step lighter; everything else starts at full quality */
   try { pgWarm(); } catch (e) {} PG.base = 0; PG.good = 0; PG.cool = 2; pgSet(rbOn && rbOn() && PG_TOUCH ? 1 : 0);
@@ -41002,7 +41004,12 @@ function a3Avg(ctx, x, y, w, h) { if (!(w > 0 && h > 0)) return new THREE.Color(
 function a3Init() { if (A3.scene) return; const SKY = 0x9fd8ff; A3.scene = new THREE.Scene(); A3.scene.background = new THREE.Color(SKY); A3.scene.fog = new THREE.Fog(SKY, 22, 46); A3.cam = new THREE.PerspectiveCamera(40, 1, 0.1, 90);
   A3.owTex = new THREE.Texture(ADV.img.ow); A3.owTex.magFilter = A3.owTex.minFilter = THREE.NearestFilter; A3.owTex.generateMipmaps = false; A3.owTex.needsUpdate = true;
   A3.bwTex = new THREE.Texture(ADV.img.bw2); A3.bwTex.magFilter = A3.bwTex.minFilter = THREE.NearestFilter; A3.bwTex.generateMipmaps = false; A3.bwTex.needsUpdate = true; }
-function a3Dispose(o) { o.traverse(q => { if (q.geometry) q.geometry.dispose(); if (q.material) { const ms = Array.isArray(q.material) ? q.material : [q.material]; for (const mm of ms) { if (mm.map && mm.map !== A3.owTex) mm.map.dispose(); mm.dispose(); } } }); }
+/* iPhone / iPad: keep only a limited number of decoded Pokémon sprite sheets in memory (they reload from the device cache when needed again) */
+function advTrimSprites() { if (!IS_PHONE) return; try {   /* all phones, not only iPhones: going in and out of floors piled up sprites until the browser ran out of memory and went black */ const keep = new Set(); const add = id => { if (id != null) keep.add(String(id)); };
+    (ADV.S && ADV.S.party || []).forEach(q => add(q.id)); if (ADV.S && ADV.S.ride) add(ADV.S.ride.on); if (ADV.B) { (ADV.B.foes || []).forEach(f => add(f.id)); } if (game && game.match) { (game.match.you || []).forEach(add); (game.match.opp || []).forEach(add); }
+    const ids = Object.keys(real).filter(id => !keep.has(id) && typeof ROSTER !== 'undefined' && ROSTER[id] && spriteState[id] === 'ok' && !(typeof ADV_MOUNT_X !== 'undefined' && ADV_MOUNT_X[id])); const CAP = 40, over = ids.length - CAP;
+    for (let i = 0; i < over; i++) { delete real[ids[i]]; delete spriteState[ids[i]]; } } catch (e) { console.warn('trim', e); } }
+function a3Dispose(o) { o.traverse(q => { if (q.geometry) q.geometry.dispose(); if (q.material) { const ms = Array.isArray(q.material) ? q.material : [q.material]; for (const mm of ms) { if (mm.map && mm.map !== A3.owTex) { const im = mm.map.image; mm.map.dispose(); if (im && im.__tmp) { try { im.width = im.height = 0; } catch (e) {} } } mm.dispose(); } } }); }   /* __tmp canvases (ground / buildings of a floor) are shrunk to 0 so Safari really frees their memory */
 /* the map's main floor tile (most common ground tile you can walk on) — drawn under standing trees / rock walls */
 function a3Floor(m) { if (m._fl != null) return m._fl; const c = {}; for (let i = 0; i < m.w * m.h; i++) { const g = m.g[i]; if (g >= 0 && advColl(m, i % m.w, (i / m.w) | 0) === 'walk') c[g] = (c[g] || 0) + 1; }
   let best = 6, n = 0; for (const k in c) if (c[k] > n) { n = c[k]; best = +k; } Object.defineProperty(m, '_fl', { value:best, enumerable:false, writable:true }); return best; }
@@ -41058,7 +41065,7 @@ function a3WaterTick(dt) { const W = A3.wat; if (!W) return; W.mat.uniforms.uT.v
   if (A3.surfing && ADV.moving) { W.wakeT -= dt; if (W.wakeT <= 0) { W.wakeT = 0.22; const [dx, dy] = ADV_DIRS[ADV.dir] || [0, 0]; a3WaterRipple(ADV.px + 0.5 - dx * 0.45, ADV.py + 0.5 - dy * 0.45, 1); } }
   else if (A3.surfing) { W.wakeT -= dt; if (W.wakeT <= -1.4) { W.wakeT = 0; a3WaterRipple(ADV.px + 0.5, ADV.py + 0.5, 0.6); } } }
 function a3Build(m) { a3Init(); A3.cubes = []; if (A3.blob && A3.blob.parent) { A3.blob.parent.remove(A3.blob); A3.blob.visible = false; } if (A3.world) { a3Dispose(A3.world); A3.scene.remove(A3.world); } A3.m = m; A3.world = new THREE.Group(); A3.scene.add(A3.world); A3.blds = []; A3.trees = []; A3.cut = null; A3.npc = new Map(); A3.mons = new Map(); const W = A3.world;
-  const gc = document.createElement('canvas'); gc.width = m.w * ADV_T; gc.height = m.h * ADV_T; const g = gc.getContext('2d'); g.imageSmoothingEnabled = false; const standing = new Uint8Array(m.w * m.h);
+  const gc = document.createElement('canvas'); gc.__tmp = 1; gc.width = m.w * ADV_T; gc.height = m.h * ADV_T; const g = gc.getContext('2d'); g.imageSmoothingEnabled = false; const standing = new Uint8Array(m.w * m.h);
   for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { const i = y * m.w + x, gid = m.g[i], oid = m.o[i];
     if (m.indoor) { a3TileDraw(g, gid, x * ADV_T, y * ADV_T); a3TileDraw(g, oid, x * ADV_T, y * ADV_T); a3TileDraw(g, m.a[i], x * ADV_T, y * ADV_T); continue; }   /* indoor: flat like the GBA games */
     /* 3D look per cell — same rules the Map Builder shows (▣ box / ▲ stand / flat): cell collision first, then the tile's tag, then the default */
@@ -41096,7 +41103,7 @@ function a3Build(m) { a3Init(); A3.cubes = []; if (A3.blob && A3.blob.parent) { 
   const keyCols = new Set(); { const cnt = {}; for (const t of m.g) if (t >= 0) cnt[t] = (cnt[t] || 0) + 1; const top = Object.entries(cnt).sort((a, b) => b[1] - a[1]).map(e => +e[0]).filter(t => !a3IsTree(t) && !((ADV.P && ADV.P.tm) || {})[t] && t !== 7).slice(0, 1).concat([6]);
     const kc = document.createElement('canvas'); kc.width = kc.height = ADV_T; const kx = kc.getContext('2d');
     for (const t of top) { if (a3IsTree(t)) continue; kx.clearRect(0, 0, ADV_T, ADV_T); a3TileDraw(kx, t, 0, 0); const d = kx.getImageData(0, 0, ADV_T, ADV_T).data; for (let p = 0; p < d.length; p += 4) if (d[p + 3] > 200) keyCols.add(d[p] << 16 | d[p + 1] << 8 | d[p + 2]); } }
-  for (const id in byId) { const P0 = id[0] === 'P' ? ADV.P.props[+id.slice(1)] : null, ids = P0 ? [] : id.split(',').map(Number), ww = P0 ? P0.w : 1, hh = P0 ? P0.h : ids.length, c = document.createElement('canvas'); c.width = ADV_T * ww; c.height = ADV_T * hh;
+  for (const id in byId) { const P0 = id[0] === 'P' ? ADV.P.props[+id.slice(1)] : null, ids = P0 ? [] : id.split(',').map(Number), ww = P0 ? P0.w : 1, hh = P0 ? P0.h : ids.length, c = document.createElement('canvas'); c.__tmp = 1; c.width = ADV_T * ww; c.height = ADV_T * hh;
     if (P0) { for (let j = 0; j < hh; j++) for (let k = 0; k < ww; k++) a3TileDraw(c.getContext('2d'), P0.s * ADV_SHM + (P0.y + j) * ADV_COLS[P0.s] + P0.x + k, k * ADV_T, j * ADV_T); } else ids.forEach((t, r) => a3TileDraw(c.getContext('2d'), t, 0, r * ADV_T));
     if (P0 && P0.s === 2) c.getContext('2d').clearRect(0, 0, c.width, 1);   /* Emerald props: the sheet's top pixel row bleeds from the tile above */
     if (P0) { advPropCut(c); advSnowProp(c, m); } if (!(P0 && P0.s === 11)) a3KeyGround(c, keyCols);   /* Public Tiles pieces have real transparency */   /* cut out the grass the tree was drawn on, so it stands as a tree, not a cardboard square */
@@ -41107,7 +41114,7 @@ function a3Build(m) { a3Init(); A3.cubes = []; if (A3.blob && A3.blob.parent) { 
     A3.trees.push({ inst, ghost, list:byId[id] }); W.add(inst); W.add(ghost); }
   /* tall grass (Grass) and walk-through plants (Stand walk-through): short standing cards you walk into; legs hide inside */
   A3.grass = []; A3.grassAt = new Map(); A3.shake = new Map(); if (!m.indoor) { const gb = {}; for (let y = 0; y < m.h; y++) for (let x = 0; x < m.w; x++) { const k = advColl(m, x, y); if (k !== 'grass' && k !== 'swalk') continue; const i = y * m.w + x, t = m.o[i] >= 0 && k === 'swalk' ? m.o[i] : m.g[i]; if (t < 0) continue; if (k === 'grass' && t < ADV_SHM && t !== 7 && (ADV.P.tm || {})[t] !== 'grass') continue; (gb[t] = gb[t] || []).push([x, y]); }
-    for (const t in gb) { const c = document.createElement('canvas'); c.width = c.height = ADV_T; const cx = c.getContext('2d'); a3TileDraw(cx, +t, 0, 0);
+    for (const t in gb) { const c = document.createElement('canvas'); c.__tmp = 1; c.width = c.height = ADV_T; const cx = c.getContext('2d'); a3TileDraw(cx, +t, 0, 0);
       /* cut out the tile's main background colour so only the blades / petals stand */
       const d = cx.getImageData(0, 0, ADV_T, ADV_T), cnt = {}; for (let p = 0; p < d.data.length; p += 4) if (d.data[p + 3] > 0) { const key = d.data[p] >> 3 << 10 | d.data[p + 1] >> 3 << 5 | d.data[p + 2] >> 3; cnt[key] = (cnt[key] || 0) + 1; }
       let clear = 0; for (let p = 3; p < d.data.length; p += 4) if (d.data[p] < 128) clear++; const tt = +t, set7 = Math.floor(tt / ADV_SHM) === 7 && (tt % ADV_SHM) >= 24 && (tt % ADV_SHM) < 56 && (tt % ADV_SHM) % 8 >= 5, bg = clear > ADV_T * ADV_T * 0.2 || set7 ? -2 : +(Object.entries(cnt).sort((a, b) => b[1] - a[1])[0] || [-1])[0]; for (let p = 0; p < d.data.length; p += 4) if ((d.data[p] >> 3 << 10 | d.data[p + 1] >> 3 << 5 | d.data[p + 2] >> 3) === bg) d.data[p + 3] = 0; cx.putImageData(d, 0, 0);
@@ -41135,7 +41142,7 @@ function a3KeyGround(c, keys) { if (!keys || !keys.size) return; const x = c.get
   while (st.length) { const i = st.pop(); if (seen[i]) continue; seen[i] = 1; if (D[i * 4 + 3] > 0 && !isK(i)) continue; D[i * 4 + 3] = 0; const px = i % W, py = (i - px) / W;
     if (px > 0) st.push(i - 1); if (px < W - 1) st.push(i + 1); if (py > 0) st.push(i - W); if (py < H - 1) st.push(i + W); }
   x.putImageData(d, 0, 0); }
-function a3Building(m, bx, by, w, h) { const c = document.createElement('canvas'); c.width = w * ADV_T; c.height = h * ADV_T; const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
+function a3Building(m, bx, by, w, h) { const c = document.createElement('canvas'); c.__tmp = 1; c.width = w * ADV_T; c.height = h * ADV_T; const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) a3TileDraw(ctx, m.o[(by + y) * m.w + bx + x], x * ADV_T, y * ADV_T);
   const rr = h < 2 ? 0 : Math.max(1, Math.round(h * 0.45)), H = h - rr,   /* a 1-tile-tall piece (fence, sign row) stands as a low wall with no roof */ tex = a3Tex(c), wallCol = a3Avg(ctx, 0, rr * ADV_T, c.width, H * ADV_T), roofCol = a3Avg(ctx, 0, 0, c.width, rr * ADV_T);
   const grp = new THREE.Group(); grp.position.set(bx, 0, by); A3.world.add(grp); A3.blds.push({ grp, cx:bx + w / 2, cz:by + h / 2, r:Math.max(w, h) / 2 }); const depth = h * 0.85, z1 = h, z0 = h - depth, peak = H + depth * 0.45;
@@ -43543,7 +43550,7 @@ function advDiscordShow(q) { const S = ADV.S; q = String(q || '').toLowerCase().
           toast(d && d.ok ? '📣 Posted to Discord!' : d && d.why === 'wait' ? 'Please wait 30 seconds between posts' : d && d.why === 'limit' ? 'You have reached today\'s limit of 10 posts' : d && d.why === 'off' ? 'Discord posting is not set up yet' : 'Could not post to Discord'); }
         catch (er) { toast('Could not reach the server'); } }; }); }
 function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.inPhone = true; const S = ADV.S, c = advDexCount(), h = ADV_HEROES.find(x => x.k === S.hero), m = ADV.m;
-  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'discord', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'home', 'cards', 'install', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])];
+  let dock = ['dex', 'party', 'bag', 'map'], more = ['radar', 'ranked', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'discord', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'home', 'cards', 'install', 'save', 'tips', 'wiki', 'set', 'cred', 'support', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])];
   { const av = new Set([...dock, ...more]), ord = advAppOrder().filter(k => av.has(k)); dock = ord.slice(0, 4); more = ord.slice(4); }   /* the player's own arrangement (hold an icon, drag it onto another to swap) */
   const icon = k => { const [i, n, col] = ADV_APPS[k], mu = k === 'mail' ? mailUnread() : k === 'quest' ? questClaimable() : 0; return `<button class="rp-app" data-p="${k}"><span style="--c:${col}">${i}</span>${mu ? `<b class="mb">${mu > 99 ? '99+' : mu}</b>` : ''}<em>${n}</em></button>`; };
   const where = m.rest ? 'Ground Floor' : m.floor > 0 ? `Floor ${m.floor}` : m.name, sub = m.floor > 0 ? m.name : m.rest ? m.name : '';
@@ -43574,7 +43581,7 @@ function advPhone() { if (ADV.msg || ADV.catch || ADV.B || ADV.fx) return; ADV.i
     advAppDrag(B, pg);
     let sx = null; pg.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') sx = e.clientX; }); pg.addEventListener('pointerup', e => { if (sx == null) return; const dx = e.clientX - sx; sx = null; if (Math.abs(dx) > 40) pg.scrollBy({ left:dx < 0 ? pg.clientWidth : -pg.clientWidth, behavior:'smooth' }); });   /* mouse drag also swipes */
     B.onclick = e => { const sm = e.target.closest('[data-sum]'); if (sm) { SFX.click(); ADV.inPhone = true; ADV.sumItem = null; return advSummary(+sm.dataset.sum); } const b = e.target.closest('[data-p]'); if (!b) { if (e.target === B) advPanelClose(); return; } SFX.click(); advPhoneOpen(b.dataset.p); }; }); }
-const ADV_APP_DEF = ['dex', 'party', 'bag', 'map', 'radar', 'pc', 'lift', 'goals', 'card', 'quest', 'mail', 'discord', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'home', 'cards', 'install', 'save', 'tips', 'wiki', 'set', 'cred', 'maps', 'exit'];
+const ADV_APP_DEF = ['dex', 'party', 'bag', 'map', 'radar', 'pc', 'lift', 'goals', 'card', 'quest', 'mail', 'discord', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'home', 'cards', 'install', 'save', 'tips', 'wiki', 'set', 'cred', 'support', 'maps', 'exit'];
 function advAppOrder() { const o = (ADV.S.appOrder || []).filter(k => ADV_APPS[k]); for (const k of ADV_APP_DEF) if (!o.includes(k)) o.push(k); return o; }
 function advAppSwap(a, b) { const o = advAppOrder(), i = o.indexOf(a), j = o.indexOf(b); if (i < 0 || j < 0) return; o[i] = b; o[j] = a; ADV.S.appOrder = o; advSave(); }
 /* hold an app icon ~0.4 s, drag it onto another icon (dock, quick row or app page) and let go: they swap places */
@@ -43643,7 +43650,7 @@ function advTipsApp() { const T = ADV.S.tips || {}, list = Object.values(T).filt
   advPanel(`<h3>💡 Tips</h3>${list.length ? list.map(t => `<div class="arow"><div class="grow" style="font-size:13px">${esc(t)}</div></div>`).join('') : '<p>No tips yet.</p>'}<div class="acts"><button class="ab go" data-x="1">Back</button></div>`, B => B.onclick = e => { if (e.target.dataset.x) advPhone(); }); }
 /* ---------- shortcut apps: up to 5 Rotom apps shown as buttons beside the Rotom button (Rotom → Settings → Shortcut apps) ---------- */
 const ADV_SC_MAX = 5;
-function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'discord', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'home', 'cards', 'install', 'save', 'tips', 'wiki', 'set', 'cred', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
+function advAvailApps() { const S = ADV.S; return ['dex', 'party', 'bag', 'map', 'radar', ...(S.pcLink ? ['pc'] : []), ...(S.top || advRestMap() ? ['lift'] : []), 'goals', 'card', 'quest', 'mail', 'discord', 'gift', 'friends', 'fb', 'board', 'vip', 'wardrobe', 'tag', 'home', 'cards', 'install', 'save', 'tips', 'wiki', 'set', 'cred', 'support', ...(window.__GM ? ['gmt'] : []), ...(ADV_BETA ? [] : ['maps', 'exit'])].filter(k => ADV_APPS[k]); }
 function advShortcuts() { const S = ADV.S; if (!S) return []; const av = new Set(advAvailApps()), L = Array.isArray(S.shortcuts) ? S.shortcuts : ['bag', 'dex']; return L.filter((k, i, a) => av.has(k) && a.indexOf(k) === i).slice(0, ADV_SC_MAX); }
 function advShortcutsApp() { const S = ADV.S; ADV.inPhone = true; const cur = Array.isArray(S.shortcuts) ? S.shortcuts.filter(k => ADV_APPS[k]).slice(0, ADV_SC_MAX) : ['bag', 'dex'], av = advAvailApps();
   advPanel(`<h3>⭐ Shortcut apps</h3><p style="margin:0 0 8px;font-size:12px;opacity:.8">Pick up to ${ADV_SC_MAX} apps. They appear as buttons next to Rotom. ${cur.length}/${ADV_SC_MAX} chosen.</p>
@@ -49076,6 +49083,116 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
   setTimeout(rep, 20000);
 })();
 </script>
+<script id="arcade-board">
+/* ARCADE LEADERBOARD + MILESTONE REWARDS + SEASON RANKING REWARDS
+   - Arcade Points (AP): win 10 x difficulty (easy 0.5 / normal 1 / hard 1.5 / nightmare 2), flawless +5, all-3-fights clear +20, loss +2. Daily limit 400 AP.
+   - Seasons = calendar months (UTC+8). The hub keeps the board, and the first request of the new month sends the ranking gifts to everyone who reached 100 AP.
+   - Milestones: lifetime wins / clears / flawless wins and this season's AP. Claim them here; tokens and Arcade packs go straight to the Pack Dealer. Data: ADV.S.axd.ar */
+(function () {
+  'use strict';
+  if (window.__arcBoard) return; window.__arcBoard = 1;
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;' })[c]);
+  const DIFFX = { easy:0.5, normal:1, hard:1.5, nightmare:2 }, WIN = 10, LOSE = 2, FLAW = 5, CLEAR = 20, DAYCAP = 400;
+  const season = () => advDayKey().slice(0, 7);
+  const AR = () => { const S = ADV.S; if (!S) return null; S.axd = S.axd || { best:0, runs:0, clears:0, top:[] }; let a = S.axd.ar; const cur = season();
+    if (!a) a = S.axd.ar = { s:cur, ap:0, w:0, l:0, cl:0, fl:0, d:{ day:'', n:0 }, tot:{ w:0, l:0, cl:0, fl:0 }, ms:{}, dirty:0 };
+    if (a.s !== cur) { a.s = cur; a.ap = 0; a.w = 0; a.l = 0; a.cl = 0; a.fl = 0; a.d = { day:'', n:0 }; a.dirty = 1; for (const k of Object.keys(a.ms)) if (k.indexOf('s:') === 0) delete a.ms[k]; }   /* a new month: the season starts at zero (lifetime numbers stay) */
+    return a; };
+  /* ----- milestones ----- */
+  const T = (n) => ['tok', n], P = (n) => ['arcpack', n];
+  const MS = [
+    { g:'wins',  n:'Arcade wins',     key:a => a.tot.w, list:[[10, [T(50)]], [25, [P(1), ['rarecandy', 5]]], [50, [T(100), ['ultraball', 10]]], [100, [P(3), ['bottlecap', 1]]], [250, [P(5), ['abilitycapsule', 1]]], [500, [P(10), ['bottlecap', 2]]], [1000, [P(15), ['goldbottlecap', 1]]]] },
+    { g:'clears', n:'All-clears (3 fights in a row)', key:a => a.tot.cl, list:[[3, [T(60)]], [10, [P(2)]], [25, [P(5), ['bottlecap', 1]]], [50, [P(8), ['abilitycapsule', 1]]], [100, [P(12), ['goldbottlecap', 1]]]] },
+    { g:'flaw',  n:'Flawless wins',   key:a => a.tot.fl, list:[[5, [T(40)]], [20, [P(1)]], [50, [P(3), ['bottlecap', 1]]], [100, [P(6), ['abilitycapsule', 1]]]] },
+    { g:'s',     n:'This season: Arcade Points', season:1, key:a => a.ap, list:[[200, [T(30)]], [600, [P(1)]], [1500, [P(3)]], [3000, [P(5), ['bottlecap', 1]]]] } ];
+  const mid = (g, v) => (g === 's' ? 's:' : '') + g + v;
+  const lab = (k, n) => k === 'tok' ? '🪙 ' + n + ' tokens' : k === 'arcpack' ? '🃏 ' + n + (n === 1 ? ' pack' : ' packs') : k === 'arcpack10' ? '🃏 ' + (10 * n) + ' packs' : (typeof advItemName === 'function' ? advItemName(k) : k) + ' ×' + n;
+  function claim(g, v) { const a = AR(), grp = MS.find(x => x.g === g); if (!a || !grp) return; const row = grp.list.find(r => r[0] === v), id = mid(g, v); if (!row || a.ms[id] || grp.key(a) < v) return;
+    const bag = [], got = []; for (const [k, n] of row[1]) { if (k === 'tok') { const c = window.axcCards && window.axcCards.CD(); if (c) c.tok = (c.tok | 0) + n; got.push(lab(k, n)); } else bag.push([k, n]); }
+    if (bag.length) { const r = window.giftGive ? window.giftGive(bag) : null; (r || []).forEach(x => got.push(x)); }
+    a.ms[id] = 1; try { advSave(); } catch (e) {} try { SFX.win(); } catch (e) {} try { toast('🏆 Milestone reward: ' + row[1].map(([k, n]) => lab(k, n)).join(', ')); } catch (e) {} }
+  /* ----- recording a fight ----- */
+  const apOf = (win, perfect, clear, mul) => win ? Math.round(WIN * mul) + (perfect ? FLAW : 0) + (clear ? CLEAR : 0) : LOSE;
+  { const _r = window.axdResult; if (typeof _r === 'function' && !_r.__arcb) { const w = function () {
+      const r = _r.apply(this, arguments);
+      try { const St = (window.__axdTest && window.__axdTest.ST) || {}, a = AR();
+        if (a && (St.rw >= 1 || St.ro >= 1)) { const win = St.rw >= 1 && St.ro < 1, perfect = win && !!St.flaw && St.ro === 0, clear = win && (St.i | 0) >= 3, dk = (game.ai && game.ai.diff) || (window.arcDiffFor ? window.arcDiffFor(St.i | 0) : 'normal'), mul = DIFFX[dk] || 1;
+          const today = advDayKey(); if (!a.d || a.d.day !== today) a.d = { day:today, n:0 }; const g = Math.max(0, Math.min(apOf(win, perfect, clear, mul), DAYCAP - a.d.n)); a.d.n += g;
+          a.ap += g; if (win) { a.w++; a.tot.w++; } else { a.l++; a.tot.l++; } if (perfect) { a.fl++; a.tot.fl++; } if (clear) { a.cl++; a.tot.cl++; } a.dirty = 1;
+          try { advSave(); } catch (e) {} const el = document.getElementById('overRewards');
+          if (el) el.insertAdjacentHTML('beforeend', `<div class="rm" style="font-size:15px;color:#9fe3ff">🏆 +${g} Arcade Point${g === 1 ? '' : 's'} · season total ${a.ap}${g === 0 ? ' · daily limit reached' : ''}</div>`);
+          setTimeout(push, 1500); } } catch (e) { console.warn(e); }
+      return r; }; w.__arcb = 1; window.axdResult = w; } }
+  /* ----- hub ----- */
+  let busy = false, board = null, bt = 0;
+  async function push(force) { const a = AR(); if (!a || busy || window.__GM || !prof.lbId || !prof.lbKey || LB.ok !== true || !(a.dirty || force)) return; busy = true;
+    try { const d = await LB.call('/arcade/report', { id:prof.lbId, key:prof.lbKey, season:a.s, ap:a.ap, w:a.w, l:a.l, cl:a.cl, fl:a.fl }); if (d && d.ok) a.dirty = 0; } catch (e) {} busy = false; }
+  async function load(force) { if (!force && board && Date.now() - bt < 20000) return board; try { await push(true); board = await LB.call('/arcade/board', prof.lbId && prof.lbKey ? { id:prof.lbId, key:prof.lbKey } : {}); bt = Date.now(); } catch (e) { board = { err:String(e && e.message || e) }; } return board; }
+  setInterval(() => { if (!document.hidden) push(); }, 120000);
+  /* ----- screen ----- */
+  const st = document.createElement('style'); st.textContent = `#arcB{position:fixed;inset:0;z-index:100000;background:#000c;display:none;align-items:center;justify-content:center;padding:10px;font-family:system-ui,sans-serif}#arcB.on{display:flex}
+  #arcB .bx{background:#17162e;color:#eee;border:2px solid #6d8cff;border-radius:14px;width:min(560px,100%);max-height:94dvh;display:flex;flex-direction:column;overflow:hidden}
+  #arcB .hd{display:flex;align-items:center;gap:8px;padding:10px 12px;border-bottom:1px solid #ffffff22}#arcB .hd h2{margin:0;font-size:18px;flex:1}#arcB .hd button{border:0;background:#2a2858;color:#fff;border-radius:9px;padding:6px 11px;font-weight:800}
+  #arcB .tabs{display:flex;gap:6px;padding:8px 12px 0}#arcB .tabs button{flex:1;border:1px solid #4a6ab0;background:#12112a;color:#aab;border-radius:9px;padding:8px 4px;font:800 13px system-ui}#arcB .tabs button.on{background:#4a6ab0;color:#fff}
+  #arcB .bd{overflow:auto;padding:10px 12px 14px;font-size:13px;line-height:1.45}#arcB .row{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;background:#ffffff0d;margin-bottom:4px}#arcB .row.me{background:#3b5bdb55;border:1px solid #6d8cff}
+  #arcB .rk{width:34px;text-align:center;font-weight:800}#arcB .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700}#arcB .ap{color:#ffd76a;font-weight:800}#arcB small{opacity:.7}
+  #arcB .ms{background:#ffffff0d;border-radius:10px;padding:8px 10px;margin-bottom:6px;display:flex;align-items:center;gap:8px}#arcB .ms .in{flex:1;min-width:0}#arcB .bar{height:6px;background:#0d0c20;border-radius:4px;margin-top:4px;overflow:hidden}#arcB .bar i{display:block;height:100%;background:#4ade80}
+  #arcB .ms button{border:0;border-radius:8px;padding:7px 12px;font-weight:800;background:#ffb54a;color:#1a1300}#arcB .ms button:disabled{background:#2a2858;color:#889;opacity:.7}#arcB h4{margin:10px 0 6px;font-size:14px}`;
+  document.head.appendChild(st);
+  const ov = document.createElement('div'); ov.id = 'arcB'; document.body.appendChild(ov); let tab = 'board';
+  const left = t => { const s = Math.max(0, t - Date.now()), d = Math.floor(s / 86400000), h = Math.floor(s % 86400000 / 3600000); return d + 'd ' + h + 'h'; };
+  const medal = n => n === 1 ? '🥇' : n === 2 ? '🥈' : n === 3 ? '🥉' : '#' + n;
+  function view() { const a = AR(); if (!a) { ov.innerHTML = '<div class="bx"><div class="hd"><h2>🏆 Arcade Ranking</h2><button data-x="1">✕</button></div><div class="bd">Load your adventure save first.</div></div>'; return; }
+    let body = '';
+    if (tab === 'board') { const b = board;
+      if (!b) body = '<p>Loading…</p>'; else if (b.err) body = '<p>⚠ Could not reach the server (' + esc(b.err.slice(0, 60)) + '). Your points are saved and will be sent later.</p>';
+      else { body = `<p style="margin:0 0 8px">Season <b>${esc(b.season)}</b> · ends in <b>${left(b.endsAt)}</b> · ${b.n} player${b.n === 1 ? '' : 's'}<br><small>Reach ${b.minAp} AP to earn a season reward. Your AP this month: <b>${a.ap}</b> (daily limit ${DAYCAP}). Wins give AP: 10 × difficulty, +5 flawless, +20 all-clear.</small></p>`;
+        if (b.me) body += `<div class="row me"><span class="rk">${medal(b.me.rank)}</span><span class="nm">You</span><span class="ap">${b.me.ap} AP</span><small>${b.me.w} W</small></div>`; else body += '<div class="row me"><span class="nm">You are not on the board yet: win an Arcade fight!</span></div>';
+        body += '<h4>Top ' + b.top.length + '</h4>' + (b.top.map(x => `<div class="row${x.you ? ' me' : ''}"><span class="rk">${medal(x.rank)}</span><span class="nm">${esc(x.name)}</span><span class="ap">${x.ap} AP</span><small>${x.w} W · ${x.cl} clears</small></div>`).join('') || '<p>Nobody yet. Be the first!</p>'); } }
+    else if (tab === 'ms') { for (const grp of MS) { const v = grp.key(a); body += `<h4>${esc(grp.n)} · <small>${v}</small></h4>`;
+        for (const [need, rw] of grp.list) { const id = mid(grp.g, need), done = !!a.ms[id], ok = v >= need; body += `<div class="ms"><div class="in"><b>${need.toLocaleString()}</b> <small>${esc(rw.map(([k, n]) => lab(k, n)).join(' · '))}</small><div class="bar"><i style="width:${Math.min(100, Math.round(v / need * 100))}%"></i></div></div><button data-c="${grp.g}:${need}" ${ok && !done ? '' : 'disabled'}>${done ? 'Claimed ✓' : ok ? 'Claim' : v + '/' + need}</button></div>`; } } }
+    else { const b = board; body = `<p style="margin:0 0 8px">Every month the top Arcade players are paid by mail (open your Mailbox in Tower City / Rotom → Gifts) when the new season starts. You need at least <b>${b && b.minAp || 100} AP</b>.</p>` +
+        ((b && b.rewards) || [{ from:1, to:1, title:'Champion', items:[['arcpack10', 1], ['goldbottlecap', 1], ['abilitycapsule', 1]] }, { from:2, to:3, title:'Top 3', items:[['arcpack', 7], ['bottlecap', 2]] }, { from:4, to:10, title:'Top 10', items:[['arcpack', 5], ['bottlecap', 1]] }, { from:11, to:50, title:'Top 50', items:[['arcpack', 3]] }, { from:51, to:0, title:'Participant', items:[['arcpack', 1]] }]).map(t => `<div class="ms"><div class="in"><b>${t.to === 0 ? '#' + t.from + ' and below' : t.from === t.to ? '#' + t.from : '#' + t.from + '–#' + t.to}</b> · ${esc(t.title)}<br><small>${esc(t.items.map(([k, n]) => lab(k, n)).join(' · '))}</small></div></div>`).join(''); }
+    ov.innerHTML = `<div class="bx"><div class="hd"><h2>🏆 Arcade Ranking</h2><button data-r="1">↻</button><button data-x="1">✕</button></div><div class="tabs"><button data-t="board" class="${tab === 'board' ? 'on' : ''}">Leaderboard</button><button data-t="ms" class="${tab === 'ms' ? 'on' : ''}">Milestones</button><button data-t="rw" class="${tab === 'rw' ? 'on' : ''}">Season rewards</button></div><div class="bd">${body}</div></div>`; }
+  ov.addEventListener('click', e => { const b = e.target.closest('button'); if (e.target === ov) { ov.classList.remove('on'); return; } if (!b) return; try { SFX.click(); } catch (er) {}
+    if (b.dataset.x) return ov.classList.remove('on'); if (b.dataset.t) { tab = b.dataset.t; view(); if (tab !== 'ms' && !board) load().then(view); return; }
+    if (b.dataset.r) { board = null; view(); return load(true).then(view); } if (b.dataset.c) { const [g, v] = b.dataset.c.split(':'); claim(g, +v); return view(); } });
+  window.arcBoardOpen = function (t) { tab = t || 'board'; ov.classList.add('on'); view(); load().then(() => { if (ov.classList.contains('on')) view(); }); };
+  window.arcBoardTest = { AR, claim, MS, apOf, push, load };
+  /* buttons: Arcade menu header + Pack Dealer header */
+  function addBtn(root, sel) { if (!root) return; new MutationObserver(() => { try { const hd = root.querySelector(sel); if (!hd || hd.querySelector('.arcBtn') || !ADV.S) return; const b = document.createElement('button'); b.type = 'button'; b.className = 'arcBtn'; b.textContent = '🏆 Ranking'; b.style.cssText = 'font:800 13px/1 system-ui;border-radius:10px;border:2px solid #394563;background:#0e1424;color:#ffd76a;padding:9px 12px;margin-left:6px;touch-action:manipulation;cursor:pointer';
+        b.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); window.arcBoardOpen(); }); const x = hd.querySelector('button[data-a="close"]'); if (x) hd.insertBefore(b, x); else hd.appendChild(b); } catch (e) {} }).observe(root, { childList:true, subtree:true }); }
+  addBtn(document.getElementById('axc'), '.hd'); addBtn(document.getElementById('axp'), '.hd');
+})();
+</script>
+<script id="support-dev">
+/* Rotom app "Support the dev": an optional donation link (Stripe, opens outside the game). Gives NOTHING in the game: no items, no perks, no ranking boost. */
+(function () {
+  if (window.__supportDev) return; window.__supportDev = 1;
+  const URL_ = 'https://buy.stripe.com/5kQaEW4df26se5VbELaZi00';
+  try { ADV_APPS.support = ['☕', 'Support the dev', '#c47a2a']; } catch (e) {}
+  function open() {
+    const old = document.getElementById('supCard'); if (old) old.remove();
+    const d = document.createElement('div'); d.id = 'supCard'; d.style.cssText = 'position:fixed;inset:0;z-index:100000;background:#000a;display:flex;align-items:center;justify-content:center;padding:16px;font-family:system-ui,sans-serif';
+    d.innerHTML = '<div style="max-width:380px;width:100%;background:#17142b;color:#fff;border:1px solid #fff3;border-radius:16px;padding:18px;box-shadow:0 10px 40px #000a;max-height:90dvh;overflow:auto"><div style="font:800 18px system-ui;margin-bottom:8px">☕ Support Tower of Gods</div>'
+      + '<p style="font:14px/1.5 system-ui;color:#dde;margin:6px 0">This game is free and made by one person. Hosting, the ranked ladder, the market and the Discord bots have a running cost.</p>'
+      + '<p style="font:14px/1.5 system-ui;color:#dde;margin:6px 0">If you enjoy it, you can buy me a coffee. Even <b>$1</b> helps. 💙</p>'
+      + '<ul style="font:13px/1.5 system-ui;color:#c9c6e8;margin:8px 0 12px;padding-left:18px"><li>100% optional. The game stays free for everyone.</li><li>A donation gives <b>no in-game advantage</b>: no items, no rewards, no ranking boosts.</li><li>Not able to donate? No problem. Playing, sharing the game and reporting bugs helps a lot.</li></ul>'
+      + '<a id="supGo" href="' + URL_ + '" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;padding:12px;border-radius:10px;background:#c47a2a;color:#fff;font:800 15px system-ui;text-decoration:none">☕ Open donation page</a>'
+      + '<p style="font:11px/1.4 system-ui;color:#9a98b8;margin:8px 0 0">Opens a secure Stripe page in your browser. The game never sees your card details.</p>'
+      + '<button type="button" id="supX" style="margin-top:10px;width:100%;padding:10px;border:0;border-radius:10px;background:#2a2858;color:#fff;font:800 14px system-ui;cursor:pointer">Close</button></div>';
+    d.addEventListener('click', e => { if (e.target === d || e.target.id === 'supX') d.remove(); }); document.body.appendChild(d); }
+  window.supportDevOpen = open;
+  { const _po = window.advPhoneOpen; if (typeof _po === 'function' && !_po.__sup) { const w = function (k) { if (k === 'support') { open(); return; } return _po.apply(this, arguments); }; w.__sup = 1; window.advPhoneOpen = w; } }
+})();
+</script>
+<script id="gl-probe">
+/* memory probe: in the browser console type glMem() to see how many textures / geometries the 3D engine holds. If the numbers keep climbing every time you enter and leave a floor, something is leaking. */
+(function () { window.glMem = function () { try { const i = renderer.info, m = i.memory; let n = 0; if (typeof A3 !== 'undefined' && A3.world) A3.world.traverse(() => n++); return { textures:m.textures, geometries:m.geometries, programs:(i.programs || []).length, worldObjects:n, sprites:Object.keys(real).length }; } catch (e) { return String(e); } };
+  /* open the game with #mem at the end of the address (…pages.dev/#mem) to see a small live counter on screen: screenshot it after 10 floor trips */
+  try { if (/mem/.test(location.hash)) { const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:4px;bottom:4px;z-index:2147483000;background:#000b;color:#7CFC9A;font:11px/1.35 monospace;padding:4px 6px;border-radius:6px;pointer-events:none;white-space:pre'; document.body.appendChild(d); let t0 = Date.now(); setInterval(() => { const m = window.glMem(); d.textContent = typeof m === 'object' ? 'tex ' + m.textures + '  geo ' + m.geometries + '  obj ' + m.worldObjects + '  spr ' + m.sprites + '  up ' + Math.round((Date.now() - t0) / 60000) + 'm' : String(m); }, 1500); } } catch (e) {}
+  const hist = window.__glHist = []; const o = window.advFloorIn; if (typeof o === 'function' && !o.__gp) { const w = function () { const r = o.apply(this, arguments); try { setTimeout(() => { const m = window.glMem(); hist.push(m); if (hist.length > 30) hist.shift(); if (typeof m === 'object' && m.textures > 900) { try { advTrimSprites(); } catch (e) {} console.warn('glMem high', m); } }, 1500); } catch (e) {} return r; }; w.__gp = 1; window.advFloorIn = w; } })();
+</script>
 <script id="offline-market">
 (() => {
   async function mktCall(path, body) {
@@ -49479,7 +49596,7 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
   /* Less hop while walking: in each direction row every frame is nudged up or down so its body (centre of mass) stays near the row's usual height.
      MNT_CALM = how much of the bounce is removed: 0 = none, 1 = all (the real sheets bounce 13-26 px, so 0.85 leaves about 2-4 px) */
   const MNT_CALM = 0.5;   /* the mount keeps a gentle hop and the rider follows it frame by frame (see advXmSeat) */
-  const MNT_IDLE_ANIM = { xmasxerneas:1, xmassawsbuck:1 };   /* mounts whose Idle is the whole (gentle) sheet played slowly; the others stand on the 1st column. Remove xmasxerneas from here for a still pose */
+  const MNT_IDLE_ANIM = {};   /* none: every Christmas mount stands still on the 1st walking column when idle (the rider stops hopping too). Add an id here (e.g. xmasxerneas:1) to give it a slow idle animation again */ const _MNT_IDLE_OLD = { xmasxerneas:1, xmassawsbuck:1 };   /* mounts whose Idle is the whole (gentle) sheet played slowly; the others stand on the 1st column. Remove xmasxerneas from here for a still pose */
   function mntCalm(im, fw, fh) { try { const W = im.width, H = im.height, cols = Math.floor(W / fw), rows = Math.floor(H / fh); if (cols < 2 || rows < 1) return im;
       const src = document.createElement('canvas'); src.width = W; src.height = H; const sx = src.getContext('2d'); sx.drawImage(im, 0, 0); const d = sx.getImageData(0, 0, W, H).data;
       const out = document.createElement('canvas'); out.width = W; out.height = H; const ox = out.getContext('2d');
@@ -49963,6 +50080,12 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
   if (document.readyState === 'complete') setTimeout(enter, 500); else window.addEventListener('load', function () { setTimeout(enter, 500); });
 })();
 
+</script>
+<script id="ios-mem">
+/* iPhone / iPad memory care: trim the sprite cache before a floor is built and after a fight (see advTrimSprites) */
+(function () { if (typeof IS_PHONE === 'undefined' || !IS_PHONE) return;
+  for (const n of ['advFloorIn', 'advEndBattle']) { const o = window[n]; if (typeof o !== 'function' || o.__mem) continue; const w = function () { try { advTrimSprites(); } catch (e) {} return o.apply(this, arguments); }; w.__mem = 1; window[n] = w; }
+})();
 </script>
 </body>
 </html>
