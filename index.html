@@ -40519,10 +40519,11 @@ function advBag(pocket, sel) { const S = ADV.S, tabs = [['all', 'All'], ...ADV_P
       if (ADV_BOXES[k]) return advBoxOpen(k, pk);
       advParty(k); }; }); }
 /* ---------- PC: boxes of 30 (like the originals). 5 boxes are free; every further box costs ₽3,000. Each stored Pokémon remembers its box (bx) and slot (bs). ---------- */
-const ADV_BOX_SIZE = 30, ADV_BOX_FREE = 5, ADV_BOX_MAX = 32, ADV_BOX_PRICE = 3000;
+const ADV_BOX_SIZE = 30, ADV_BOX_FREE = 5, ADV_BOX_MAX = 999, ADV_BOX_PRICE = 3000, ADV_BOX_OLD = 32;   /* boxes 6-32 cost ₽3,000; box 33-64 ₽100,000; box 65+ ₽150,000 */
+const advBoxPrice = n => n < ADV_BOX_OLD ? ADV_BOX_PRICE : n < 64 ? 100000 : 150000;   /* n = boxes you own now */
 function advBoxCount() { const S = ADV.S; const n = Math.min(ADV_BOX_MAX, Math.max(S.boxes || 0, ADV_BOX_FREE, Math.ceil((S.slots || 0) / ADV_BOX_SIZE), Math.ceil(S.box.length / ADV_BOX_SIZE))); if (S.boxes !== n) S.boxes = n; return n; }   /* old saves that bought extra slots keep that space as boxes */
 const advSlots = () => advBoxCount() * ADV_BOX_SIZE;
-const advSlotPrice = () => ADV_BOX_PRICE;
+const advSlotPrice = () => advBoxPrice(ADV.S ? advBoxCount() : 0);
 /* one array of box x 30 slots: every stored Pokémon in its own slot (new arrivals, e.g. caught with a full party, take the first free slot) */
 function advBoxLayout() { const S = ADV.S, cap = advBoxCount() * ADV_BOX_SIZE, used = new Array(cap).fill(null), todo = [];
   for (const p of S.box) { const k = Number.isInteger(p.bx) && Number.isInteger(p.bs) && p.bs >= 0 && p.bs < ADV_BOX_SIZE ? p.bx * ADV_BOX_SIZE + p.bs : -1; if (k >= 0 && k < cap && !used[k]) used[k] = p; else todo.push(p); }
@@ -40674,7 +40675,7 @@ function advPC(fromPhone) { const S = ADV.S; if (fromPhone !== undefined) ADV.pc
     ${sel ? `<div class="pcbar"><b>☑ ${[...sel].filter(p => S.box.includes(p)).length} selected</b> <small style="opacity:.8">· tap Pokémon to pick / un-pick</small>
       <div class="acts" style="justify-content:flex-start;flex-wrap:wrap;margin:6px 0"><button class="ab" data-selall="1">Select all in this box</button><button class="ab" data-selno="1">Clear</button><button class="ab" data-takes="1"${S.party.length >= 6 ? ' disabled' : ''}>⬆ Take to party (${6 - S.party.length} free)</button></div>
       <small>Move the selected to:</small><div class="agrid" style="margin-top:4px">${Array.from({ length:nb }, (_, b) => `<button data-mv="${b}"${b === cur || cnt(b) >= ADV_BOX_SIZE ? ' disabled' : ''} style="background:${advBoxBg(b)};text-shadow:0 1px 2px #000">${esc(advBoxName(b))}<br><small>${cnt(b)}/${ADV_BOX_SIZE}${b === cur ? ' · here' : ''}</small></button>`).join('')}</div></div>` : ''}
-    <div class="acts"><button class="ab${sel ? ' go' : ''}" data-sel${sel ? '0' : '1'}="1">${sel ? '✔ Done selecting' : '☑ Select several'}</button><button class="ab" data-dc="1">🏡 Daycare (${advDcList().length}/${advDcSlots()})</button>${canBuy ? `<button class="ab" data-buy="1">🔓 Unlock Box ${nb + 1} · ₽${ADV_BOX_PRICE.toLocaleString()}</button>` : ''}<button class="ab" data-r="1">Release…</button><button class="ab go" data-x="1">Close</button></div>${ph && nb < ADV_BOX_MAX ? '<p style="font-size:11px;color:#aaa;margin:6px 0 0">New boxes can be unlocked at a Pokémon Center PC.</p>' : ''}`,
+    <div class="acts"><button class="ab${sel ? ' go' : ''}" data-sel${sel ? '0' : '1'}="1">${sel ? '✔ Done selecting' : '☑ Select several'}</button><button class="ab" data-dc="1">🏡 Daycare (${advDcList().length}/${advDcSlots()})</button>${canBuy ? `<button class="ab" data-buy="1">🔓 Unlock Box ${nb + 1} · ₽${advBoxPrice(nb).toLocaleString()}</button>` : ''}<button class="ab" data-r="1">Release…</button><button class="ab go" data-x="1">Close</button></div>${ph && nb < ADV_BOX_MAX ? '<p style="font-size:11px;color:#aaa;margin:6px 0 0">New boxes can be unlocked at a Pokémon Center PC.</p>' : ''}`,
     B => { advPcField(B.querySelector('canvas.pcfield'), inBox);
       B.onclick = e => { const t = e.target.closest('button'); if (!t || t.disabled) return; SFX.click();
       if (t.dataset.x) { advPcStop(); ADV.pcSel = null; if (ph) advPhone(); else advPanelClose(); return; }
@@ -40689,7 +40690,7 @@ function advPC(fromPhone) { const S = ADV.S; if (fromPhone !== undefined) ADV.pc
       if (t.dataset.ren) { const v = prompt('Name this box', advBoxName(cur)); if (v != null) { advBoxMeta(cur).n = v.trim().slice(0, 18) || ''; advSave(); } advPC(); return; }
       if (t.dataset.theme) return advPcTheme(cur);
       if (t.dataset.dc) return advDaycare();
-      if (t.dataset.buy) { if (S.money < ADV_BOX_PRICE) { SFX.deny(); toast('Not enough money'); return; } S.money -= ADV_BOX_PRICE; S.boxes = nb + 1; ADV.pcBox = nb; advSave(); toast(`Box ${nb + 1} unlocked!`); advPC(); return; }
+      if (t.dataset.buy) { const bp = advBoxPrice(nb); if (S.money < bp) { SFX.deny(); toast('Not enough money (₽' + bp.toLocaleString() + ')'); return; } S.money -= bp; S.boxes = nb + 1; ADV.pcBox = nb; advSave(); toast(`Box ${nb + 1} unlocked!`); advPC(); return; }
       if (t.dataset.p != null) { if (S.party.length < 2) { toast('You need at least one Pokémon with you'); return; } if (S.box.length >= cap) { toast('Storage is full: unlock another box or release one'); return; }
         const [mon] = S.party.splice(+t.dataset.p, 1), b = advBoxPlace(mon, cur); S.box.push(mon); if (b !== cur && b >= 0) toast(`Box ${cur + 1} is full: stored in Box ${b + 1}`); }
       else if (t.dataset.b != null) { if (sel) { const q = S.box[+t.dataset.b]; if (q) { if (sel.has(q)) sel.delete(q); else sel.add(q); } return advPC(); } return advPcMon(+t.dataset.b); }   /* tap a stored Pokémon: take it, or move it to any box */
