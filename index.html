@@ -49236,6 +49236,12 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
   #advAB button:active{transform:scale(.92) translateY(2px);box-shadow:0 0 0 2px rgba(0,0,0,.55),0 2px 6px rgba(0,0,0,.6),inset 0 3px 8px rgba(0,0,0,.4)!important}
   #advAB button::after{position:absolute;left:0;right:0;bottom:-15px;font:800 9px/1 system-ui,Arial,sans-serif;letter-spacing:.08em;color:#fff;text-shadow:0 1px 3px #000,0 0 3px #000}
   #advAB [data-k=a]::after{content:'TALK / OK'}#advAB [data-k=b]::after{content:'RUN / BACK'}
+  /* top bar: never cut off on the right (iPhone Safari / Chrome); shrink first, wrap as a last resort */
+  #advTop{left:max(10px,env(safe-area-inset-left,0px))!important;right:max(10px,env(safe-area-inset-right,0px))!important;flex-wrap:wrap;row-gap:6px;gap:6px!important}
+  #advTop .aloc{flex:0 0 auto;white-space:nowrap;padding:5px 10px!important;font-size:13px!important;max-width:100%}
+  #advTop .atc{min-width:0;flex:0 1 auto}#advTop .atc b{max-width:96px!important}
+  #advTop button{padding:0 10px!important;flex:0 0 auto}#advTop button.aq{width:38px;padding:0!important}
+  @media (max-width:900px){#advTop .atc img{width:36px!important;height:36px!important}#advTop button{height:36px!important}#advTop .aloc small{font-size:10px!important}}
   /* battle stick */
   #stickBase{border:3px solid rgba(255,255,255,.55)!important;background:radial-gradient(circle at 50% 38%,rgba(70,90,125,.5),rgba(8,12,22,.75) 72%)!important;box-shadow:0 0 0 2px rgba(0,0,0,.5),0 8px 22px rgba(0,0,0,.55),inset 0 2px 8px rgba(255,255,255,.18)!important}
   #stickKnob{width:58px!important;height:58px!important;margin:-29px 0 0 -29px!important;background:radial-gradient(circle at 35% 28%,#fff,#d9e6f5 38%,#8fa6c4)!important;border:2px solid rgba(255,255,255,.9);box-shadow:0 4px 10px rgba(0,0,0,.6),inset 0 -5px 8px rgba(40,60,90,.45)!important}
