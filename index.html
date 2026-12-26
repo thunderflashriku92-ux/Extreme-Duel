@@ -49349,20 +49349,56 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
       if (P.eyes) { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1; ctx.fillStyle = '#0a1450'; ctx.beginPath(); ctx.arc(x - s * 0.25, y + s * 0.1, s * 0.12, 0, TAU); ctx.arc(x + s * 0.25, y + s * 0.1, s * 0.12, 0, TAU); ctx.fill(); } }
     ctx.globalAlpha = 1; }
 
+  /* Shadow Flame / Soul Fire (ported from the 3D showcase): ring-shaped flame shells made of flame tongues round the player. Back half before the sprite, front half after it. */
+  function shell(ctx, c, o) {
+    const { t, f, T } = c, { show } = L(c), U = T * 0.6, n = o.n, rr = o.r * U, hh = o.h * U, w = TAU * rr / n * 1.35, items = [];
+    for (let k = 0; k < n; k++) { const a = k * TAU / n + t * (o.spin || 0.3), d = Math.sin(a); if (!show(d)) continue; items.push({ k, a, d }); }
+    items.sort((p, q) => p.d - q.d);
+    for (const { k, a, d } of items) {
+      const nz = 0.5 + 0.3 * Math.sin(t * 2.4 * o.sp + k * 2.1 + o.seed) + 0.2 * Math.sin(t * 4.3 * o.sp + k * 5.3), hgt = hh * (0.5 + 0.55 * nz), bx = f.x + Math.cos(a) * rr, by = f.y + d * rr * 0.32, sw = Math.sin(t * 3 * o.sp + k * 1.7) * w * 0.35, al = o.al * (0.75 + 0.25 * (d < 0 ? 1 : 0.6));
+      ctx.globalCompositeOperation = o.add ? 'lighter' : 'source-over';
+      for (let L2 = 0; L2 < 2; L2++) { const hs = L2 ? 0.62 : 1, ws = L2 ? 0.55 : 1; ctx.globalAlpha = al * (L2 ? 1 : 0.55); ctx.fillStyle = L2 ? o.mid : o.out;
+        ctx.beginPath(); ctx.moveTo(bx - w * ws / 2, by); ctx.bezierCurveTo(bx - w * ws * 0.55, by - hgt * hs * 0.5, bx + sw * 0.5 - w * ws * 0.1, by - hgt * hs * 0.75, bx + sw, by - hgt * hs); ctx.bezierCurveTo(bx + sw * 0.5 + w * ws * 0.3, by - hgt * hs * 0.6, bx + w * ws * 0.55, by - hgt * hs * 0.4, bx + w * ws / 2, by); ctx.closePath(); ctx.fill(); }
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+  function embers(ctx, c, n, col, op) {
+    const { t, f, T } = c, { show } = L(c), U = T * 0.6; ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < n; i++) { const a = R(i * 3.7) * TAU + t * 0.3, r = 0.98 + R(i * 5.9) * 1.05, d = Math.sin(a); if (!show(d)) continue; const y = (R(i * 8.1) * 3.2 + t * (1.15 + (i % 4) * 0.28)) % 3.2; glow(ctx, f.x + Math.cos(a) * r * U, f.y - y * U + d * r * U * 0.32, T * 0.09, col, op * Math.sin(y / 3.2 * Math.PI)); }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+
   function fxShadow(ctx, c) {
-    const { t, f, h, T } = c, { B } = L(c), H = (f.y - h.y) * 1.35, rx = T * 1.1;
-    if (B) { ground(ctx, f, rx, 'rgba(25,0,45,.7)', 0.8); ctx.globalCompositeOperation = 'lighter'; ground(ctx, f, rx * 0.85, 'rgba(170,60,255,.4)', 0.5);
-      for (let i = 0; i < 9; i++) { const a = i * TAU / 9 + 0.4, Ln = rx * (0.55 + 0.4 * R(i * 3.3)), k = 0.55 + 0.45 * Math.sin(t * 4 + i * 2); ctx.globalAlpha = 0.7; ctx.strokeStyle = 'rgba(230,130,255,' + k + ')'; ctx.lineWidth = Math.max(1.5, T * 0.03); ctx.beginPath(); let px = f.x, py = f.y; ctx.moveTo(px, py); for (let s = 1; s <= 5; s++) { px = f.x + Math.cos(a) * Ln * s / 5 + (R(i * 9 + s) - 0.5) * T * 0.12; py = f.y + Math.sin(a) * Ln * 0.3 * s / 5 + (R(i * 7 + s) - 0.5) * T * 0.03; ctx.lineTo(px, py); } ctx.stroke(); }
-      ctx.globalAlpha = 0.8; rune(ctx, f, rx * 0.95, -t * 1.5, 'rgba(190,80,255,.8)', 'rgba(255,170,255,.8)', 5); ctx.globalAlpha = 1; }
-    triFire(ctx, c, { n: 54, op: 0.62, dark: 'rgb(14,2,28)', mid: 'rgb(160,50,240)', hot: 'rgb(255,190,255)' });
-    orbiters(ctx, c, { n: 4, op: 0.7, trail: 'rgba(190,80,255,.85)', mid: 'rgb(30,6,56)', hot: 'rgb(230,130,255)' });
+    const { t, f, T } = c, { B } = L(c), rx = T * 1.15;
+    if (B) { ground(ctx, f, rx, 'rgba(30,5,70,.7)', 0.85); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.8; rune(ctx, f, rx, -t * 1.4, 'rgba(170,70,255,.85)', 'rgba(240,160,255,.85)', 5); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+    shell(ctx, c, { r: 1.38, h: 2.75, n: 26, sp: 1, seed: 1.5, al: B ? 0.5 : 0.3, out: 'rgb(30,3,62)', mid: 'rgb(92,12,160)' });
+    shell(ctx, c, { r: 1.2, h: 2.45, n: 24, sp: 1.15, seed: 4.2, al: B ? 0.38 : 0.28, add: 1, out: 'rgb(115,16,215)', mid: 'rgb(220,85,242)', spin: -0.4 });
+    shell(ctx, c, { r: 1.04, h: 2.05, n: 20, sp: 0.92, seed: 7.7, al: B ? 0.45 : 0.2, out: 'rgb(18,0,40)', mid: 'rgb(62,6,108)', spin: 0.5 });
+    embers(ctx, c, 46, 'rgba(232,121,249,.9)', 0.8);
     ctx.globalAlpha = 1; }
 
+  function ghost(ctx, x, y, s, t, k, dirx, op) {
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = op;
+    const tail = -Math.sign(dirx || 1);
+    ctx.globalCompositeOperation = 'lighter'; glow(ctx, 0, 0, s * 2.4, 'rgba(90,180,255,.7)', 0.8 * op); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = op;
+    for (let q = 1; q <= 3; q++) { ctx.fillStyle = 'rgba(150,210,255,' + (0.3 - q * 0.06) + ')'; ctx.beginPath(); ctx.ellipse(tail * s * (0.7 + q * 0.55), s * 0.3 + Math.sin(t * 6 + k + q) * s * 0.1, s * (0.5 - q * 0.08), s * (0.38 - q * 0.06), 0, 0, TAU); ctx.fill(); }
+    const g = ctx.createLinearGradient(0, -s, 0, s * 1.1); g.addColorStop(0, '#f4fbff'); g.addColorStop(0.6, '#bfe0ff'); g.addColorStop(1, '#7fb4ff');
+    ctx.fillStyle = g; ctx.strokeStyle = 'rgba(40,80,190,.9)'; ctx.lineWidth = Math.max(1.5, s * 0.07);
+    ctx.beginPath(); ctx.moveTo(-s * 0.8, s * 0.9); ctx.lineTo(-s * 0.8, -s * 0.15); ctx.bezierCurveTo(-s * 0.8, -s * 1.1, s * 0.8, -s * 1.1, s * 0.8, -s * 0.15); ctx.lineTo(s * 0.8, s * 0.9);
+    for (let i = 3; i >= 0; i--) { const xx = -s * 0.8 + (i + 0.5) * s * 0.4, sw = Math.sin(t * 7 + i * 1.5 + k) * s * 0.1; ctx.quadraticCurveTo(xx + s * 0.2, s * (1.2 + sw / s * 2), xx, s * 0.9); ctx.quadraticCurveTo(xx - s * 0.1, s * 0.7, xx - s * 0.2 + 0.001, s * 0.9); }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#0a1450'; ctx.beginPath(); ctx.ellipse(-s * 0.32, -s * 0.2, s * 0.17, s * 0.27, 0, 0, TAU); ctx.ellipse(s * 0.32, -s * 0.2, s * 0.17, s * 0.27, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, s * 0.3, s * 0.2, s * (0.2 + 0.08 * Math.sin(t * 5 + k)), 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#9fe8ff'; ctx.beginPath(); ctx.arc(-s * 0.32, -s * 0.12, s * 0.05, 0, TAU); ctx.arc(s * 0.32, -s * 0.12, s * 0.05, 0, TAU); ctx.fill();
+    ctx.restore(); }
+
   function fxSoul(ctx, c) {
-    const { t, f, h, T } = c, { B } = L(c), H = (f.y - h.y) * 1.35, rx = T * 1.1, ry = rx * 0.3;
-    if (B) { ground(ctx, f, rx, 'rgba(20,40,160,.65)', 0.8); ctx.globalCompositeOperation = 'lighter'; ground(ctx, f, rx * 0.85, 'rgba(100,180,255,.45)', 0.6); ctx.globalAlpha = 0.85; rune(ctx, f, rx, t * 1.6, 'rgba(90,170,255,.85)', 'rgba(225,245,255,.9)', 7); ctx.globalAlpha = 1; }
-    triFire(ctx, c, { n: 54, op: 0.62, dark: 'rgb(16,28,120)', mid: 'rgb(70,140,255)', hot: 'rgb(235,247,255)' });
-    orbiters(ctx, c, { n: 5, op: 0.75, trail: 'rgba(110,180,255,.85)', mid: 'rgb(150,205,255)', hot: 'rgb(240,250,255)', eyes: 1 });
+    const { t, f, T } = c, { B, show } = L(c), U = T * 0.6, rx = T * 1.15;
+    if (B) { ground(ctx, f, rx, 'rgba(25,60,200,.65)', 0.85); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.85; rune(ctx, f, rx, t * 1.5, 'rgba(90,170,255,.85)', 'rgba(215,200,255,.9)', 7); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+    shell(ctx, c, { r: 1.14, h: 2.55, n: 26, sp: 1, seed: 0.5, al: B ? 0.4 : 0.22, out: 'rgb(40,120,240)', mid: 'rgb(140,215,255)', spin: 0.4 });
+    shell(ctx, c, { r: 1.25, h: 2.2, n: 22, sp: 1.2, seed: 3.1, al: B ? 0.34 : 0.2, out: 'rgb(150,72,235)', mid: 'rgb(205,170,255)', spin: -0.5 });
+    embers(ctx, c, 30, 'rgba(130,200,255,.9)', 0.7);
+    const gs = [];
+    for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + t * 1.9, r = 1.56 + (i % 2) * 0.24, d = Math.sin(a); if (!show(d)) continue; gs.push({ i, d, x: f.x + Math.cos(a) * r * U, y: f.y - (1.15 + (i % 2) * 0.7 + Math.sin(t * 2.8 + i) * 0.22) * U + d * r * U * 0.32, dx: -Math.sin(a) }); }
+    gs.sort((p, q) => p.d - q.d); for (const g of gs) ghost(ctx, g.x, g.y, T * 0.26 * (1 + 0.15 * g.d), t, g.i, g.dx, 0.9);
     ctx.globalAlpha = 1; }
 
   function fxGalaxy(ctx, c) {
@@ -49405,47 +49441,57 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
     if (!B) { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 20; i++) { const ph = (t * (0.3 + R(i) * 0.25) + i * 0.17) % 1, x = f.x + (R(i * 5.5) - 0.5) * T * 2, y = f.y - H * 1.4 + ph * H * 1.45, k = Math.sin(ph * Math.PI); ctx.globalAlpha = k; ctx.fillStyle = i % 2 ? '#ff5060' : '#ffb0b0'; ctx.save(); ctx.translate(x + Math.sin(ph * 8 + i) * T * 0.1, y); ctx.rotate(ph * 7 + i); ctx.beginPath(); ctx.ellipse(0, 0, T * 0.07, T * 0.035, 0, 0, TAU); ctx.fill(); ctx.restore(); } }
     ctx.globalAlpha = 1; }
 
-  /* Golden Shenron: the Dragon Pulse dragon in gold. One tapered scaled body with spines, belly stripe and clawed legs, an antlered head with a flame mane and red eyes. Bursts from the ground, circles you fast, rockets into the sky. 8 s loop. */
-  const HEADP = [[0, 0], [0.55, 0.35], [0.35, 1.15], [0.95, 0.45], [1.6, 0.3], [2.05, 0.05], [1.75, -0.04], [1.65, -0.24], [1.55, -0.05], [1.42, -0.26], [1.32, -0.06], [1.2, -0.26], [1.1, -0.06], [1.85, -0.34], [0.9, -0.48], [0.2, -0.3]];   /* the same skull outline as the battle dragon */
+  /* Golden Shenron: ported from the 3D showcase. The real 3D path (helix that rises around you, then soars away) is projected to the screen, so every piece of the body knows if it is behind (z<0) or in front (z>0) of the player. 11.5 s loop: 1 awakening, 2 swirling, 3 ascend and vanish. */
+  const HEADP = [[0, 0], [0.55, 0.35], [0.35, 1.15], [0.95, 0.45], [1.6, 0.3], [2.05, 0.05], [1.75, -0.04], [1.65, -0.24], [1.55, -0.05], [1.42, -0.26], [1.32, -0.06], [1.2, -0.26], [1.1, -0.06], [1.85, -0.34], [0.9, -0.48], [0.2, -0.3]];
   function fxShenron(ctx, c) {
-    const { t, f, h, T } = c, { B, show } = L(c), H = (f.y - h.y) * 1.35, D = 8, u0 = t % D, N = 28, LAG = 0.034, ss = (a, b, x) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
-    const rx = T * 1.2, ry = T * 0.4, A = 1.0, CS = 4.4, CL = 1.3;
-    const head = u => { let a, x, y;
-      if (u <= A) { const k = ss(0, A, u); a = 0.3; x = f.x + Math.cos(a) * rx * (0.4 + 0.6 * k); y = f.y - H * 0.55 * k - Math.sin(k * Math.PI) * H * 0.25; }
-      else { a = 0.3 + (u - A) * 4.6; const zig = Math.sin(u * 9) * T * 0.08; x = f.x + Math.cos(a) * rx + zig; y = f.y - H * 0.55 + Math.sin(a) * ry + Math.sin(u * 2.4) * H * 0.14;
-        if (u > CS) { const k = ss(0, 1, (u - CS) / CL); y -= H * 4.2 * k * k; x = f.x + Math.cos(a) * rx * (1 - 0.6 * k) + zig; } }
-      return { x, y, d: Math.sin(a), a }; };
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    if (B) { const gl = (u0 < 1.4 ? 1 - ss(0, 1.4, u0) : 0) + (u0 > 6.2 ? ss(6.2, 6.8, u0) * (1 - ss(7.4, 8, u0)) : 0); ground(ctx, f, rx, 'rgba(255,190,40,.7)', 0.45 + 0.4 * gl); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.9; rune(ctx, f, rx, t * 1.3, 'rgba(255,200,60,.9)', 'rgba(255,245,180,.95)', 6); ctx.globalAlpha = 1;
-      if (u0 < 1.0) { const k = u0; ctx.globalAlpha = 1 - k; ctx.strokeStyle = 'rgba(255,220,100,.95)'; ctx.lineWidth = T * 0.08; ctx.beginPath(); ctx.ellipse(f.x + Math.cos(0.3) * rx * 0.5, f.y, rx * (0.2 + k), rx * (0.2 + k) * 0.32, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; } }
-    const P = []; for (let i = 0; i <= N; i++) { const ts = u0 - i * LAG; if (ts <= 0) { P.push(null); continue; } const p = head(ts), q = head(ts - 0.02); P.push({ x: p.x, y: p.y, d: p.d, ang: Math.atan2(p.y - q.y, p.x - q.x), al: ss(0, 0.25, ts) * (1 - ss(CS + 0.4, CS + CL, ts)), i }); }
-    ctx.globalCompositeOperation = 'source-over';
-    const wd = i => T * (0.2 * Math.pow(1 - i / (N + 1), 0.8) + 0.025);
-    for (let i = N; i >= 1; i--) { const p = P[i], q = P[i - 1]; if (!p || !q || p.al < 0.03 || !show((p.d + q.d) / 2)) continue; const w1 = wd(i - 1), w2 = wd(i), n1x = -Math.sin(q.ang), n1y = Math.cos(q.ang), n2x = -Math.sin(p.ang), n2y = Math.cos(p.ang);
-      ctx.globalAlpha = p.al; if (i % 2 === 0 && i > 2) { ctx.fillStyle = i < N * 0.5 ? '#ff6a1a' : '#e69a10'; ctx.beginPath(); ctx.moveTo(p.x - n2x * w2, p.y - n2y * w2); ctx.lineTo(p.x - n2x * w2 * 2.1 + Math.cos(p.ang) * w2 * 0.8, p.y - n2y * w2 * 2.1 + Math.sin(p.ang) * w2 * 0.8); ctx.lineTo(q.x - n1x * w1, q.y - n1y * w1); ctx.fill(); }   /* back spines */
-      ctx.fillStyle = (i % 2) ? '#f6bf24' : '#ffd84a'; ctx.strokeStyle = '#8a5200'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(q.x + n1x * w1, q.y + n1y * w1); ctx.lineTo(p.x + n2x * w2, p.y + n2y * w2); ctx.lineTo(p.x - n2x * w2, p.y - n2y * w2); ctx.lineTo(q.x - n1x * w1, q.y - n1y * w1); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,248,200,.8)'; ctx.lineWidth = Math.max(1, w2 * 0.35); ctx.beginPath(); ctx.moveTo(q.x + n1x * w1 * 0.1, q.y + n1y * w1 * 0.1); ctx.lineTo(p.x + n2x * w2 * 0.1, p.y + n2y * w2 * 0.1); ctx.stroke();   /* belly stripe */
-      if (i === 7 || i === 15) { for (const sg of [-1, 1]) { ctx.strokeStyle = '#b87400'; ctx.lineWidth = Math.max(2, w2 * 0.5); ctx.beginPath(); ctx.moveTo(p.x + n2x * w2 * sg, p.y + n2y * w2 * sg); ctx.lineTo(p.x + n2x * w2 * sg * 2.4 - Math.cos(p.ang) * w2, p.y + n2y * w2 * sg * 2.4 - Math.sin(p.ang) * w2); ctx.stroke(); ctx.fillStyle = '#fff3b0'; ctx.beginPath(); ctx.arc(p.x + n2x * w2 * sg * 2.4 - Math.cos(p.ang) * w2, p.y + n2y * w2 * sg * 2.4 - Math.sin(p.ang) * w2, w2 * 0.3, 0, TAU); ctx.fill(); } } }   /* clawed legs */
-    const hp = P[0]; if (hp && hp.al > 0.03 && show(hp.d)) {
-      const r = T * 0.2; ctx.globalAlpha = hp.al; ctx.save(); ctx.translate(hp.x, hp.y); ctx.rotate(hp.ang); if (Math.cos(hp.ang) < 0) ctx.scale(1, -1);
-      ctx.fillStyle = '#ff7a1a'; for (let m = 0; m < 4; m++) { ctx.beginPath(); ctx.moveTo(-r * 0.1, (m - 1.5) * r * 0.22); ctx.lineTo(-r * (1.2 + 0.35 * Math.sin(t * 12 + m)), (m - 1.5) * r * 0.55); ctx.lineTo(-r * 0.1, (m - 1.5) * r * 0.22 + r * 0.2); ctx.fill(); }   /* flame mane */
-      ctx.strokeStyle = '#ffae3a'; ctx.lineWidth = Math.max(2, T * 0.03); for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(r * 1.5, sg * r * 0.1); ctx.bezierCurveTo(r * 2.2, sg * r * 0.8 + Math.sin(t * 8) * r * 0.2, r * 2.8, sg * r * 0.2, r * 3.3, sg * r * (0.8 + Math.sin(t * 6 + sg) * 0.5)); ctx.stroke(); }   /* whiskers */
-      const sc = r * 1.05; ctx.fillStyle = '#ffd84a'; ctx.strokeStyle = '#8a5200'; ctx.lineWidth = 1.6; ctx.beginPath(); HEADP.forEach((q, k) => k ? ctx.lineTo(q[0] * sc, -q[1] * sc) : ctx.moveTo(q[0] * sc, -q[1] * sc)); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); HEADP.forEach((q, k) => k ? ctx.lineTo(q[0] * sc, q[1] * sc * 0.6) : ctx.moveTo(q[0] * sc, q[1] * sc * 0.6)); ctx.closePath(); ctx.fillStyle = '#f0a81c'; ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fff6c0'; ctx.beginPath(); ctx.moveTo(0.55 * sc, 0.05 * sc); ctx.lineTo(1.5 * sc, 0.12 * sc); ctx.lineTo(1.1 * sc, 0.28 * sc); ctx.closePath(); ctx.fill();   /* snout highlight */
-      ctx.fillStyle = '#e8180a'; ctx.beginPath(); ctx.arc(0.75 * sc, -0.2 * sc, sc * 0.14, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(0.78 * sc, -0.27 * sc, sc * 0.06, sc * 0.06); ctx.restore(); ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = 'lighter'; const k = (t * 2) % 1; ctx.globalAlpha = (1 - k) * hp.al * 0.8; ctx.strokeStyle = 'rgba(255,225,110,.95)'; ctx.lineWidth = T * 0.05; ctx.beginPath(); ctx.arc(hp.x, hp.y, T * (0.25 + 0.6 * k), 0, TAU); ctx.stroke(); }   /* dragon-pulse ring from the head */
-    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ffe27a'; for (let i = 0; i < 10; i++) { const s = P[Math.floor(R(i * 3.3 + Math.floor(t * 8)) * P.length)]; if (!s || s.al < 0.05 || !show(s.d)) continue; const ph = (t * 3 + i * 0.37) % 1; ctx.globalAlpha = s.al * (1 - ph); star4(ctx, s.x + (R(i * 9.1) - 0.5) * T * 0.3, s.y + ph * T * 0.3, T * 0.07, t + i); }
+    const { t, f, T } = c, { B, show } = L(c), U = T * 0.55, CYC = 11.5, tt = t % CYC, u = tt / CYC, SEG = 60, DORS = 26;
+    let aura = 1, op = 1;
+    if (u < 0.18) { const p = u / 0.18; aura = Math.min(1, p * 1.4); op = Math.max(0, (p - 0.55) / 0.45); } else if (u > 0.72) { const p = (u - 0.72) / 0.28; aura = Math.max(0.2, 1 - p * 0.85); op = Math.max(0, 1 - Math.pow(p, 1.35)); }
+    const rx = T * 1.15;
+    if (B) { ground(ctx, f, rx, 'rgba(255,180,40,.7)', 0.35 + 0.5 * aura); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = aura; rune(ctx, f, rx, t * 1.1, 'rgba(255,190,50,.9)', 'rgba(255,240,170,.95)', 6); ctx.globalAlpha = 1; }
+    const hp = u < 0.18 ? -0.35 + (u / 0.18) * 0.4 : u < 0.72 ? 0.05 + ((u - 0.18) / 0.54) * 3.1 : 3.15 + ((u - 0.72) / 0.28) * 2.8;
+    const path = s => { const p = hp - s * 2.05; let r = 1.68 + Math.sin(p * 2.3) * 0.24, y = 0.45 + p * 0.92 + Math.sin(p * 3.1) * 0.18; if (p > 2.8) { const so = p - 2.8; r += so * so * 0.55; y += so * 2.85; } if (p < 0) y = Math.max(-2.2, p * 1.4); const a = p * Math.PI * 1.85, z = Math.sin(a) * r; return { sx: f.x + Math.cos(a) * r * U, sy: f.y - y * U + z * U * 0.32, z, y }; };
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.globalCompositeOperation = 'source-over';
+    /* ki sparks (outside the body ring) */
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ffd24a';
+    for (let i = 0; i < 34; i++) { const a = R(i * 3.3) * TAU + t * 0.5, r = 1.0 + R(i * 5.1) * 1.35, d = Math.sin(a); if (!show(d)) continue; const y = (R(i * 7.7) * 4.2 + t * (1.2 + (i % 4) * 0.3)) % 4.2; ctx.globalAlpha = 0.75 * aura * Math.sin(y / 4.2 * Math.PI); star4(ctx, f.x + Math.cos(a) * r * U, f.y - y * U + d * r * U * 0.32, T * 0.06, t + i); }
+    ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    if (op > 0.01) {
+      const P = []; for (let i = 0; i <= SEG; i++) { const s = i / SEG, q = path(s); q.s = s; q.rad = (0.31 * Math.pow(1 - s * 0.82, 0.72) + 0.03) * U * 1.15; P.push(q); }
+      const segs = []; for (let i = 1; i <= SEG; i++) { const a = P[i - 1], b = P[i]; if (a.y < 0 && b.y < 0) continue; const z = (a.z + b.z) / 2; if (!show(z / 1.8)) continue; segs.push({ i, a, b, z }); } segs.sort((p, q) => p.z - q.z);
+      ctx.globalAlpha = op;
+      for (const g of segs) { const { a, b, i } = g, w = (a.rad + b.rad), dk = 0.5 + 0.5 * Math.max(-1, Math.min(1, g.z / 1.8));
+        ctx.strokeStyle = '#7a4300'; ctx.lineWidth = w + 3; ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+        ctx.strokeStyle = (i % 2) ? (dk > 0.5 ? '#f5b81c' : '#c98a10') : (dk > 0.5 ? '#ffd44a' : '#dba218'); ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,245,190,.85)'; ctx.lineWidth = Math.max(1, w * 0.3); ctx.beginPath(); ctx.moveTo(a.sx, a.sy - w * 0.12); ctx.lineTo(b.sx, b.sy - w * 0.12); ctx.stroke(); }
+      /* dorsal spines */
+      for (let i = 0; i < DORS; i++) { const s = 0.04 + i / DORS * 0.9, q = P[Math.round(s * SEG)]; if (q.y < 0 || !show(q.z / 1.8)) continue; const fs = (1 - s * 0.65) * 0.9, hgt = 0.44 * fs * U * 1.2, wd = 0.11 * fs * U * 1.1; ctx.fillStyle = i % 2 ? '#ff8a1a' : '#ffb21f'; ctx.strokeStyle = '#7a4300'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q.sx - wd, q.sy - q.rad * 0.7); ctx.lineTo(q.sx + wd * 0.3, q.sy - q.rad * 0.7 - hgt); ctx.lineTo(q.sx + wd, q.sy - q.rad * 0.7); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+      /* legs: two pairs with claws */
+      for (const lt of [0.18, 0.62]) { const q = P[Math.round(lt * SEG)]; if (q.y < 0 || !show(q.z / 1.8)) continue; for (const sg of [-1, 1]) { const k = U * 0.62, x1 = q.sx + sg * k * 0.35, y1 = q.sy + k * 0.4, x2 = q.sx + sg * k * 0.7, y2 = q.sy + k * 0.95; ctx.strokeStyle = '#7a4300'; ctx.lineWidth = U * 0.17; ctx.beginPath(); ctx.moveTo(q.sx, q.sy); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.strokeStyle = '#e8a417'; ctx.lineWidth = U * 0.11; ctx.beginPath(); ctx.moveTo(q.sx, q.sy); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); ctx.strokeStyle = '#fff3b0'; ctx.lineWidth = 1.5; for (let cl = -1; cl <= 1; cl++) { ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 + cl * U * 0.1 + sg * U * 0.06, y2 + U * 0.17); ctx.stroke(); } } }
+      /* tail tuft */
+      { const q = P[SEG], q2 = P[SEG - 4]; if (q.y >= 0 && show(q.z / 1.8)) { const an = Math.atan2(q.sy - q2.sy, q.sx - q2.sx); for (let i = -2; i <= 2; i++) { const aa = an + i * 0.3, L2 = U * (0.55 - Math.abs(i) * 0.08); ctx.fillStyle = i % 2 ? '#ff8a1a' : '#ffc02a'; ctx.beginPath(); ctx.moveTo(q.sx - Math.sin(aa) * U * 0.06, q.sy + Math.cos(aa) * U * 0.06); ctx.lineTo(q.sx + Math.cos(aa) * L2, q.sy + Math.sin(aa) * L2); ctx.lineTo(q.sx + Math.sin(aa) * U * 0.06, q.sy - Math.cos(aa) * U * 0.06); ctx.fill(); } } }
+      /* head */
+      { const q = P[0], nx = path(-0.04); if (q.y >= 0 && show(q.z / 1.8)) { const an = Math.atan2(nx.sy - q.sy, nx.sx - q.sx), r = U * 0.42; ctx.save(); ctx.translate(q.sx, q.sy); ctx.rotate(an); if (Math.cos(an) < 0) ctx.scale(1, -1);
+        ctx.fillStyle = '#ff7a1a'; for (let m = 0; m < 4; m++) { ctx.beginPath(); ctx.moveTo(-r * 0.1, (m - 1.5) * r * 0.22); ctx.lineTo(-r * (1.3 + 0.35 * Math.sin(t * 12 + m)), (m - 1.5) * r * 0.6); ctx.lineTo(-r * 0.1, (m - 1.5) * r * 0.22 + r * 0.2); ctx.fill(); }
+        ctx.strokeStyle = '#ffae3a'; ctx.lineWidth = Math.max(2, U * 0.06); for (const sg of [-1, 1]) { ctx.beginPath(); ctx.moveTo(r * 1.7, sg * r * 0.1); ctx.bezierCurveTo(r * 2.4, sg * r * 0.9 + Math.sin(t * 8) * r * 0.2, r * 3.0, sg * r * 0.2, r * 3.5, sg * r * (0.9 + Math.sin(t * 6 + sg) * 0.5)); ctx.stroke(); }
+        const sc = r * 1.05; ctx.fillStyle = '#ffd84a'; ctx.strokeStyle = '#7a4300'; ctx.lineWidth = 1.8; ctx.beginPath(); HEADP.forEach((p, k) => k ? ctx.lineTo(p[0] * sc, -p[1] * sc) : ctx.moveTo(p[0] * sc, -p[1] * sc)); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); HEADP.forEach((p, k) => k ? ctx.lineTo(p[0] * sc, p[1] * sc * 0.6) : ctx.moveTo(p[0] * sc, p[1] * sc * 0.6)); ctx.closePath(); ctx.fillStyle = '#f0a81c'; ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#fff6c0'; ctx.beginPath(); ctx.moveTo(0.55 * sc, 0.05 * sc); ctx.lineTo(1.5 * sc, 0.12 * sc); ctx.lineTo(1.1 * sc, 0.28 * sc); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#e8180a'; ctx.beginPath(); ctx.arc(0.75 * sc, -0.2 * sc, sc * 0.14, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(0.78 * sc, -0.27 * sc, sc * 0.06, sc * 0.06); ctx.restore(); } }
+      ctx.globalAlpha = 1;
+      /* lightning arcs */
+      if (!B) { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { if (R(Math.floor(t * 14) + i * 9.1) > 0.5) continue; const ba = i / 4 * TAU + t * 4, rad = 1.15 + R(Math.floor(t * 14) + i) * 0.95; ctx.strokeStyle = i % 2 ? '#f59e0b' : '#fde68a'; ctx.globalAlpha = 0.7 * aura; ctx.lineWidth = 2; ctx.beginPath(); for (let p = 0; p < 10; p++) { const fr = p / 9, a = ba + fr, z = Math.sin(a) * rad; if (z < 0) continue; const x = Math.cos(a) * rad + (R(p + i * 3 + Math.floor(t * 14)) - 0.5) * 0.4; ctx.lineTo(f.x + x * U, f.y - (0.1 + fr * 3.4) * U + z * U * 0.32); } ctx.stroke(); } }
+    }
     ctx.globalAlpha = 1; }
 
   Object.assign(ADV_VFX, {
     bloom:   { n:'Nature Bloom',   ic:'🌿', price:90000,  d:'A flower meadow bursts from the floor while thorned vines and a leaf storm spin round you. Uncommon.' },
     frost:   { n:'Frost Ring',     ic:'❄️', price:100000, d:'An ice rune and spikes freeze the floor while huge ice shards race round you in a blizzard. Rare.' },
-    shadow:  { n:'Shadow Flame',   ic:'🔥', price:150000, d:'Cracked ground and hundreds of dark-violet flame shards rising off the floor, with shadow wisps tearing round you. Epic.' },
-    soulfire:{ n:'Soul Fire',      ic:'👻', price:180000, d:'Blue spirit-flame shards drift up from the floor while five spirit flames circle you. Epic.' },
+    shadow:  { n:'Shadow Flame',   ic:'🔥', price:150000, d:'Layered dark-violet flame walls burn round you, with purple embers rising off the floor. Epic.' },
+    soulfire:{ n:'Soul Fire',      ic:'👻', price:180000, d:'Pale blue spirit flames rise around you while four ghosts drift in circles. Epic.' },
     galaxy:  { n:'Galaxy Swirl',   ic:'🌌', price:200000, d:'A spinning galaxy on the floor and a storm of stars, a planet and a moon orbiting you. Legendary.' },
     eclipse: { n:'Crimson Eclipse',ic:'🌑', price:220000, d:'A blood-red sigil, a black moon with a bleeding corona above you and crimson blades whirling round. Legendary.' },
-    shenron: { n:'Golden Shenron', ic:'🐉', price:250000, d:'A golden Dragon Pulse dragon bursts out of the ground, circles you fast, then rockets into the sky. Mythic.' } });
+    shenron: { n:'Golden Shenron', ic:'🐉', price:250000, d:'A golden eastern dragon rises out of the ground, spirals up around you with sparks and lightning, then soars away. Mythic.' } });
   Object.assign(ADV_VFX_FN, { frost:fxFrost, bloom:fxBloom, shadow:fxShadow, soulfire:fxSoul, galaxy:fxGalaxy, eclipse:fxEclipse, shenron:fxShenron });
   window.ADV_VFX_LAYERED = new Set(['frost', 'bloom', 'shadow', 'soulfire', 'galaxy', 'eclipse', 'shenron']);
 })();
