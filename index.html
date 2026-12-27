@@ -49443,8 +49443,8 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
 
   /* Golden Shenron: ported from the 3D showcase. The real 3D path (helix that rises around you, then soars away) is projected to the screen, so every piece of the body knows if it is behind (z<0) or in front (z>0) of the player. 11.5 s loop: 1 awakening, 2 swirling, 3 ascend and vanish. */
   const HEADP = [[0, 0], [0.55, 0.35], [0.35, 1.15], [0.95, 0.45], [1.6, 0.3], [2.05, 0.05], [1.75, -0.04], [1.65, -0.24], [1.55, -0.05], [1.42, -0.26], [1.32, -0.06], [1.2, -0.26], [1.1, -0.06], [1.85, -0.34], [0.9, -0.48], [0.2, -0.3]];
-  function fxShenron(ctx, c) {
-    const { t, f, T } = c, { B, show } = L(c), U = T * 0.55, CYC = 11.5, tt = t % CYC, u = tt / CYC, SEG = 60, DORS = 26;
+  function fxShenron2D(ctx, c) {
+    const { t, f, T } = c, { B, show } = L(c), U = T * 0.62, CYC = 11.5, tt = t % CYC, u = tt / CYC, SEG = 60, DORS = 26;
     let aura = 1, op = 1;
     if (u < 0.18) { const p = u / 0.18; aura = Math.min(1, p * 1.4); op = Math.max(0, (p - 0.55) / 0.45); } else if (u > 0.72) { const p = (u - 0.72) / 0.28; aura = Math.max(0.2, 1 - p * 0.85); op = Math.max(0, 1 - Math.pow(p, 1.35)); }
     const rx = T * 1.15;
@@ -49456,7 +49456,7 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
     ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = '#ffd24a';
     for (let i = 0; i < 34; i++) { const a = R(i * 3.3) * TAU + t * 0.5, r = 1.0 + R(i * 5.1) * 1.35, d = Math.sin(a); if (!show(d)) continue; const y = (R(i * 7.7) * 4.2 + t * (1.2 + (i % 4) * 0.3)) % 4.2; ctx.globalAlpha = 0.75 * aura * Math.sin(y / 4.2 * Math.PI); star4(ctx, f.x + Math.cos(a) * r * U, f.y - y * U + d * r * U * 0.32, T * 0.06, t + i); }
     ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
-    if (op > 0.01) {
+    if (op > 0.01 && !c.noBody) {
       const P = []; for (let i = 0; i <= SEG; i++) { const s = i / SEG, q = path(s); q.s = s; q.rad = (0.31 * Math.pow(1 - s * 0.82, 0.72) + 0.03) * U * 1.15; P.push(q); }
       const segs = []; for (let i = 1; i <= SEG; i++) { const a = P[i - 1], b = P[i]; if (a.y < 0 && b.y < 0) continue; const z = (a.z + b.z) / 2; if (!show(z / 1.8)) continue; segs.push({ i, a, b, z }); } segs.sort((p, q) => p.z - q.z);
       ctx.globalAlpha = op;
@@ -49479,10 +49479,84 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
         ctx.fillStyle = '#fff6c0'; ctx.beginPath(); ctx.moveTo(0.55 * sc, 0.05 * sc); ctx.lineTo(1.5 * sc, 0.12 * sc); ctx.lineTo(1.1 * sc, 0.28 * sc); ctx.closePath(); ctx.fill();
         ctx.fillStyle = '#e8180a'; ctx.beginPath(); ctx.arc(0.75 * sc, -0.2 * sc, sc * 0.14, 0, TAU); ctx.fill(); ctx.fillStyle = '#fff'; ctx.fillRect(0.78 * sc, -0.27 * sc, sc * 0.06, sc * 0.06); ctx.restore(); } }
       ctx.globalAlpha = 1;
+    }
+    if (op > 0.01) {
       /* lightning arcs */
       if (!B) { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { if (R(Math.floor(t * 14) + i * 9.1) > 0.5) continue; const ba = i / 4 * TAU + t * 4, rad = 1.15 + R(Math.floor(t * 14) + i) * 0.95; ctx.strokeStyle = i % 2 ? '#f59e0b' : '#fde68a'; ctx.globalAlpha = 0.7 * aura; ctx.lineWidth = 2; ctx.beginPath(); for (let p = 0; p < 10; p++) { const fr = p / 9, a = ba + fr, z = Math.sin(a) * rad; if (z < 0) continue; const x = Math.cos(a) * rad + (R(p + i * 3 + Math.floor(t * 14)) - 0.5) * 0.4; ctx.lineTo(f.x + x * U, f.y - (0.1 + fr * 3.4) * U + z * U * 0.32); } ctx.stroke(); } }
     }
     ctx.globalAlpha = 1; }
+
+  /* ---- Golden Shenron, the REAL 3D dragon from the showcase (sculpted head, antlers, whiskers, tube body, dorsal spines, 4 clawed legs, tail tuft; same 3-phase flight). It is rendered in a small offscreen WebGL canvas with the same oblique view as the flat map, once with only the part BEHIND the player (z<0) and once with only the part IN FRONT (z>=0); the two images are drawn behind / in front of the sprite. Falls back to the flat drawing if WebGL is not available. ---- */
+  const SHN = { st:null, fail:false, stamp:-9 }, SH_CYC = 11.5;
+  function shnInit() {
+    const PW = 288, PH = 520, PX = 40, VMIN = -2, VMAX = 11, XR = 3.6, mats = [];
+    const cvR = document.createElement('canvas'); cvR.width = PW; cvR.height = PH;
+    const rd = new THREE.WebGLRenderer({ canvas: cvR, alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: 'low-power' }); rd.setPixelRatio(1); rd.setSize(PW, PH, false); rd.setClearColor(0x000000, 0);
+    const sc = new THREE.Scene(), cam = new THREE.Camera(), vc = (VMAX + VMIN) / 2, vh = (VMAX - VMIN) / 2;
+    cam.projectionMatrix.set(1 / XR, 0, 0, 0,  0, 1 / vh, -0.32 / vh, -vc / vh,  0, 0, -1 / 30, 0,  0, 0, 0, 1); cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();   /* x = X, screen-up = Y - 0.32 Z: the same oblique projection as the 2D map */
+    const VS = 'varying vec3 vN; varying vec3 vWp; varying vec2 vUv; void main(){ vUv = uv; vec4 lp = vec4(position, 1.0); vec3 nn = normal;\n#ifdef USE_INSTANCING\n mat4 im = instanceMatrix; vec4 wp4 = modelMatrix * im * lp; vec4 mv = modelViewMatrix * im * lp; nn = mat3(im) * nn;\n#else\n vec4 wp4 = modelMatrix * lp; vec4 mv = modelViewMatrix * lp;\n#endif\n vWp = wp4.xyz; vN = normalize(mat3(modelMatrix) * nn); gl_Position = projectionMatrix * mv; }';
+    const FS = 'uniform float uTime, uOpacity, uIsCore, uKind, uSide, uBoost; varying vec3 vN; varying vec3 vWp; varying vec2 vUv;\nvoid main(){ if (vWp.y < 0.0) discard; if (uSide > 1.5) { if (vWp.z < 0.0) discard; } else if (uSide > 0.5) { if (vWp.z >= 0.0) discard; }\n vec3 V = normalize(vec3(0.0, 0.5, 0.85)); if (uKind > 1.5) { gl_FragColor = vec4(1.0, 0.94, 0.55, 0.95 * uOpacity); return; }\n float fres = pow(1.0 - abs(dot(normalize(vN), V)), 2.2); float wave = 0.55 + 0.45 * sin(vUv.x * 28.0 - uTime * 7.5 + sin(vUv.y * 8.0)); float scales = sin(vUv.x * 80.0) * sin(vUv.y * 22.0) * 0.14;\n vec3 col = mix(vec3(0.88, 0.42, 0.02), vec3(0.98, 0.72, 0.10), clamp(wave + scales, 0.0, 1.0)); col = mix(col, vec3(1.0, 0.90, 0.45), clamp(fres * 0.85 + uIsCore * 0.35, 0.0, 1.0));\n float alpha = mix(0.20 + fres * 0.48, 0.46, uIsCore) * wave * uOpacity * uBoost; gl_FragColor = vec4(col, min(1.0, alpha)); }';
+    const mk = kind => { const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { uTime: { value: 0 }, uOpacity: { value: 1 }, uIsCore: { value: kind === 1 ? 1 : 0 }, uKind: { value: kind }, uSide: { value: 0 }, uBoost: { value: 1.35 } }, vertexShader: VS, fragmentShader: FS }); mats.push(m); return m; };
+    const shellMat = mk(0), coreMat = mk(1), eyeMat = mk(2), root = new THREE.Group(); sc.add(root);
+    const head = new THREE.Group(); root.add(head);
+    const addH = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); head.add(m); };
+    addH(new THREE.BoxGeometry(0.46, 0.34, 0.55), shellMat, 0, 0.08, 0); addH(new THREE.BoxGeometry(0.32, 0.22, 0.78), shellMat, 0, 0.09, 0.55); addH(new THREE.BoxGeometry(0.26, 0.14, 0.65), coreMat, 0, 0.08, 0.45);
+    addH(new THREE.SphereGeometry(0.11, 16, 16), shellMat, -0.14, 0.16, 0.88); addH(new THREE.SphereGeometry(0.11, 16, 16), shellMat, 0.14, 0.16, 0.88); addH(new THREE.BoxGeometry(0.28, 0.11, 0.68), shellMat, 0, -0.16, 0.48, 0.28);
+    for (let s = -1; s <= 1; s += 2) {
+      addH(new THREE.ConeGeometry(0.032, 0.13, 8), coreMat, s * 0.11, -0.02, 0.78, Math.PI); addH(new THREE.SphereGeometry(0.065, 12, 12), eyeMat, s * 0.22, 0.16, 0.26, 0, 0, 0, 0.7, 0.6, 1.3);
+      head.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.17, 0.22, -0.02), new THREE.Vector3(s * 0.34, 0.56, -0.35), new THREE.Vector3(s * 0.42, 0.78, -0.82), new THREE.Vector3(s * 0.32, 0.92, -1.25)]), 20, 0.045, 10, false), coreMat));   /* antlers */
+      head.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(s * 0.16, 0.04, 0.86), new THREE.Vector3(s * 0.58, -0.05, 0.72), new THREE.Vector3(s * 0.92, 0.16, 0.22), new THREE.Vector3(s * 1.15, -0.04, -0.45)]), 24, 0.022, 8, false), coreMat)); }   /* whiskers */
+    const SEGS = 96, RAD = 12;
+    const bodyGeo = () => { const pos = new Float32Array((SEGS + 1) * (RAD + 1) * 3), norm = new Float32Array((SEGS + 1) * (RAD + 1) * 3), uv = new Float32Array((SEGS + 1) * (RAD + 1) * 2), idx = [];
+      for (let i = 0; i <= SEGS; i++) for (let j = 0; j <= RAD; j++) { const k = i * (RAD + 1) + j; uv[k * 2] = i / SEGS; uv[k * 2 + 1] = j / RAD; }
+      for (let i = 0; i < SEGS; i++) for (let j = 0; j < RAD; j++) { const a = i * (RAD + 1) + j, b = (i + 1) * (RAD + 1) + j, c = b + 1, d = a + 1; idx.push(a, b, d, b, c, d); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(norm, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx); return g; };
+    const bShell = bodyGeo(), bCore = bodyGeo(); root.add(new THREE.Mesh(bShell, shellMat), new THREE.Mesh(bCore, coreMat));
+    const DORSAL = 46, dorsal = new THREE.InstancedMesh(new THREE.ConeGeometry(0.11, 0.44, 6), coreMat, DORSAL); root.add(dorsal);
+    const leg = side => { const lg = new THREE.Group();
+      const u = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.085, 0.56, 12), shellMat); u.position.set(side * 0.16, -0.18, 0.05); u.rotation.z = side * 0.55; u.rotation.x = 0.25; lg.add(u);
+      const l = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.52, 12), shellMat); l.position.set(side * 0.34, -0.56, 0.18); l.rotation.z = -side * 0.18; l.rotation.x = 0.55; lg.add(l);
+      [-0.5, -0.17, 0.17, 0.5].forEach(a => { const c = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.24, 6), coreMat); c.position.set(side * 0.36 + Math.sin(a) * 0.09, -0.78, 0.36 + Math.cos(a) * 0.07); c.rotation.x = Math.PI * 0.42; c.rotation.z = -a * 0.7; lg.add(c); });
+      root.add(lg); return lg; };
+    const legs = [{ m: leg(-1), t: 0.18 }, { m: leg(1), t: 0.18 }, { m: leg(-1), t: 0.62 }, { m: leg(1), t: 0.62 }];
+    const tuft = new THREE.Group(); for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.24, b = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.85, 6), i % 2 === 0 ? coreMat : shellMat); b.position.set(Math.sin(a) * 0.18, Math.cos(a) * 0.12, -0.35); b.rotation.x = -Math.PI * 0.5; b.rotation.z = -a; tuft.add(b); } root.add(tuft);
+    sc.traverse(o => { o.frustumCulled = false; });
+    const tV = new THREE.Vector3(), tT = new THREE.Vector3(), tUp = new THREE.Vector3(0, 1, 0), tR = new THREE.Vector3(), tN = new THREE.Vector3(), tM = new THREE.Matrix4(), tQ = new THREE.Quaternion(), tS = new THREE.Vector3(), tA = new THREE.Vector3(), tB = new THREE.Vector3(), tC = new THREE.Vector3();
+    let sT = 0;
+    const samplePath = (s, out) => { const u = sT / SH_CYC, hp = u < 0.18 ? -0.35 + (u / 0.18) * 0.4 : u < 0.72 ? 0.05 + ((u - 0.18) / 0.54) * 3.1 : 3.15 + ((u - 0.72) / 0.28) * 2.8, p = hp - s * 2.05;
+      let r = 1.68 + Math.sin(p * 2.3) * 0.24, y = 0.45 + p * 0.92 + Math.sin(p * 3.1) * 0.18; if (p > 2.8) { const so = p - 2.8; r += so * so * 0.55; y += so * 2.85; } if (p < 0.0) y = Math.max(-2.2, p * 1.4);
+      const a = p * Math.PI * 1.85; return out.set(Math.cos(a) * r, y, Math.sin(a) * r); };
+    const updateTube = (geo, rScale) => { const pos = geo.attributes.position.array, norm = geo.attributes.normal.array;
+      for (let i = 0; i <= SEGS; i++) { const s = i / SEGS, p = samplePath(s, tV), pN = samplePath(Math.min(1, s + 0.015), tA), pP = samplePath(Math.max(0, s - 0.015), tB);
+        tT.subVectors(pN, pP).normalize().negate(); tR.crossVectors(tT, tUp).normalize(); if (tR.lengthSq() < 0.001) tR.set(1, 0, 0); tN.crossVectors(tR, tT).normalize();
+        const rad = (0.31 * Math.pow(1 - s * 0.82, 0.72) + 0.03) * rScale;
+        for (let j = 0; j <= RAD; j++) { const v = (j / RAD) * Math.PI * 2, cx = Math.cos(v), cy = Math.sin(v), k = (i * (RAD + 1) + j) * 3, nx = tR.x * cx + tN.x * cy, ny = tR.y * cx + tN.y * cy, nz = tR.z * cx + tN.z * cy;
+          pos[k] = p.x + nx * rad; pos[k + 1] = p.y + ny * rad; pos[k + 2] = p.z + nz * rad; norm[k] = nx; norm[k + 1] = ny; norm[k + 2] = nz; } }
+      geo.attributes.position.needsUpdate = true; geo.attributes.normal.needsUpdate = true; };
+    const cB = document.createElement('canvas'), cF = document.createElement('canvas'); cB.width = cF.width = PW; cB.height = cF.height = PH; const xB = cB.getContext('2d'), xF = cF.getContext('2d');
+    const render = tt => { sT = tt; const u = tt / SH_CYC; let op = 1; if (u < 0.18) { const p = u / 0.18; op = Math.max(0, (p - 0.55) / 0.45); } else if (u > 0.72) { const p = (u - 0.72) / 0.28; op = Math.max(0, 1 - Math.pow(p, 1.35)); }
+      xB.clearRect(0, 0, PW, PH); xF.clearRect(0, 0, PW, PH); if (op <= 0.01) return;
+      mats.forEach(m => { m.uniforms.uTime.value = tt; m.uniforms.uOpacity.value = op; });
+      updateTube(bShell, 1.0); updateTube(bCore, 0.56);
+      head.position.copy(samplePath(0, tC)); head.lookAt(samplePath(-0.04, tA));
+      for (let i = 0; i < DORSAL; i++) { const s = 0.04 + (i / DORSAL) * 0.9, p = samplePath(s, tV), pN = samplePath(Math.max(0, s - 0.02), tA);
+        tT.subVectors(pN, p).normalize(); tR.crossVectors(tT, tUp).normalize(); tN.crossVectors(tR, tT).normalize(); const fs = (1 - s * 0.65) * 0.9; tS.set(fs, fs, fs); tM.lookAt(p, pN, tN); tQ.setFromRotationMatrix(tM);
+        tB.copy(p).addScaledVector(tN, 0.28 * (1 - s * 0.6)); tM.compose(tB, tQ, tS); dorsal.setMatrixAt(i, tM); }
+      dorsal.instanceMatrix.needsUpdate = true;
+      legs.forEach(lg => { lg.m.position.copy(samplePath(lg.t, tC)); lg.m.lookAt(samplePath(Math.max(0, lg.t - 0.025), tA)); });
+      tuft.position.copy(samplePath(1, tC)); tuft.lookAt(samplePath(0.96, tA));
+      mats.forEach(m => { m.uniforms.uSide.value = 1; }); rd.render(sc, cam); xB.drawImage(cvR, 0, 0);   /* behind the player */
+      mats.forEach(m => { m.uniforms.uSide.value = 2; }); rd.render(sc, cam); xF.drawImage(cvR, 0, 0); };   /* in front of the player */
+    return { render, cB, cF, PW, PH, PX, XR, VMAX };
+  }
+  function fxShenron(ctx, c) {
+    if (!SHN.fail) { try {
+      if (!SHN.st) SHN.st = shnInit(); const S = SHN.st, { t, f, T } = c, tt = t % SH_CYC, U = T * 0.62;
+      if (c.pass === 0 || Math.abs(SHN.stamp - t) > 0.03) { S.render(tt); SHN.stamp = t; }
+      fxShenron2D(ctx, Object.assign({}, c, { noBody: true }));   /* floor rune, ki sparks and lightning */
+      ctx.save(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; const k = U / S.PX; ctx.drawImage(c.pass === 0 ? S.cB : S.cF, f.x - S.XR * S.PX * k, f.y - S.VMAX * S.PX * k, S.PW * k, S.PH * k); ctx.restore(); return;
+    } catch (e) { SHN.fail = true; try { console.warn('Shenron 3D fell back to the flat drawing', e); } catch (er) {} } }
+    fxShenron2D(ctx, c); }
 
   Object.assign(ADV_VFX, {
     bloom:   { n:'Nature Bloom',   ic:'🌿', price:90000,  d:'A flower meadow bursts from the floor while thorned vines and a leaf storm spin round you. Uncommon.' },
@@ -49491,7 +49565,7 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
     soulfire:{ n:'Soul Fire',      ic:'👻', price:180000, d:'Pale blue spirit flames rise around you while four ghosts drift in circles. Epic.' },
     galaxy:  { n:'Galaxy Swirl',   ic:'🌌', price:200000, d:'A spinning galaxy on the floor and a storm of stars, a planet and a moon orbiting you. Legendary.' },
     eclipse: { n:'Crimson Eclipse',ic:'🌑', price:220000, d:'A blood-red sigil, a black moon with a bleeding corona above you and crimson blades whirling round. Legendary.' },
-    shenron: { n:'Golden Shenron', ic:'🐉', price:250000, d:'A golden eastern dragon rises out of the ground, spirals up around you with sparks and lightning, then soars away. Mythic.' } });
+    shenron: { n:'Golden Shenron', ic:'🐉', price:250000, d:'A full 3D golden eastern dragon (antlers, whiskers, mane, four clawed legs) rises out of the ground, coils round you passing behind and in front, then soars away. Mythic.' } });
   Object.assign(ADV_VFX_FN, { frost:fxFrost, bloom:fxBloom, shadow:fxShadow, soulfire:fxSoul, galaxy:fxGalaxy, eclipse:fxEclipse, shenron:fxShenron });
   window.ADV_VFX_LAYERED = new Set(['frost', 'bloom', 'shadow', 'soulfire', 'galaxy', 'eclipse', 'shenron']);
 })();
