@@ -21173,7 +21173,7 @@ if (typeof SND_LEN !== 'undefined') SND_LEN.fissure = FIS.sfx;
 if (typeof MOVES !== 'undefined' && MOVES.fissure && typeof KIND_DEF !== 'undefined') {
   const M = MOVES.fissure;
   for (const k of ['half', 'dur', 'ticks', 'straight', 'laneW']) delete M[k];
-  Object.assign(M, KIND_DEF.zone, { kind:'zone', range:10, radius:FIS.radius, delay:FIS.delay, cast:FIS.cast, knock:0.5, fx:'erupt', anims:['Charge', 'Shoot', 'Attack'], ohko:true, recharge:2 });
+  Object.assign(M, KIND_DEF.zone, { kind:'zone', range:10, radius:FIS.radius, delay:FIS.delay, cast:FIS.cast, knock:0.5, fx:'erupt', anims:['Charge', 'Shoot', 'Attack'], recharge:1.5 });
 }
 function fisChasmMesh(R, ang, gh) {
   const grp = new THREE.Group(), mats = [], geos = [];
@@ -28687,7 +28687,7 @@ const MOVE_EXTRA = {
   psychoboost:{ chargeable:true }, flashcannon:{ chargeable:true }, hydropump:{ chargeable:true, knock:9 },
   frenzyplant:{ recharge:1.5, slowSelf:5, knock:14 }, blastburn:{ recharge:1.5, slowSelf:5, knock:12 }, hydrocannon:{ recharge:1.5, slowSelf:5, knock:13 },
   gwatershuriken:{ knock:13, cd:11 },
-  sheercold:{ ohko:true, recharge:2 }, fissure:{ ohko:true, recharge:2 }, horndrill:{ ohko:true, recharge:2 }, guillotine:{ ohko:true, recharge:2 },
+  sheercold:{ power:130, recharge:1.5 }, fissure:{ power:150, recharge:1.5 }, horndrill:{ power:130, recharge:1.5 }, guillotine:{ power:130, recharge:1.5 },   /* no longer one-hit KOs: big hits with a long cooldown */
   hyperbeam:{ chargeable:true, recharge:1.2, knock:9, hyperBeam:true, straight:true, laneW:1.0 }, gigaimpact:{ recharge:1.2, knock:12 }, roaroftime:{ chargeable:true, recharge:1.2 }, bravebird:{ knock:11 }, earthquake:{ knock:7 },
   dracometeor:{ shower:7, radius:4.6, delay:1.7, fx:'shower' }, judgment:{ fx:'judgment', linger:{ dur:1.8, ticks:6 }, delay:1.0, radius:3.4 }
 };
@@ -28721,6 +28721,7 @@ for (const m of Object.values(MOVES)) {
   if ((m.drain || 0) >= 0.5) k *= 1.3;
   m.cd = Math.round(m.cd * k * 10) / 10; if (SIG_BIG.has(m.key)) m.cd = Math.max(m.cd, 12);
 }
+for (const k of ['fissure', 'guillotine', 'horndrill', 'sheercold']) if (MOVES[k]) MOVES[k].cd = k === 'fissure' ? 50 : 45;   /* former OHKO moves: strong, long cooldown, usable every fight */
 
 function chargedMove(m, k) {
   if (!m.chargeable || !(k > 0.02)) return m;
@@ -29578,7 +29579,7 @@ function updateHud() {
     else if (eb) eb.remove();
     b.classList.toggle('effUp', !!T && ef > 1); b.classList.toggle('effDn', !!T && ef > 0 && ef < 1); b.classList.toggle('eff0', !!T && ef === 0); }   /* the whole button glows green when it's super effective */
   { let pb = b.querySelector('.ppB'); if (m.pp < 99) { if (!pb) { pb = document.createElement('i'); pb.className = 'ppB'; b.appendChild(pb); } const left = p.pp && p.pp[i] != null ? p.pp[i] : m.pp; pb.textContent = left + '×'; b.classList.toggle('ppOut', left <= 0); } else if (pb) { pb.remove(); b.classList.remove('ppOut'); } }
-    const cdn = b.querySelector('.cdn'); if (cdn) cdn.textContent = p.cds[i] > 0 ? p.cds[i].toFixed(1) : '';
+    const cdn = b.querySelector('.cdn'); if (cdn) cdn.textContent = p.cds[i] >= 9000 ? 'Used' : p.cds[i] > 0 ? p.cds[i].toFixed(1) : '';
     const mn = b.querySelector('.mn'), pn = b.querySelector('.ppn');
     const lk = p.advLock && p.advLock[i], nm = lk ? (lk === '—' ? '🔒' : '🔒 Lv ' + lk) : m.name;   /* Adventure: move not learned yet */
     if (mn && mn.textContent !== nm) { mn.textContent = nm; b.style.setProperty('--tc', TYPE_COLOR[m.type]); }
@@ -41827,14 +41828,15 @@ function advMoveBlurb(k) { const x = MOVES[k]; if (!x) return ''; const f = (n, 
   else if (kind === 'ring') bits.push(`A shockwave ring around you (radius ${f(x.maxR, 6.5)}).`);
   else if (kind === 'zone') bits.push(`Strikes an area (radius ${f(x.radius, 2.6)}) up to ${f(x.range, 10)} tiles away.`);
   else if (kind === 'wave') bits.push(`A wide wave in front of you (${f(x.width, 7.5)} wide).`);
+  if (x.ohko) bits.push('One-hit KO move: deals 30% of the target\'s max HP, and can only be used once per battle.');
   if (x.drain) bits.push(`Heals you for ${Math.round(x.drain * 100)}% of the damage.`);
   return bits.join(' '); }
 function advMovesApp(i) { const m = advFix(ADV.S.party[i]), S = ADV.S; ADV.mvSlot = ADV.mvSlot == null ? 0 : ADV.mvSlot; const L = ADV_LEARN[m.id] || [], at = k => { const e = L.find(([, kk]) => kk === k); return e ? e[0] : 0; };
-  const chip = (k, j) => { const x = MOVES[k]; return `<button class="ab mvS${ADV.mvSlot === j ? ' go' : ''}" data-sl="${j}" style="flex:1 1 45%;text-align:left;border-left:6px solid ${TYPE_COLOR[x.type] || '#888'}"><b>${esc(x.name)}</b><br><small>${esc(x.type || '')} · ${x.power > 0 ? 'Pow ' + x.power : 'Status'} · CD ${x.cd}s</small></button>`; };
+  const chip = (k, j) => { const x = MOVES[k]; return `<button class="ab mvS${ADV.mvSlot === j ? ' go' : ''}" data-sl="${j}" style="flex:1 1 45%;text-align:left;border-left:6px solid ${TYPE_COLOR[x.type] || '#888'}"><b>${esc(x.name)}</b><br><small>${esc(x.type || '')} · ${x.power > 0 ? 'Pow ' + x.power : 'Status'} · ${x.ohko ? '1× per battle' : 'CD ' + x.cd + 's'}</small></button>`; };
   const pool = m.pool.slice().sort((a, b) => at(a) - at(b)).filter(k => MOVES[k]);
   /* every TM in the bag this Pokémon can learn and doesn't know yet */
   const tms = Object.keys(S.bag || {}).filter(k => S.bag[k] > 0 && advTmMove(k)).map(k => ({ k, mv: advTmMove(k) })).filter(e => MOVES[e.mv] && advTmCan(m.id, e.mv) && !m.pool.includes(e.mv)).sort((p, q) => (MOVES[p.mv].power || 0) - (MOVES[q.mv].power || 0));
-  const meta = x => `${esc(x.type || '')} · ${x.cat === 'status' ? 'Status' : x.cat === 'physical' ? 'Physical' : 'Special'} · ${x.power > 0 ? 'Pow ' + x.power : 'no damage'} · <b>CD ${x.cd}s</b>`;
+  const meta = x => `${esc(x.type || '')} · ${x.cat === 'status' ? 'Status' : x.cat === 'physical' ? 'Physical' : 'Special'} · ${x.power > 0 ? 'Pow ' + x.power : 'no damage'} · <b>${x.ohko ? 'Once per battle' : 'CD ' + x.cd + 's'}</b>`;
   const row = (k, on, extra, btns) => { const x = MOVES[k]; return `<div style="border:1px solid #ffffff1c;border-left:6px solid ${TYPE_COLOR[x.type] || '#888'};border-radius:10px;padding:6px 8px;background:#ffffff0a;${on ? 'opacity:.55;' : ''}"><div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b>${esc(x.name)}</b><small style="opacity:.7;white-space:nowrap">${extra}</small></div><small style="display:block;opacity:.85">${meta(x)}</small><small style="display:block;opacity:.65;margin:2px 0 4px">${esc(advMoveBlurb(k))}</small>${btns}</div>`; };
   advPanel(`<h3>${esc(ROSTER[m.id].name)} · Moves</h3><p style="margin:0 0 6px;font-size:12px;opacity:.8">1) Tap a slot. 2) Tap Equip on a move to put it there. ${m.pool.length} moves learned.</p>
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">${m.set.map(chip).join('')}</div>
