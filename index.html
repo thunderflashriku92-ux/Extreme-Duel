@@ -41611,26 +41611,28 @@ function advWardrobeApp(sel, vk) {   /* 👗 Wardrobe — left: trainers (Boys/G
     .wr2 .stg,.wr2 .chips,.wr2 .ou{display:none}
     @media (orientation:portrait) and (max-width:900px){
       #advPanel .rp-in:has(.wr2){padding:6px 8px!important}
+      .wr2{--pvh:min(21vh,170px);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;gap:5px}.wr2::-webkit-scrollbar{display:none}
+      .wr2 .hd{flex:none}
       .wr2 .hd{gap:8px}.wr2 .hd .ab{order:-1;font-size:0;padding:4px 10px;background:none;border:none}.wr2 .hd .ab:before{content:'‹';font-size:30px;line-height:1;color:#cfd3ee}
       .wr2 .hd h3{font-size:19px}.wr2 .hd .mo{margin-left:auto;font-size:14px}.wr2 .hd .mo:before{content:'🪙 '}
       .wr2 .wg{display:flex;flex-direction:column;gap:8px;min-height:0}
       .wr2 .wg>.c:nth-child(3){order:1;flex:none;position:relative;display:flex;flex-direction:column;gap:5px;text-align:center}
-      .wr2 canvas.pv{flex:none;height:min(33vh,280px);min-height:170px;border-radius:14px;background:#10142c}
-      .wr2 .stg{display:block}.wr2 .stg .pnv{z-index:5;display:flex;align-items:center;justify-content:center;position:absolute;top:calc(min(33vh,280px)/2 - 18px);width:36px;height:36px;border-radius:50%;border:1px solid #ffffff44;background:#1b2147cc;color:#fff;font:700 22px/1 system-ui;padding:0}
+      .wr2 canvas.pv{flex:none;height:var(--pvh);min-height:120px;border-radius:14px;background:#10142c}
+      .wr2 .stg{display:block}.wr2 .stg .pnv{z-index:5;display:flex;align-items:center;justify-content:center;position:absolute;top:calc(var(--pvh)/2 - 18px);width:36px;height:36px;border-radius:50%;border:1px solid #ffffff44;background:#1b2147cc;color:#fff;font:700 22px/1 system-ui;padding:0}
       .wr2 .stg .pl{left:8px}.wr2 .stg .pr{right:8px}.wr2 .stg .obd{z-index:5;position:absolute;top:8px;right:8px;font:700 11px system-ui;padding:3px 9px;border-radius:99px;background:#1b2147cc;border:1px solid #ffffff33;color:#dfe3ff}
-      .wr2 .ri h4{font-size:19px;color:#ffd76a}.wr2 .ri h4 small{display:none}.wr2 .ou{display:inline;color:#fff}
-      .wr2 .ri p{font-size:12px;max-height:3.8em;opacity:.75}.wr2 .ri p .pn{display:none}
-      .wr2 .ra{flex:none}.wr2 .ra .ab{flex:1 1 100%;padding:11px 8px;font-size:15px}.wr2 .ra .ab[disabled]{border-color:#3ddc97;color:#6ee7b7;opacity:1}
-      .wr2 .wg>.c:nth-child(1){order:2;flex:none}
-      .wr2 .tabs{gap:0}.wr2 .tabs button{border-radius:0;padding:9px 4px;font-size:14px;letter-spacing:.5px;text-transform:uppercase}.wr2 .tabs button:first-child{border-radius:10px 0 0 10px}.wr2 .tabs button:last-child{border-radius:0 10px 10px 0}
-      .wr2 .tg{display:flex;grid-template-columns:none;grid-template-rows:none;overflow-x:auto;gap:6px;padding:2px 1px 4px;scrollbar-width:none;touch-action:pan-x}.wr2 .tg::-webkit-scrollbar{display:none}
-      .wr2 .tc{flex:0 0 62px;height:80px;padding:4px 2px}.wr2 .tc img{width:38px;height:38px}.wr2 .tc small{font-size:10.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}.wr2 .tc i{font-size:9px}.wr2 .tc.lk:before{content:'👑';position:absolute;top:-1px;font-size:11px}
+      .wr2 .ri h4{font-size:17px;color:#ffd76a}.wr2 .ri h4 small{display:none}.wr2 .ou{display:inline;color:#fff}
+      .wr2 .ri p{font-size:11.5px;max-height:2.6em;opacity:.75;margin:1px 0 0}.wr2 .ri p .pn{display:none}
+      .wr2 .ra{flex:none;flex-direction:row;flex-wrap:wrap;gap:6px}.wr2 .ra .ab{flex:1 1 45%;padding:9px 6px;font-size:14px}.wr2 .ra .ab[disabled]{border-color:#3ddc97;color:#6ee7b7;opacity:1}
+      .wr2 .wg>.c:nth-child(1){order:2;flex:none;gap:4px}
+      .wr2 .tabs{gap:0}.wr2 .tabs button{border-radius:0;padding:7px 4px;font-size:13px;letter-spacing:.5px;text-transform:uppercase}.wr2 .tabs button:first-child{border-radius:10px 0 0 10px}.wr2 .tabs button:last-child{border-radius:0 10px 10px 0}
+      .wr2 .tg{display:flex;grid-template-columns:none;grid-template-rows:none;overflow-x:auto;gap:6px;padding:2px 1px 3px;scrollbar-width:none;touch-action:pan-x pan-y}.wr2 .tg::-webkit-scrollbar{display:none}
+      .wr2 .tc{flex:0 0 60px;height:68px;padding:3px 2px}.wr2 .tc img{width:34px;height:34px}.wr2 .tc small{font-size:10.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}.wr2 .tc i{font-size:9px}.wr2 .tc.lk:before{content:'👑';position:absolute;top:-1px;font-size:11px}
       .wr2 .wg>.c:nth-child(2){order:3;flex:none}
       .wr2 .nv{display:none}.wr2 .mh{font-size:14px;align-items:center;gap:6px}.wr2 .mh b{font-size:15px;color:#fff}.wr2 .mh small{opacity:.6;margin-right:auto}
       .wr2 .chips{display:flex;gap:5px}.wr2 .chips button{border:1px solid #ffffff2a;background:#ffffff0d;color:#cfd3ee;border-radius:8px;padding:4px 9px;font:700 11px system-ui}.wr2 .chips button.on{border-color:#ffd76a;background:#ffd76a22;color:#ffd76a}
       .wr2.f-cos .mi[data-cat=sea],.wr2.f-sea .mi[data-cat=cos]{display:none}
-      .wr2 .ml{flex:none;display:flex;flex-direction:row;overflow-x:auto;overflow-y:hidden;gap:7px;padding:2px 1px 8px;touch-action:pan-x;scroll-snap-type:x proximity;-webkit-mask-image:none;mask-image:none;scrollbar-width:thin}
-      .wr2 .mi{flex:0 0 76px;height:auto;flex-direction:column;align-items:center;padding:5px 3px;gap:3px;scroll-snap-align:start}.wr2 .mi canvas{height:58px;width:auto}.wr2 .mi span{align-items:center;text-align:center;width:100%}.wr2 .mi b{font-size:11px;-webkit-line-clamp:2;min-height:2.3em}.wr2 .wb{align-self:center;font-size:9px}
+      .wr2 .ml{flex:none;display:flex;flex-direction:row;overflow-x:auto;overflow-y:hidden;gap:7px;padding:2px 1px 8px;touch-action:pan-x pan-y;scroll-snap-type:x proximity;-webkit-mask-image:none;mask-image:none;scrollbar-width:thin}
+      .wr2 .mi{flex:0 0 74px;height:auto;flex-direction:column;align-items:center;padding:5px 3px;gap:3px;scroll-snap-align:start}.wr2 .mi canvas{height:50px;width:auto}.wr2 .mi span{align-items:center;text-align:center;width:100%}.wr2 .mi b{font-size:11px;-webkit-line-clamp:2;min-height:2.3em}.wr2 .wb{align-self:center;font-size:9px}
     }
   </style>
   <div class="wr2 f-${ADV.wrF || 'all'}"><div class="hd"><h3>👗 Wardrobe</h3><span class="mo">₽<b style="color:#ffd76a">${S.money.toLocaleString()}</b></span><button class="ab" data-x="1">Back</button></div>
