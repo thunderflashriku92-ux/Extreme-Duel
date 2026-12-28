@@ -3537,6 +3537,7 @@ function applyHit(att, def, m, o = {}) {
     }
   }
   if (def.item === 'focussash' && !window.__xmCasual && def.hp >= def.maxHp && final >= def.hp) { final = def.hp - 1; def.item = null; itemPop(def, 'Focus Sash'); }
+  if (def.item === 'focusband' && !window.__xmCasual && final > 0 && final >= def.hp && (game.clock || 0) >= (def._fbT || 0) && Math.random() < 0.15) { final = Math.max(0, Math.ceil(def.hp) - 1); def._fbT = (game.clock || 0) + 10; itemPop(def, 'Focus Band'); }
   if (def.ability === 'sturdy' && !window.__xmCasual && !def._sturdyUsed && def.hp > 1 && def.hp <= def.maxHp * 0.3 && final >= def.hp) { def._sturdyUsed = true; final = Math.ceil(def.hp) - 1; floatText(hitPos, 'Sturdy', 'perfect'); try { shockRing(def.pos, '#d8c8a0', 3, 0.4, 0.8); flash(def.center(), '#fff0c8', 6, 0.25); typeBurst('rock', def.center(), 16, 6); kick(0.3, 3, 0.6); } catch (e) {} }   /* Sturdy: at 30% HP or less, survives ONE lethal hit with 1 HP (once per battle) */
   final = subAbsorb(def, final, hitPos);
   if (rbOn() && (att === game.player || def === game.player)) RB_SHAKE_T = performance.now();
@@ -24966,6 +24967,7 @@ function applyStages(f, ch, fromFoe) {
   if (f.ability === 'contrary') { const c2 = {}; for (const [k, v] of Object.entries(ch)) c2[k] = -v; ch = c2; }
   if (fromFoe) { ch = abilityStageGuard(f, ch); if (!Object.keys(ch).length) return false; }
   if (fromFoe && f.ability === 'clearbody' && Object.values(ch).some(v => v < 0)) { floatText(f.center(), 'Clear Body', 'info'); return false; }
+  if (fromFoe && f.item === 'clearamulet' && Object.values(ch).some(v => v < 0)) { floatText(f.center(), 'Clear Amulet', 'info'); return false; }
   const ups = {}, downs = {}, maxed = []; let any = false;
   for (const [k, v] of Object.entries(ch)) {
     const before = f.stage[k], after = clamp(before + v, -6, 6); f.stage[k] = after;
@@ -27344,6 +27346,7 @@ function tickArenaHazards(dt) {
       }
       for (const f of game.fighters) {
         if (!f || f.state === 'faint' || f.gone) continue;
+        if (f.item === 'heavyboots') continue;
         // electric types take less / ground more — keep simple
         let mul = 1;
         if (f.types && f.types.includes('electric')) mul = 0.35;
@@ -27370,6 +27373,7 @@ function tickArenaHazards(dt) {
     const pull = 7.5; // units/sec toward eye
     for (const f of game.fighters) {
       if (!f || f.state === 'faint' || f.gone) continue;
+      if (f.item === 'heavyboots') continue;
       const dx = H.cx - f.pos.x, dz = H.cz - f.pos.z;
       const d = Math.hypot(dx, dz) || 1;
       // stronger near edge of cyclone radius, softer in eye
@@ -27395,6 +27399,7 @@ function tickArenaHazards(dt) {
     const sx = Math.sin(H.dir), sz = Math.cos(H.dir);
     for (const f of game.fighters) {
       if (!f || f.state === 'faint' || f.gone) continue;
+      if (f.item === 'heavyboots') continue;
       f.pos.x += sx * push * dt;
       f.pos.z += sz * push * dt;
       /* no random freezes: the gust only pushes, which you can see and fight against */
@@ -28408,7 +28413,10 @@ function itemPop(f, name) { if (f && f.ability === 'unburden' && !f._unb) { f._u
 function itemMult(att, def, m, eff) {
   let k = 1; const a = att.item, d = def.item;
   if (a === 'lifeorb') k *= 1.3; if (a === 'choiceband' && m.cat === 'physical') k *= 1.5; if (a === 'choicespecs' && m.cat === 'special') k *= 1.5; if (a === 'expertbelt' && eff > 1) k *= 1.2; if (a === 'metalcoat' && m.type === 'steel') k *= 1.2;
-  if (d === 'assaultvest' && m.cat === 'special') k *= 0.67; return k;
+  if (d === 'assaultvest' && m.cat === 'special') k *= 0.67;
+  if (a && NEWHELD[a] && NEWHELD[a].tb === m.type) k *= 1.1;   /* type-boost items */
+  if (d && NEWHELD[d] && NEWHELD[d].rb === m.type && eff > 1) { k *= 0.5; def.item = null; try { itemPop(def, NEWHELD[d].n); } catch (e) {} }   /* resist berry */
+  return k;
 }
 const megaVar = it => { const p = String(it || '').split(':'); return p[0] !== 'mega' ? '' : p.length >= 3 ? p[2] : p[1]; };   /* 'mega:x' or 'mega:charizard:x' -> 'x' */
 const megaOf = f => { const it = f.item || '', v = megaVar(it); if (!v || !MEGA[f.id]) return null; const p = it.split(':'); if (p.length >= 3 && p[1] !== f.id) return null; return MEGA[f.id][v] || null; };
@@ -34697,6 +34705,7 @@ function tickTraps(dt) {
     if (t.kind === 'rock') { t.obj.children.forEach((m, i) => { m.rotation.y += dt * (1 + i); m.position.y = 1.2 + i * 0.25 + Math.sin(performance.now() / 400 + i) * 0.12; }); }
     for (const f of game.fighters) {
       if (!f || f.state === 'faint' || f.gone || teamOf(f) === t.team || f.iframes > 0) continue;
+      if (f.item === 'heavyboots') continue;   /* Heavy-Duty Boots: traps do nothing */
       if (t.kind !== 'rock' && !grounded(f)) continue;
       if (Math.hypot(f.pos.x - t.x, f.pos.z - t.z) > t.r + f.hitR * 0.3) continue;
       t.dead = true; const c = f.center();
@@ -37248,6 +37257,19 @@ const KEY_ITEM = k => isDmax(k) || k.startsWith('mega:') || k.startsWith('z:') |
 
 const ITEM_IMG = { focussash:'focus-sash', leftovers:'leftovers', lifeorb:'life-orb', choiceband:'choice-band', choicespecs:'choice-specs', choicescarf:'choice-scarf', expertbelt:'expert-belt', assaultvest:'assault-vest', rockyhelmet:'rocky-helmet', sitrus:'sitrus-berry', lum:'lum-berry', shellbell:'shell-bell' };
 const ITEM_SPR = 'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/items/';
+
+/* ===== MORE HELD ITEMS (original PokeAPI item art, same as the others): 16 type-boost items (+10%), 18 resist berries (halve one super-effective hit), Heavy-Duty Boots, Clear Amulet, Focus Band ===== */
+const NEWHELD = {};
+(() => {
+  const TB = [['charcoal','Charcoal','fire'],['mysticwater','Mystic Water','water'],['magnet','Magnet','electric'],['miracleseed','Miracle Seed','grass'],['nevermeltice','Never-Melt Ice','ice'],['blackbelt','Black Belt','fighting'],['poisonbarb','Poison Barb','poison'],['softsand','Soft Sand','ground'],['sharpbeak','Sharp Beak','flying'],['twistedspoon','Twisted Spoon','psychic'],['silverpowder','Silver Powder','bug'],['hardstone','Hard Stone','rock'],['spelltag','Spell Tag','ghost'],['dragonfang','Dragon Fang','dragon'],['blackglasses','Black Glasses','dark'],['silkscarf','Silk Scarf','normal'],['fairyfeather','Fairy Feather','fairy']];
+  const RB = [['occa','fire'],['passho','water'],['wacan','electric'],['rindo','grass'],['yache','ice'],['chople','fighting'],['kebia','poison'],['shuca','ground'],['coba','flying'],['payapa','psychic'],['tanga','bug'],['charti','rock'],['kasib','ghost'],['haban','dragon'],['colbur','dark'],['babiri','steel'],['chilan','normal'],['roseli','fairy']];
+  const col = t => (typeof TYPE_COLOR !== 'undefined' && TYPE_COLOR[t]) || '#bbbbbb', cap = t => t[0].toUpperCase() + t.slice(1), add = (k, n, c, img, price, d, extra) => { NEWHELD[k] = Object.assign({ n, d }, extra || {}); ITEMS[k] = { name:n, col:c }; ITEM_IMG[k] = img; PRICE[k] = price; REGULAR.push(k); };
+  for (const [k, n, t] of TB) add(k, n, col(t), n.toLowerCase().replace(/[^a-z]+/g, '-'), 25000, `Raises the power of the holder's ${cap(t)}-type moves by 10%.`, { tb:t });
+  for (const [b, t] of RB) add(b + 'berry', cap(b) + ' Berry', col(t), b + '-berry', 10000, `Halves the damage of one super-effective ${cap(t)}-type hit, then is used up.`, { rb:t });
+  add('heavyboots', 'Heavy-Duty Boots', '#7a7a8a', 'heavy-duty-boots', 30000, 'The holder ignores traps (Stealth Rock, Spikes, Toxic Spikes, Sticky Web) and is not moved or hurt by arena hazards.');
+  add('clearamulet', 'Clear Amulet', '#9ad8ff', 'clear-amulet', 30000, "Opponents can't lower the holder's stats.");
+  add('focusband', 'Focus Band', '#d85a5a', 'focus-band', 20000, 'A 15% chance to survive a fatal hit with 1 HP (at most once every 10 seconds). It is not used up.');
+})();
 /* bag keys: regular item id, 'dmax', 'mega:<pokemon>:<variant>', 'z:<type>', 'tm:<move>' */
 function bag() { storyState(); if (!prof.bag) prof.bag = {}; if (!prof.held) prof.held = {}; if (!prof.sets) prof.sets = {}; return prof.bag; }
 const qty = k => bag()[k] || 0;
@@ -38305,10 +38327,10 @@ const advTmStock = (tiers, n, salt) => { const d = Math.floor(Date.now() / 864e5
 const advIsHeld = k => /^(mega|z):/.test(k) || !!ADV_POWER[k] || k === 'dmax' || (typeof REGULAR !== 'undefined' && REGULAR.includes(k));
 const advHeldName = k => { if (k === 'dmax') return 'Dynamax Band'; if (k.startsWith('mega:')) { const [, id, v] = k.split(':'); return (MEGA[id] && MEGA[id][v] && MEGA[id][v].stone) || 'Mega Stone'; } if (k.startsWith('z:')) { const t = k.slice(2); return (SIG_Z[t] && SIG_Z[t].name) || ZCRYS[t] || 'Z-Crystal'; } return ITEMS[k] ? ITEMS[k].name : k; };
 const advHeldOk = (m, k) => { if (!m || !k) return false; if (k.startsWith('mega:')) return k.split(':')[1] === m.id; if (k.startsWith('z:')) { const t = k.slice(2); if (SIG_Z[t]) return SIG_Z[t].mon.includes(m.id); return [...(m.set || []), ...(m.pool || [])].some(x => MOVES[x] && MOVES[x].type === t); } return true; };
-const advHeldDesc = k => k === 'dmax' ? 'Lets the holder Dynamax once per battle when the gold ring is full.' : k.startsWith('mega:') ? `Lets ${ROSTER[k.split(':')[1]] ? ROSTER[k.split(':')[1]].name : 'its Pokémon'} Mega Evolve once per battle.` : k.startsWith('z:') ? `Unlocks a Z-Move${SIG_Z[k.slice(2)] ? ' for ' + SIG_Z[k.slice(2)].mon.map(i => ROSTER[i] ? ROSTER[i].name : i).slice(0, 2).join(' / ') : ' for a Pokémon that knows a ' + k.slice(2) + '-type move'}.` : 'A battle item. Give it to a Pokémon to hold.';
+const advHeldDesc = k => k === 'dmax' ? 'Lets the holder Dynamax once per battle when the gold ring is full.' : k.startsWith('mega:') ? `Lets ${ROSTER[k.split(':')[1]] ? ROSTER[k.split(':')[1]].name : 'its Pokémon'} Mega Evolve once per battle.` : k.startsWith('z:') ? `Unlocks a Z-Move${SIG_Z[k.slice(2)] ? ' for ' + SIG_Z[k.slice(2)].mon.map(i => ROSTER[i] ? ROSTER[i].name : i).slice(0, 2).join(' / ') : ' for a Pokémon that knows a ' + k.slice(2) + '-type move'}.` : (typeof NEWHELD !== 'undefined' && NEWHELD[k] ? NEWHELD[k].d : 'A battle item. Give it to a Pokémon to hold.');
 try { for (const id in MEGA) for (const v in MEGA[id]) ADV_ITEMS[`mega:${id}:${v}`] = [MEGA[id][v].stone || 'Mega Stone', 20000];
   for (const t in ZCRYS) ADV_ITEMS['z:' + t] = [ZCRYS[t], 15000]; for (const t in SIG_Z) ADV_ITEMS['z:' + t] = [SIG_Z[t].name, 15000];
-  ADV_ITEMS.dmax = ['Dynamax Band', 30000]; for (const k of REGULAR) ADV_ITEMS[k] = [ITEMS[k].name, 10000]; } catch (e) {}
+  ADV_ITEMS.dmax = ['Dynamax Band', 30000]; for (const k of REGULAR) ADV_ITEMS[k] = [ITEMS[k].name, (typeof NEWHELD !== 'undefined' && NEWHELD[k]) ? (NEWHELD[k].rb ? 30000 : 60000) : 10000]; } catch (e) {}
 /* every challenger is a champion: gimmicks come early. The Champion's Kit (Dynamax Band + a Z-Crystal for each starter's type + their Mega Stones),
    and any Pokémon you catch that can Mega Evolve (or has a signature Z / form item) brings its stone with it */
 const ADV_ASH_Z = ['z:pikashunium', 'z:greninjium'];   /* only Ash hands these over */
@@ -42112,7 +42134,7 @@ function advPlateTag(ctx, dpr, x, y, txt, sub, id) {   /* a custom nameplate: an
   const l1 = top + 5 * dpr + fs / 2, gx = x - gw / 2; ctx.textBaseline = 'middle';
   if (st.ic) { ctx.textAlign = 'center'; ctx.font = `${Math.round(fs * 1.05)}px system-ui`; ctx.fillStyle = '#fff'; ctx.fillText(st.ic, gx + ic / 2, l1 + dpr * 0.5); }
   ctx.textAlign = 'left'; ctx.font = `800 ${fs}px system-ui`; const ng = ctx.createLinearGradient(0, top, 0, top + fs + 8 * dpr); ng.addColorStop(0, st.tx[0]); ng.addColorStop(1, st.tx[1]); ctx.fillStyle = ng; ctx.fillText(txt, gx + (st.ic ? ic + 4 * dpr : 0), l1);
-  if (sub) { ctx.textAlign = 'center'; ctx.font = `600 ${sfs}px system-ui`; ctx.fillStyle = st.sub; ctx.fillText(sub, x, l1 + fs / 2 + sfs / 2 + 3 * dpr); }
+  if (sub) { ctx.textAlign = 'center'; ctx.font = `600 ${sfs}px system-ui`; const sc = window.ADV_SUBCOL && ADV_SUBCOL[sub]; if (sc) { ctx.font = `800 ${sfs}px system-ui`; ctx.shadowColor = sc; ctx.shadowBlur = 5 * dpr; } ctx.fillStyle = sc || st.sub; ctx.fillText(sub, x, l1 + fs / 2 + sfs / 2 + 3 * dpr); ctx.shadowBlur = 0; }
   if (st.sp) { advStar(ctx, lx + 3 * dpr, top + 2 * dpr, 4.5 * dpr * (0.6 + 0.4 * Math.sin(t * 5)), 0.9, '#ffffff'); advStar(ctx, lx + w - 3 * dpr, top + h - 2 * dpr, 4 * dpr * (0.6 + 0.4 * Math.sin(t * 4 + 2)), 0.9, '#e8e0ff'); }
   ctx.restore(); return true; }
 function advTagApp(tab, sel) {   /* 🏷 Name Tags: pick a nameplate and a title; preview them live */
@@ -42127,7 +42149,7 @@ function advTagApp(tab, sel) {   /* 🏷 Name Tags: pick a nameplate and a title
     <canvas id="ntPv" style="display:block;margin:0 auto 8px;width:250px;height:74px;border-radius:12px;background:linear-gradient(#34457a,#1a2140)"></canvas>
     <div style="display:flex;gap:6px;margin:0 0 8px"><button class="ab ${tab === 'np' ? 'go' : ''}" data-tab="np" style="flex:1">Nameplates</button><button class="ab ${tab === 'ti' ? 'go' : ''}" data-tab="ti" style="flex:1">Titles</button></div>
     ${row('', { n:tab === 'np' ? 'Default' : 'No title', ic:'🚫' })}${ids.map(id => row(id, defs[id])).join('')}
-    <div class="acts"><button class="ab" data-x="1">Back</button></div>`,
+    <div class="acts"><button class="ab" data-sty="1">✨ My Style</button><button class="ab" data-x="1">Back</button></div>`,
     B => { const cv = B.querySelector('#ntPv'), dpr = window.devicePixelRatio || 1; cv.width = Math.round(250 * dpr); cv.height = Math.round(74 * dpr); const ctx = cv.getContext('2d'), nm = S.name || prof.name || 'Trainer';
       const pid = tab === 'np' ? (shown || '') : curP, tid = tab === 'ti' ? (shown || '') : curT;
       const loop = () => { if (!cv.isConnected) return; ctx.clearRect(0, 0, cv.width, cv.height); const sub = tid ? advTitleText(tid) : '🗼 Floor ' + (S.top | 0);
@@ -42135,6 +42157,7 @@ function advTagApp(tab, sel) {   /* 🏷 Name Tags: pick a nameplate and a title
         requestAnimationFrame(loop); }; loop();
       B.onclick = e => { const b = e.target.closest('button'), r = e.target.closest('[data-p]'); try { SFX.click(); } catch (er) {}
         if (b && b.dataset.x) return advPhone();
+        if (b && b.dataset.sty) return advStyleApp(tab === 'ti' ? 'ti' : 'np');
         if (b && b.dataset.tab) return advTagApp(b.dataset.tab);
         if (b && b.dataset.eq != null) { const id = b.dataset.eq; if (id && !advTagHas(tab, id)) return; C[tab] = id; try { saveProfile(); } catch (er) {} try { advHubPf(); } catch (er) {} toast(id ? '🏷 ' + defs[id].n + ' on' : 'Removed'); return advTagApp(tab, id); }
         if (b && b.dataset.buy) { const id = b.dataset.buy, E = defs[id]; if (!E || !E.price || advTagHas(tab, id)) return; if ((S.money | 0) < E.price) { try { SFX.deny(); } catch (er) {} toast(`Not enough money. ${E.n} costs ₽${E.price.toLocaleString()}`); return; }
@@ -42841,9 +42864,15 @@ function advPeerMenu0(P) { try { SFX.click(); } catch (e) {} const M = $('#advMs
     if (k === 'b') return advAsk(`Block ${P.name}? You won't see them or get their challenges.`, ['Block', 'Cancel'], j => { if (j) return; ADV.S.blocked = ADV.S.blocked || {}; ADV.S.blocked[P.pid] = P.name; advSave(); toast(`${P.name} blocked`); }); }); }
 /* ---------- trading & gifts between players in Tower City (relayed by the hub; every game checks what it receives) ---------- */
 const ADV_GIFT_DAY = 10;   /* gifts you can send per day */
-const advNoTrade = id => { const g = (ROSTER[id] || {}).group; return g === 'legendary' || g === 'mythical' || (typeof isLegend === 'function' && isLegend(id)); };   /* legends and mythicals can't be traded */
-function advTradeOut(m) { const o = {}; for (const k of ['id', 'lv', 'iv', 'ev', 'nat', 'g', 'sh', 'al', 'tot', 'ab', 'set', 'pool']) if (m[k] != null) o[k] = m[k]; if (o.pool && o.pool.length > 60) o.pool = o.pool.slice(0, 60); return o; }
-function advTradeClean(o) { if (!o || typeof o !== 'object' || !ROSTER[o.id] || /mega|gmax|_/.test(o.id) || advNoTrade(o.id)) return null; const lv = Math.max(1, Math.min(100, o.lv | 0)), m = advMakeMon(o.id, lv);
+const advIsLeg = id => { const g = (ROSTER[id] || {}).group; return g === 'legendary' || g === 'mythical' || (typeof isLegend === 'function' && isLegend(id)); };
+/* Legendary / mythical trades: allowed, but the player GIVING one pays a high fee, each player can be in only ONE such trade per week, and a legend you received in a trade can't be traded on (no chains) */
+const TRADE_LEG_FEE = 300000, advLegWk = () => Date.now(), advLegLeft = () => { const t = ADV.S && ADV.S.legTr; return t > 1e12 ? Math.max(0, t + 604800000 - Date.now()) : 0; }, advLegUsed = () => advLegLeft() > 0;   /* a real 7-day cooldown from your last legendary / mythical trade */
+const advLegWait = () => { const ms = advLegLeft(), d = Math.floor(ms / 86400000), h = Math.ceil((ms % 86400000) / 3600000); return d ? d + 'd ' + h + 'h' : h + 'h'; };
+const advBanTrade = id => ADV_LAST.some(b => String(id).startsWith(b));   /* Arceus and the God Knights (Floors 91–99: Kyurem, Darkrai, Zygarde, Hoopa, Giratina, Necrozma, Eternatus, Mewtwo, Rayquaza, with all their forms) can never be traded */
+const advNoTrade = (id, m) => advBanTrade(id) || (advIsLeg(id) && !!(m && m.tr));
+function advLegGate(T) { const S = ADV.S; if (!T || !S) return ''; const lm = T.mine && advIsLeg(T.mine.id), lt = T.theirs && advIsLeg(T.theirs.id); if (!lm && !lt) return ''; if (advLegUsed()) return 'Legendary / mythical trades have a 7-day cooldown — ' + advLegWait() + ' left'; if (lm && (S.money || 0) < TRADE_LEG_FEE) return 'Giving a legendary / mythical costs ₽' + TRADE_LEG_FEE.toLocaleString(); if (lm && T.mineRef && T.mineRef.item) return 'A legendary / mythical must not hold an item'; return ''; }
+function advTradeOut(m) { const o = {}; for (const k of ['id', 'lv', 'iv', 'ev', 'nat', 'g', 'sh', 'al', 'tot', 'ab', 'set', 'pool', 'tr']) if (m[k] != null) o[k] = m[k]; if (o.pool && o.pool.length > 60) o.pool = o.pool.slice(0, 60); return o; }
+function advTradeClean(o) { if (!o || typeof o !== 'object' || !ROSTER[o.id] || /mega|gmax|_/.test(o.id) || advNoTrade(o.id, o)) return null; const lv = Math.max(1, Math.min(100, o.lv | 0)), m = advMakeMon(o.id, lv);
   for (const k of ADV_STATS) { m.iv[k] = Math.max(0, Math.min(31, (o.iv || {})[k] | 0)); m.ev[k] = Math.max(0, Math.min(252, (o.ev || {})[k] | 0)); }
   let t = ADV_STATS.reduce((a, k) => a + m.ev[k], 0); for (const k of ADV_STATS) if (t > 510) { const c = Math.min(m.ev[k], t - 510); m.ev[k] -= c; t -= c; }
   m.nat = Math.max(0, Math.min(24, o.nat | 0)); if (o.g === 'M' || o.g === 'F') m.g = o.g; m.sh = !!o.sh; m.al = !!o.al; m.tot = !!o.tot;
@@ -42859,20 +42888,21 @@ function advTradeAsk(P) { if (HUB.tr) return toast('You are already trading'); i
   HUB.tr = { sid:P.sid, name:P.name, wait:true, t:setTimeout(() => { if (HUB.tr && HUB.tr.wait) { HUB.tr = null; toast(`${P.name} didn't answer`); } }, 25000) }; advHubSend({ t:'tq', to:P.sid }); toast(`🔄 Trade request sent to ${P.name}…`); }
 function advTradeEnd(msg) { const T = HUB.tr; if (!T) return; clearTimeout(T.t); HUB.tr = null; if (ADV.panel && ADV.inTrade) advPanelClose(); ADV.inTrade = false; if (msg) toast(msg); }
 function advTradeUI() { const T = HUB.tr; if (!T) return; ADV.inTrade = true; const both = T.mine && T.theirs;
-  advPanel(`<h3>🔄 Trade with ${esc(T.name)}</h3><b>You offer</b>${advTradeCard(T.mine, 'You')}<div class="acts" style="justify-content:flex-start;margin:4px 0 10px"><button class="ab" data-tp="1">${T.mine ? 'Change' : 'Choose a Pokémon'}</button></div>
+  advPanel(`<h3>🔄 Trade with ${esc(T.name)}</h3>${(T.mine && advIsLeg(T.mine.id)) || (T.theirs && advIsLeg(T.theirs.id)) ? `<p style="font-size:12px;color:#fbbf24;margin:0 0 6px">⭐ Legendary / mythical trade: ${T.mine && advIsLeg(T.mine.id) ? '₽' + TRADE_LEG_FEE.toLocaleString() + ' fee for you · ' : ''}7-day cooldown</p>` : ''}<b>You offer</b>${advTradeCard(T.mine, 'You')}<div class="acts" style="justify-content:flex-start;margin:4px 0 10px"><button class="ab" data-tp="1">${T.mine ? 'Change' : 'Choose a Pokémon'}</button></div>
     <b>${esc(T.name)} offers</b>${advTradeCard(T.theirs, esc(T.name))}
     <p style="font-size:12px;color:#ccc;margin:8px 0 0">${!both ? 'Both of you pick a Pokémon, then both confirm.' : T.myOk && T.theirOk ? 'Trading…' : T.myOk ? `Waiting for ${esc(T.name)} to confirm…` : T.theirOk ? `${esc(T.name)} confirmed! Your turn.` : 'Check the offer, then confirm.'}</p>
     <div class="acts"><button class="ab" data-tx="1">Cancel</button><button class="ab go" data-tc="1"${both && !T.myOk ? '' : ' disabled'}>✅ Confirm trade</button></div>`, B => B.onclick = e => { const t = e.target.closest('button'); if (!t || t.disabled) return; SFX.click();
     if (t.dataset.tx) { advHubSend({ t:'tx', to:T.sid }); return advTradeEnd('Trade cancelled'); }
     if (t.dataset.tp) return advTradePick();
-    if (t.dataset.tc) { T.myOk = true; advHubSend({ t:'tc', to:T.sid, h:advTradeH(T.mine, T.theirs) }); advTradeTry(); if (HUB.tr) advTradeUI(); } }); }
+    if (t.dataset.tc) { const gm = advLegGate(T); if (gm) return toast(gm); T.myOk = true; advHubSend({ t:'tc', to:T.sid, h:advTradeH(T.mine, T.theirs) }); advTradeTry(); if (HUB.tr) advTradeUI(); } }); }
 function advTradePick() { const S = ADV.S, T = HUB.tr; if (!T) return;
-  const card = (p, attr) => advNoTrade(p.id) ? `<button disabled style="opacity:.45">${advPort(p.id, p.sh)}${esc(ROSTER[p.id].name)}<br><small>🔒 Can't trade</small></button>` : `<button ${attr}>${advPort(p.id, p.sh)}${esc(ROSTER[p.id].name)}${advMark(p)}${advGenderTag(p.g)}<br><small>Lv ${p.lv || '?'}${p.item ? ' · ◆ item stays' : ''}</small></button>`;
-  advPanel(`<h3>Choose a Pokémon to offer</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">Legendary and mythical Pokémon can't be traded. Held items stay in your bag.</p><b>Party</b><div class="agrid" style="margin:6px 0 10px">${S.party.map((p, i) => card(p, `data-p="${i}"${S.party.length < 2 ? ' disabled' : ''}`)).join('')}</div><b>PC</b><div class="agrid" style="margin-top:6px;max-height:40vh;overflow:auto">${S.box.map((p, i) => card(p, `data-b="${i}"`)).join('') || '<small>The PC is empty.</small>'}</div><div class="acts"><button class="ab go" data-x="1">Back</button></div>`,
+  const card = (p, attr) => { const lg = advIsLeg(p.id), why = advBanTrade(p.id) ? "Can't be traded" : advNoTrade(p.id, p) ? "Can't be traded again" : lg && p.item ? 'Take its held item first' : lg && advLegUsed() ? 'Cooldown ' + advLegWait() : lg && (S.money || 0) < TRADE_LEG_FEE ? 'Needs ₽' + TRADE_LEG_FEE.toLocaleString() : ''; return why ? `<button disabled style="opacity:.45">${advPort(p.id, p.sh)}${esc(ROSTER[p.id].name)}<br><small>🔒 ${why}</small></button>` : `<button ${attr}>${advPort(p.id, p.sh)}${esc(ROSTER[p.id].name)}${advMark(p)}${advGenderTag(p.g)}<br><small>Lv ${p.lv || '?'}${lg ? ' · 💰 ₽' + TRADE_LEG_FEE.toLocaleString() + ' fee' : ''}${p.item ? ' · ◆ item stays' : ''}</small></button>`; };
+  advPanel(`<h3>Choose a Pokémon to offer</h3><p style="font-size:12px;color:#ccc;margin:0 0 6px">Legendary and mythical Pokémon can be traded for a ₽300,000 fee (paid by each player giving one), with a 7-day cooldown, and it must not hold an item. Arceus and the God Knights can't be traded, and a legend you received in a trade can't be traded on. Held items stay in your bag.</p><b>Party</b><div class="agrid" style="margin:6px 0 10px">${S.party.map((p, i) => card(p, `data-p="${i}"${S.party.length < 2 ? ' disabled' : ''}`)).join('')}</div><b>PC</b><div class="agrid" style="margin-top:6px;max-height:40vh;overflow:auto">${S.box.map((p, i) => card(p, `data-b="${i}"`)).join('') || '<small>The PC is empty.</small>'}</div><div class="acts"><button class="ab go" data-x="1">Back</button></div>`,
     B => B.onclick = e => { const t = e.target.closest('button'); if (!t || t.disabled) return; SFX.click(); if (!HUB.tr) return advPanelClose(); if (t.dataset.x) return advTradeUI();
       const m = t.dataset.p != null ? S.party[+t.dataset.p] : S.box[+t.dataset.b]; if (!m) return; advFix(m); T.mineRef = m; T.mine = advTradeOut(m); T.myOk = false; T.theirOk = false; advHubSend({ t:'to', to:T.sid, mon:T.mine }); advTradeUI(); }); }
 function advTradeTry() { const T = HUB.tr, S = ADV.S; if (!T || !T.myOk || !T.theirOk || T.done) return; T.done = true; const ref = T.mineRef, got = advTradeClean(T.theirs);
   if (!got || !ref) return advTradeEnd('Something went wrong — trade cancelled');
+  { const gm = advLegGate(T); if (gm) return advTradeEnd(gm + ' — trade cancelled'); if (advIsLeg(ref.id)) S.money = (S.money || 0) - TRADE_LEG_FEE; if (advIsLeg(ref.id) || advIsLeg(got.id)) S.legTr = advLegWk(); }
   let i = S.party.indexOf(ref); if (i >= 0) { if (S.party.length < 2) return advTradeEnd('You need at least one Pokémon with you'); S.party.splice(i, 1); } else { i = S.box.indexOf(ref); if (i < 0) return advTradeEnd('That Pokémon is gone — trade cancelled'); S.box.splice(i, 1); }
   if (ref.item) { S.bag[ref.item] = (S.bag[ref.item] || 0) + 1; delete ref.item; }   /* its held item comes back to your bag */
   const nm = T.name; advAddMon(got); advSave(); clearTimeout(T.t); HUB.tr = null; ADV.inTrade = false; advPanelClose();
@@ -43669,12 +43699,13 @@ function advMemRecord() { try { advMemInit(); const S = ADV.S, tiles = []; let d
     return `<h4 style="margin:12px 0 6px">✦ Memory Sanctuary <small style="color:#9fe3ff">${done} / ${all} cleared</small></h4><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:5px">${tiles.join('')}</div><p style="font-size:11px;color:#aaa;margin:4px 0 0">✔ cleared · ▶ ready to play · 🔒 locked (beat the key character first)</p>`; } catch (e) { return ''; } }
 function advCard() { const S = ADV.S, h = ADV_HEROES.find(x => x.k === S.hero) || {}, c = advDexCount();
   advPanel(`<h3>Trainer Card</h3>${h.k ? advIdCard(h, `<b>${esc((typeof prof !== 'undefined' && prof.name) || h.name || 'Trainer')}</b>`, advCardNo()) : ''}
+    <div class="acts" style="margin:8px 0"><button class="ab go" data-style="1" style="flex:1;background:linear-gradient(135deg,#7c3aed,#ec4899);color:#fff">✨ Customize · outfit, nameplate &amp; title</button></div>
     <div class="arow"><div class="grow">Money</div><b style="color:#ffd76a">₽${(S.money || 0).toLocaleString()}</b></div><div class="arow"><div class="grow">Pokédex</div><b>${c.caught} caught · ${c.seen} seen</b></div>
     <div class="arow"><div class="grow">Highest floor</div><b>${S.top ? 'Floor ' + S.top : '—'}</b></div><div class="arow"><div class="grow">Level cap</div><b>Lv ${advCap()}</b></div><div class="arow"><div class="grow">Trainers beaten</div><b>${Object.keys(S.beaten || {}).length}</b></div><div class="arow"><div class="grow">Pokémon with you / in the PC</div><b>${S.party.length} / ${S.box.length}</b></div>
     <h4 style="margin:12px 0 6px">🏆 Tower records</h4>${(() => { const R = advRec(); return [['Play time', advFmtT(R.play)], ...[10, 30, 50, 70, 100].map(k => [`Reached Floor ${k} in`, R.ms[k] != null ? advFmtT(R.ms[k]) : '—']), ['Battles won', R.wins], ['Wild Pokémon defeated', R.wild], ['Pokémon caught', R.caught], ['Legends caught', R.legends], ['Totems defeated', R.totems || 0], ['Daily goals done', R.goals]].map(([a, b]) => `<div class="arow"><div class="grow">${a}</div><b>${b}</b></div>`).join(''); })()}
     ${advMemRecord()}
     <h4 style="margin:12px 0 6px">💎 Rare Finds</h4>${(S.rare || []).length ? `<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:6px">${S.rare.map((e, i) => `<button data-rare="${i}" style="position:relative;background:#ffffff10;border:1px solid ${e.sh ? '#ffd166' : e.al ? '#ff5a5a' : '#ffb54a'}88;border-radius:12px;padding:2px;cursor:pointer">${advPort(e.id).replace('<img', '<img style="width:100%;aspect-ratio:1;object-fit:contain"')}<small style="position:absolute;top:1px;right:3px;font-size:11px">${e.sh ? '✨' : ''}${e.al ? '<b style="color:#ff5a5a">α</b>' : ''}${e.tot ? '🛡️' : ''}</small></button>`).join('')}</div>` : '<p style="font-size:12px;color:#aaa">Catch a shiny, an Alpha or a Totem and it shows up here.</p>'}
-    <div class="acts"><button class="ab" data-img="1">📸 Save card image</button><button class="ab go" data-x="1">Back</button></div>`, B => B.onclick = e => { const rb = e.target.closest('[data-rare]'); if (rb) { SFX.click(); ADV.inPhone = true; const en = (ADV.S.rare || [])[+rb.dataset.rare]; if (en) { advBrag(en); } return; } if (e.target.dataset.x) advPhone(); if (e.target.dataset.img) { SFX.click(); advCardImg(); } }); }
+    <div class="acts"><button class="ab" data-img="1">📸 Save card image</button><button class="ab go" data-x="1">Back</button></div>`, B => B.onclick = e => { if (e.target.closest('[data-style]')) { SFX.click(); ADV.inPhone = true; return advStyleApp(); } const rb = e.target.closest('[data-rare]'); if (rb) { SFX.click(); ADV.inPhone = true; const en = (ADV.S.rare || [])[+rb.dataset.rare]; if (en) { advBrag(en); } return; } if (e.target.dataset.x) advPhone(); if (e.target.dataset.img) { SFX.click(); advCardImg(); } }); }
 function advTipsApp() { const T = ADV.S.tips || {}, list = Object.values(T).filter(t => typeof t === 'string');
   advPanel(`<h3>💡 Tips</h3>${list.length ? list.map(t => `<div class="arow"><div class="grow" style="font-size:13px">${esc(t)}</div></div>`).join('') : '<p>No tips yet.</p>'}<div class="acts"><button class="ab go" data-x="1">Back</button></div>`, B => B.onclick = e => { if (e.target.dataset.x) advPhone(); }); }
 /* ---------- shortcut apps: up to 5 Rotom apps shown as buttons beside the Rotom button (Rotom → Settings → Shortcut apps) ---------- */
@@ -45906,7 +45937,7 @@ function playComic(done) {
      to the hub (Ladder Durable Object) so other players can fight them while you are offline.
    • You climb by winning 3 v 3 matches against BOTS (a fresh random team every time) and against OTHER PLAYERS' defence teams.
      Win = + points, Lose = − points (never below 0). Rank = your real place on the leaderboard; the tier comes from your points.
-   • No Legendary / Mythical Pokémon anywhere (defence, attack, bots).
+   • No Legendary / Mythical Pokémon anywhere (defence, attack, bots) — EXCEPT on the 🐉 LEGENDARY LADDER (its own points, tiers, prizes and leaderboard on the hub, key prefix 'lq:'), where ONLY Legendary / Mythical Pokémon are allowed.
    • Matches reuse the game's existing 3 v 3 CPU battle (same engine as the Lobby "vs CPU" and online Ranked), with every fighter
      set to Lv 50 using its trainer's own IVs / EVs / nature / equipped moves — exactly like Link Battles. Auto Battle or Manual.
    • Prizes (no Master Ball, no Pokémon) arrive automatically the first time you reach a tier or a rank milestone.
@@ -45922,10 +45953,14 @@ function playComic(done) {
   const fmt = n => Number(n).toLocaleString();
   const pick = a => a[Math.floor(Math.random() * a.length)];
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const R_ = () => { const S = ADV.S; if (!S) return null; if (!S.rkl) S.rkl = { pts:0, w:0, l:0, streak:0, bestPts:0, def:null, atk:null, claim:{}, dw:0, dl:0, pend:null, dirty:0 }; return S.rkl; };
+  let LG = false;   /* false = normal ladder (S.rkl), true = Legendary ladder (S.rkg) */
+  const fresh = () => ({ pts:0, w:0, l:0, streak:0, bestPts:0, def:null, atk:null, claim:{}, dw:0, dl:0, pend:null, dirty:0 });
+  const R_ = () => { const S = ADV.S; if (!S) return null; if (!S.rkl) S.rkl = fresh(); if (LG) { if (!S.rkg) S.rkg = fresh(); return S.rkg; } return S.rkl; };
+  const setLG = v => { LG = !!v; TIERS = LG ? TIERS_G : TIERS_N; try { if (ADV.S) ADV.S.rklMode = LG ? 1 : 0; } catch (e) {} };
+  const RULE = () => LG ? 'Only Legendary or Mythical Pokémon' : 'No Legendary or Mythical Pokémon';
 
   /* ---------- tiers (by POINTS), titles and prizes ---------- */
-  const TIERS = [
+  const TIERS_N = [
     { n:'Rookie',         at:0,    ic:'🥉', c:'#a67c52' },
     { n:'Challenger',     at:300,  ic:'⚪', c:'#9fb3c4' },
     { n:'Veteran',        at:800,  ic:'🥇', c:'#e3b43c' },
@@ -45935,14 +45970,30 @@ function playComic(done) {
     { n:'Champion',       at:5500, ic:'👑', c:'#ff4a5a' },
     { n:'Grand Champion', at:8000, ic:'☀️', c:'#ff8a1a' }
   ];
+  /* the Legendary ladder: same points per tier as the normal one (so the same prize pacing), its own names */
+  const TIERS_G = [
+    { n:'Rookie',          at:0,    ic:'🥉', c:'#a67c52' },
+    { n:'Challenger',      at:300,  ic:'⚪', c:'#9fb3c4' },
+    { n:'Veteran',         at:800,  ic:'🥇', c:'#e3b43c' },
+    { n:'Expert',          at:1500, ic:'💎', c:'#35c9a0' },
+    { n:'Elites',          at:2500, ic:'🔷', c:'#3c8cff' },
+    { n:'Master',          at:3800, ic:'🌟', c:'#c06cff' },
+    { n:'Legends',         at:5500, ic:'🐉', c:'#ff9f43' },
+    { n:'World Sovereign', at:8000, ic:'🌌', c:'#ffd84a' }
+  ];
+  let TIERS = TIERS_N;
+  window.advRkTiers = { N:TIERS_N, G:TIERS_G };
   const tierIdx = p => { let i = 0; TIERS.forEach((t, k) => { if (p >= t.at) i = k; }); return i; };
   /* every tier also unlocks a Name Tag title (Rotom → Name Tags) the first time you reach it */
   const best = R => Math.max(R.pts | 0, R.bestPts | 0);
-  window.advRkBest = S => { try { const R = S && S.rkl; return R && R.def ? tierIdx(best(R)) : -1; } catch (e) { return -1; } };
-  window.advRkTier = i => TIERS[i] || null;
+  const tiOf = (T, p) => { let i = 0; T.forEach((t, k) => { if (p >= t.at) i = k; }); return i; };
+  window.advRkBest = S => { try { const R = S && S.rkl; return R && R.def ? tiOf(TIERS_N, best(R)) : -1; } catch (e) { return -1; } };
+  window.advRgBest = S => { try { const R = S && S.rkg; return R && R.def ? tiOf(TIERS_G, best(R)) : -1; } catch (e) { return -1; } };
+  window.advRkTier = i => TIERS_N[i] || null;
   /* a small number that travels with chat messages and the plaza profile: (tier+1) × 100000 + your leaderboard place (0 = unknown) */
-  window.advRkCode = () => { try { const R = R_(); if (!R || !R.def) return 0; return (tierIdx(R.pts) + 1) * 100000 + clamp(R.place | 0, 0, 99999); } catch (e) { return 0; } };
-  TIERS.forEach((t, i) => { try { ADV_TITLES['rk' + i] = { n:'Ranked ' + t.n, ic:t.ic, how:'Reach ' + t.n + (t.at ? ' (' + t.at.toLocaleString() + ' pts)' : '') + ' on the Ranked Ladder', need:S => window.advRkBest(S) >= i }; } catch (e) {} });
+  window.advRkCode = () => { try { const R = ADV.S && ADV.S.rkl; if (!R || !R.def) return 0; return (tiOf(TIERS_N, R.pts) + 1) * 100000 + clamp(R.place | 0, 0, 99999); } catch (e) { return 0; } };
+  TIERS_G.forEach((t, i) => { try { ADV_TITLES['rg' + i] = { n:'Legendary ' + t.n, ic:t.ic, how:'Reach ' + t.n + ' (' + t.at.toLocaleString() + ' pts) on the Legendary Ladder', need:S => window.advRgBest(S) >= i }; } catch (e) {} });
+  TIERS_N.forEach((t, i) => { try { ADV_TITLES['rk' + i] = { n:'Ranked ' + t.n, ic:t.ic, how:'Reach ' + t.n + (t.at ? ' (' + t.at.toLocaleString() + ' pts)' : '') + ' on the Ranked Ladder', need:S => window.advRkBest(S) >= i }; } catch (e) {} });
   /* first time you reach each tier (index 1…7) */
   const TIER_PRIZE = [null,
     { money:5000,   it:{ ultraball:10, rarecandy:3 } },
@@ -45985,7 +46036,7 @@ function playComic(done) {
       const e = document.getElementById('rkPlace'); if (e && R.place) e.textContent = '#' + fmt(R.place); const f = document.getElementById('rkTotal'); if (f) f.textContent = R.place ? `place ${fmt(R.place)} of ${fmt(R.total)} on the ladder` : ''; try { advHubPf(); } catch (e2) {} } } catch (e) {} }
 
   /* ---------- Pokémon snapshots ---------- */
-  const eligible = id => !!ROSTER[id] && !isLegend(id);
+  const eligible = id => !!ROSTER[id] && (LG ? !!isLegend(id) : !isLegend(id));
   function setOf(m) { let s = (m.set || []).filter(k => MOVES[k]).slice(0, 4); if (s.length < 4) { try { for (const k of advBestSet(m.id)) if (s.length < 4 && MOVES[k] && !s.includes(k)) s.push(k); } catch (e) {} } if (!s.length) s = (ROSTER[m.id].moves || []).filter(k => MOVES[k]).slice(0, 4); return s; }
   function snap(m) { m = advFix(m); let ab = ''; try { ab = advAbOf(m) || ''; } catch (e) {}
     return { id:m.id, lv:m.lv | 0, iv:ADV_STATS.map(k => clamp(m.iv[k] | 0, 0, 31)), ev:ADV_STATS.map(k => clamp(m.ev[k] | 0, 0, 252)), nat:clamp(m.nat | 0, 0, 24), g:/^[FMNfmn]$/.test(m.g) ? m.g : '', ab, sh:m.sh ? 1 : 0, set:setOf(m) }; }
@@ -46006,7 +46057,7 @@ function playComic(done) {
   async function call(path, body) {
     if (window.__GM && body) throw new Error('GM sandbox: the GM is not on the ladder');
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000), tk = advHubTk();   /* the hub checks your private token, like the gift / feedback calls */
-    if (body) body = Object.assign({ tk }, body); else path += (path.indexOf('?') < 0 ? '?' : '&') + 'tk=' + tk;
+    if (body) body = Object.assign({ tk }, LG ? { lg:1 } : {}, body); else path += (path.indexOf('?') < 0 ? '?' : '&') + 'tk=' + tk + (LG ? '&lg=1' : '');
     try { const r = await fetch(base() + path, body ? { method:'POST', body:JSON.stringify(body), signal:ctl.signal, headers:{ 'content-type':'text/plain' } } : { signal:ctl.signal }); if (!r.ok) throw new Error('http ' + r.status); return await r.json(); }
     finally { clearTimeout(t); } }
   const me = () => { let pid = ''; try { pid = advHubPid(); } catch (e) {} return pid; };
@@ -46019,7 +46070,7 @@ function playComic(done) {
   /* ---------- opponents ---------- */
   const BOT_NAMES = ['Rookie Ren', 'Bug Catcher Toby', 'Lass Mika', 'Hiker Gordo', 'Scientist Vera', 'Black Belt Kenji', 'Swimmer Lia', 'Gentleman Alfred', 'Ace Trainer Sora', 'Cyclist Jax', 'Fisher Doug', 'Punk Rhea', 'Picnicker Una', 'Camper Dale', 'Psychic Mira', 'Biker Rex', 'Sailor Finn', 'Ranger Willa', 'Veteran Hugo', 'Dancer Cleo', 'Beauty Isla', 'Breeder Nova', 'Rival Kai', 'Expert Orla'];
   const BOT_AV = ['youngster', 'lass', 'hiker', 'fisherman', 'gentleman', 'scientist', 'blackbelt', 'cueball', 'bugcatcher', 'schoolkid'];
-  const BST_RANGE = [[300, 480], [330, 520], [380, 540], [420, 580], [450, 600], [480, 640], [500, 680], [520, 800]];   /* bots get stronger with the tier */
+  const BST_N = [[300, 480], [330, 520], [380, 540], [420, 580], [450, 600], [480, 640], [500, 680], [520, 800]], BST_G = [[570, 620], [580, 640], [580, 660], [600, 680], [600, 680], [620, 700], [640, 720], [660, 780]];   /* bots get stronger with the tier */
   const BOT_IV = [6, 10, 15, 20, 24, 28, 30, 31], DIFFS = ['easy', 'normal', 'normal', 'hard', 'hard', 'hard', 'nightmare', 'nightmare'];
   const bst = id => { const b = ROSTER[id].base; return b.hp + b.atk + b.def + b.spa + b.spd + b.spe; };
   function botMon(id, ti) {
@@ -46028,7 +46079,7 @@ function playComic(done) {
     const nats = []; ADV_NAT.forEach((n, i) => { if (n[1] === off) nats.push(i); });
     return { id, lv:50, iv, ev, nat:nats.length ? pick(nats) : 3, g:'', ab:'', sh:0, set:setOf({ id }) }; }
   function botOpp(myRank) {
-    const rank = clamp(myRank + Math.floor(Math.random() * 301) - 150, 0, 99999), ti = tierIdx(rank), [lo, hi] = BST_RANGE[ti];
+    const rank = clamp(myRank + Math.floor(Math.random() * 301) - 150, 0, 99999), ti = tierIdx(rank), [lo, hi] = (LG ? BST_G : BST_N)[ti];
     let pool = Object.keys(ROSTER).filter(eligible); const fit = pool.filter(id => { const v = bst(id); return v >= lo && v <= hi; }); if (fit.length >= 12) pool = fit;
     const ids = []; while (ids.length < 3 && pool.length) ids.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);
     return { kind:'bot', pid:'', name:pick(BOT_NAMES), av:pick(BOT_AV), rank, diff:DIFFS[ti], team:ids.map(id => botMon(id, ti)) }; }
@@ -46077,21 +46128,24 @@ function playComic(done) {
 
   /* ---------- main page ---------- */
   function app() {
-    const S = ADV.S; if (!S) return; const R = R_(); settle(); refresh(R);
+    const S = ADV.S; if (!S) return; { const keep = LG; for (const m of [false, true]) { setLG(m); if (R_() && R_().pend) settle(); } setLG(keep); }   /* a match left unfinished on EITHER ladder counts as a loss */
+    const R = R_(); refresh(R);
     const ti = tierIdx(R.pts), T = TIERS[ti], nx = TIERS[ti + 1], pct = nx ? clamp((R.pts - T.at) / (nx.at - T.at), 0, 1) * 100 : 100;
     const claimed = Object.keys(R.claim || {}).length, total = TIER_PRIZE.length - 1 + MILESTONES.length;
-    advPanel(`<div class="rkl"><h3>🏅 Ranked Ladder</h3>
+    advPanel(`<div class="rkl"><h3>${LG ? '🐉 Legendary Ladder' : '🏅 Ranked Ladder'}</h3>${LG ? '<small style="color:#ffd76a">Only Legendary and Mythical Pokémon fight here. Separate points, prizes and leaderboard.</small>' : ''}
       <div class="card"><small>YOUR RANK</small><div class="big"><span id="rkPlace">${R.def ? (R.place ? '#' + fmt(R.place) : '#—') : '—'}</span> <span style="font-size:15px;color:${T.c}">${R.def ? T.ic + ' ' + T.n : 'Not on the ladder yet'}</span></div>
         ${R.def ? `<div class="bar"><i style="width:${pct}%"></i></div><small>${fmt(R.pts)} pts · ${nx ? fmt(nx.at - R.pts) + ' pts to ' + nx.n : 'top tier reached!'}</small><br><small id="rkTotal">${R.place ? `place ${fmt(R.place)}${R.total >= R.place ? " of " + fmt(R.total) : ""} on the ladder` : ''}</small><br><small>${R.w} W · ${R.l} L${R.streak > 1 ? ' · 🔥 ' + R.streak + ' streak' : ''}</small>`
-          : `<p style="margin:6px 0 0;font-size:13px;color:#ccc">Choose your <b>3 defence Pokémon</b>. You start as a Rookie and climb by winning 3 v 3 battles against bots and other players' defence teams. No Legendary or Mythical Pokémon.</p>`}</div>
+          : `<p style="margin:6px 0 0;font-size:13px;color:#ccc">Choose your <b>3 defence Pokémon</b>. You start as a Rookie and climb by winning 3 v 3 battles against bots and other players' defence teams. ${RULE()}${LG ? ' (you need 3 different species)' : ''}.</p>`}</div>
       <div class="card"><small>🛡️ DEFENCE TEAM${R.def ? ` · defended ${R.dw} win${R.dw === 1 ? '' : 's'}, ${R.dl} loss${R.dl === 1 ? '' : 'es'}` : ''}</small>${teamHTML(R.def, 'Not set', 1)}${R.def && R.def.some(gone) ? '<small style="color:#ffb86b">⚠ Some Pokémon were released. Tap 🛡️ Defence below and pick new ones.</small>' : ''}</div>
       ${R.def ? `<div class="card"><small>⚔️ ATTACK TEAM ${R.atk ? '' : '· same as defence'}</small>${teamHTML(R.atk || R.def, '', 1)}${(R.atk || R.def).some(gone) ? '<small style="color:#ffb86b">⚠ Some Pokémon were released. Tap ⚔️ Attack and pick new ones.</small>' : ''}</div>` : ''}
       <div class="acts">${R.def ? '<button class="ab go" data-k="find">⚔️ Find Opponent</button>' : '<button class="ab go" data-k="def">🛡️ Set Defence Team</button>'}</div>
       ${R.def ? `<div class="acts"><button class="ab" data-k="def">🛡️ Defence</button><button class="ab" data-k="atk">⚔️ Attack</button></div>` : ''}
       <div class="acts"><button class="ab" data-k="top">🏆 Leaderboard</button><button class="ab" data-k="prize">🎁 Prizes ${claimed}/${total}</button></div>
       ${R.def ? '<div class="acts"><button class="ab" data-k="hist">📜 Battle History</button></div>' : ''}
+      <div class="acts"><button class="ab" data-k="mode" style="background:linear-gradient(135deg,#7c3aed,#f59e0b);color:#fff">${LG ? '🏅 Switch to Normal Ladder' : '🐉 Switch to Legendary Ladder'}</button></div>
       <div class="acts"><button class="ab" data-k="x">Back</button></div></div>`,
       B => { B.onclick = e => { const t = e.target.closest('[data-k]'); if (!t) return; SFX.click(); const k = t.dataset.k;
+        if (k === 'mode') { setLG(!LG); try { advSave(); } catch (e2) {} return app(); }
         if (k === 'x') back(); else if (k === 'def' || k === 'atk') picker(k); else if (k === 'find') preview(); else if (k === 'top') board(); else if (k === 'prize') prizes(); else if (k === 'hist') histPanel(); }; });
     if (R.dirty && R.def) put(); if (R.def && Date.now() - (R.pt || 0) > 20000) refreshPlace(); }
 
@@ -46103,18 +46157,18 @@ function playComic(done) {
     const title = kind === 'def' ? '🛡️ Defence team' : '⚔️ Attack team';
     const draw = () => {
       const list = all.filter(x => !q || ROSTER[x.m.id].name.toLowerCase().includes(q)).slice(0, 80);
-      advPanel(`<div class="rkl"><h3>${title}</h3><small>${kind === 'def' ? 'Other players fight these three while you are away. ' : 'These three fight your ranked matches. '}Pick 3 different Pokémon — no Legendary or Mythical.</small>
+      advPanel(`<div class="rkl"><h3>${title}</h3><small>${kind === 'def' ? 'Other players fight these three while you are away. ' : 'These three fight your ranked matches. '}Pick 3 different Pokémon — ${LG ? 'only Legendary or Mythical.' : 'no Legendary or Mythical.'}${LG && all.filter(x => isLegend(x.m.id)).length < 3 ? ' <b style="color:#ffb86b">You own fewer than 3 Legendary/Mythical Pokémon so far.</b>' : ''}</small>
         <input class="q" id="rkQ" placeholder="Search by name…" value="${esc(q)}" autocomplete="off">
-        <div class="list" id="rkL">${list.map(x => { const id = x.m.id, bad = isLegend(id), on = chosen.includes(x.k); return `<button class="row${on ? ' on' : ''}${bad ? ' no' : ''}" data-k="${x.k}">${port(id)}<b>${esc(ROSTER[id].name)}${x.m.sh ? ' ✨' : ''}${x.m.al ? ' 👑' : ''}<br><small>Lv ${x.m.lv | 0}${bad ? ' · Legendary/Mythical — not allowed' : ''}${x.k[0] === 'b' ? ' · PC' : ''}</small></b><span>${on ? '✅' : ''}</span></button>`; }).join('') || '<p style="color:#aaa">No Pokémon match.</p>'}</div>
+        <div class="list" id="rkL">${list.map(x => { const id = x.m.id, bad = !eligible(id), on = chosen.includes(x.k); return `<button class="row${on ? ' on' : ''}${bad ? ' no' : ''}" data-k="${x.k}">${port(id)}<b>${esc(ROSTER[id].name)}${x.m.sh ? ' ✨' : ''}${x.m.al ? ' 👑' : ''}<br><small>Lv ${x.m.lv | 0}${bad ? (LG ? ' · not Legendary/Mythical — not allowed' : ' · Legendary/Mythical — not allowed') : ''}${x.k[0] === 'b' ? ' · PC' : ''}</small></b><span>${on ? '✅' : ''}</span></button>`; }).join('') || '<p style="color:#aaa">No Pokémon match.</p>'}</div>
         <div class="acts"><button class="ab" data-k="x">Back</button>${kind === 'atk' ? '<button class="ab" data-k="same">Same as defence</button>' : ''}<button class="ab go" data-k="ok" ${chosen.length === 3 ? '' : 'disabled style="opacity:.5"'}>Confirm (${chosen.length}/3)</button></div></div>`,
         B => { const qi = B.querySelector('#rkQ'); qi.oninput = () => { q = qi.value.trim().toLowerCase(); const pos = qi.selectionStart; draw(); const n = document.querySelector('#rkQ'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} } };
           B.onclick = e => { const t = e.target.closest('[data-k]'); if (!t) return; const k = t.dataset.k;
             if (k === 'x') { SFX.click(); return app(); }
             if (k === 'same') { SFX.click(); R.atk = null; advSave(); toast('Attack team = defence team'); return app(); }
             if (k === 'ok') { if (chosen.length !== 3) return; SFX.click(); const mons = chosen.map(c => all.find(x => x.k === c).m), first = !R.def;
-              R[kind] = mons.map(snap); if (first) { R.pts = 0; R.started = Date.now(); } advSave(); put(); if (first) setTimeout(refreshPlace, 1500); toast(first ? `🏅 You are on the ladder — Rookie, 0 pts!` : kind === 'def' ? '🛡️ Defence team updated' : '⚔️ Attack team saved'); return app(); }
+              R[kind] = mons.map(snap); if (first) { R.pts = 0; R.started = Date.now(); } advSave(); put(); if (first) setTimeout(refreshPlace, 1500); toast(first ? `${LG ? '🐉' : '🏅'} You are on the ladder — Rookie, 0 pts!` : kind === 'def' ? '🛡️ Defence team updated' : '⚔️ Attack team saved'); return app(); }
             const x = all.find(z => z.k === k); if (!x) return;
-            if (isLegend(x.m.id)) { SFX.deny(); return toast('No Legendary or Mythical Pokémon in Ranked'); }
+            if (!eligible(x.m.id)) { SFX.deny(); return toast(LG ? 'Only Legendary or Mythical Pokémon on the Legendary Ladder' : 'No Legendary or Mythical Pokémon in Ranked'); }
             if (chosen.includes(k)) chosen = chosen.filter(c => c !== k);
             else { if (chosen.length >= 3) { SFX.deny(); return toast('Pick only 3 — tap one to remove it first'); } if (chosen.some(c => all.find(z => z.k === c).m.id === x.m.id)) { SFX.deny(); return toast('Each Pokémon must be a different species'); } chosen.push(k); }
             SFX.click(); const y = (document.querySelector('#rkL') || {}).scrollTop || 0; draw(); const L = document.querySelector('#rkL'); if (L) L.scrollTop = y; }; }); };
@@ -46142,9 +46196,9 @@ function playComic(done) {
   const movesFor = (s, mine) => { let m = (s.set || []).filter(k => MOVES[k]).slice(0, 4); if (m.length < 4) { try { for (const k of (mine ? movesOf(s.id) : advBestSet(s.id))) if (m.length < 4 && MOVES[k] && !m.includes(k)) m.push(k); } catch (e) {} } if (!m.length) m = (ROSTER[s.id].moves || []).slice(0, 4); return m; };
   function begin(opp, auto) {
     const R = R_(), mineSn = (R.atk && R.atk.length === 3) ? R.atk : R.def; if (!mineSn || mineSn.length !== 3) return toast('Set your teams first');
-    if (mineSn.some(s => !eligible(s.id)) || opp.team.some(s => !eligible(s.id))) return toast('No Legendary or Mythical Pokémon in Ranked');
+    if (mineSn.some(s => !eligible(s.id)) || opp.team.some(s => !eligible(s.id))) return toast(LG ? 'Only Legendary or Mythical Pokémon on the Legendary Ladder' : 'No Legendary or Mythical Pokémon in Ranked');
     const you = mineSn.map(s => s.id), them = opp.team.map(s => s.id); LAST_AUTO = !!auto;
-    CUR = { opp, mine:{}, theirs:{} }; mineSn.forEach(s => CUR.mine[s.id] = toObj(s)); opp.team.forEach(s => CUR.theirs[s.id] = toObj(s));
+    CUR = { opp, mine:{}, theirs:{}, lg:LG }; mineSn.forEach(s => CUR.mine[s.id] = toObj(s)); opp.team.forEach(s => CUR.theirs[s.id] = toObj(s));
     R.pend = { rank:opp.rank, name:opp.name, kind:opp.kind, pid:opp.pid || '', t:Date.now() };   /* cleared when the match ends; if it never does, it counts as a loss */
     settings.autoBattle = !!auto; try { saveSettings(); autoBattleSync(); } catch (e) {}
     advPanelClose(); advSave(); ADV.ext = 'rkl'; ADV.onMap = false; $('#adv').hidden = true; document.body.classList.add('towerNet');
@@ -46155,7 +46209,7 @@ function playComic(done) {
     game.match = { size:3, you:you.slice(), opp:them.slice(), yi:0, oi:0, story:false, online:false, cpu:true, rkl:true };
     sel.team = you.slice(); sel.oppTeam = them.slice(); sel.you = you[0]; sel.opp = them[0];
     [...you, ...them].forEach(id => { try { ensureSprite(id); } catch (e) {} });
-    toast(`🏅 Ranked vs ${opp.name} · ${fmt(opp.rank)} pts${auto ? ' · Auto Battle' : ''}`);
+    toast(`${LG ? '🐉 Legendary' : '🏅 Ranked'} vs ${opp.name} · ${fmt(opp.rank)} pts${auto ? ' · Auto Battle' : ''}`);
     beginMatch(you[0], them[0], { intro:'full', diff:game.diff }); }
   /* every send-out: Lv 50 stats from the trainer's own IVs / EVs / nature (and carry-over HP between rounds) */
   function apply() {
@@ -46175,12 +46229,12 @@ function playComic(done) {
   /* called from showResult() when the 3 v 3 is decided */
   window.rklResult = function (res) {
     try {
-      const C = CUR, opp = C ? C.opp : null; if (!opp) throw new Error('no ranked match'); CUR = null;
+      const C = CUR, opp = C ? C.opp : null; if (!opp) throw new Error('no ranked match'); setLG(C.lg); CUR = null;
       HOPP = opp; const r = book(res, opp.rank, false); HOPP = null; game.mode = 'over'; if (res === 'win' && opp.kind === 'ghost') { try { const R = R_(); R.beat = R.beat || {}; R.beat[oppKey(opp)] = Date.now(); const ks = Object.keys(R.beat); if (ks.length > 150) ks.sort((a, b) => R.beat[a] - R.beat[b]).slice(0, ks.length - 150).forEach(k => delete R.beat[k]); advSave(); } catch (e) {} } if (res === 'win') { try { SFX.win(); } catch (e) {} }
       if (opp.kind === 'ghost' && opp.pid) call('/ladder/res', { pid:me(), opp:opp.pid, win:res === 'win' }).catch(() => {});
       const T = TIERS[tierIdx(rankOf(r.to))], up = tierIdx(rankOf(r.to)) > tierIdx(rankOf(r.from)), down = tierIdx(rankOf(r.to)) < tierIdx(rankOf(r.from));
       $('#overTitle').textContent = res === 'win' ? 'You win!' : res === 'lose' ? 'You lose' : 'Draw';
-      $('#overText').textContent = `Ranked vs ${opp.name}${opp.kind === 'bot' ? ' (bot)' : ''}`;
+      $('#overText').textContent = `${LG ? 'Legendary Ladder' : 'Ranked'} vs ${opp.name}${opp.kind === 'bot' ? ' (bot)' : ''}`;
       setOverButtons([['Next opponent', () => { $('#over').hidden = true; again(); }, 'go'], ['Back to Tower', exit]]);
       $('#overRewards').innerHTML = `<div class="rm" style="font-size:22px">${r.d >= 0 ? '+' : ''}${r.d} pts</div><div class="rm" style="font-size:16px">${fmt(r.from)} → ${fmt(r.to)} pts · ${T.ic} ${T.n}</div>`
         + (up ? `<div class="rm" style="font-size:18px">Promoted to ${T.n}!</div>` : down ? `<div class="rm" style="font-size:16px">Dropped to ${T.n}</div>` : '')
@@ -46190,7 +46244,7 @@ function playComic(done) {
 
   /* ---------- leaderboard ---------- */
   function board() {
-    const R = R_(), draw = body => advPanel(`<div class="rkl"><h3>🏆 Ranked Leaderboard</h3>${body}<div class="acts"><button class="ab go" data-k="x">Back</button></div></div>`, B => { B.onclick = e => { if (e.target.closest('[data-k]')) { SFX.click(); app(); } }; });
+    const R = R_(), draw = body => advPanel(`<div class="rkl"><h3>🏆 ${LG ? 'Legendary ' : 'Ranked '}Leaderboard</h3>${body}<div class="acts"><button class="ab go" data-k="x">Back</button></div></div>`, B => { B.onclick = e => { if (e.target.closest('[data-k]')) { SFX.click(); app(); } }; });
     draw('<p style="color:#aaa;font-size:13px">Loading…</p>');
     (async () => { try { if (R.dirty && R.def) await put(); const d = await call(`/ladder/top?pid=${encodeURIComponent(me())}`); if (!ADV.panel) return; const rows = d.rows || []; if (d.mine) { R.place = d.mine.n | 0; R.total = d.total | 0; R.pt = Date.now(); }
       draw((rows.length ? rows.map((x, i) => { const r = rankOf(x.pts), T = TIERS[tierIdx(r)]; return `<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;margin:3px 0;background:${x.me ? '#3b82f633' : '#ffffff0d'}"><b style="width:30px;text-align:right;color:${i < 3 ? ['#ffd54a', '#d6dbe4', '#e0965a'][i] : '#aaa'}">${i + 1}</b>${rkFace(x.av, x.hero, 32, i < 3 ? ['#ffd54a', '#d6dbe4', '#e0965a'][i] : null, x.name)}<span style="flex:1;font-weight:700;min-width:0;overflow-wrap:anywhere">${rkVip(x.vip)}${esc(x.name || 'Trainer')}${rkYou(x.me)}${rkTi(x.ti)}<br><small style="color:${T.c}">${T.ic} ${T.n}</small></span><span style="text-align:right"><b>${fmt(x.pts)}</b><br><small>pts</small></span></div>`; }).join('') : '<p style="color:#aaa">Nobody is on the ladder yet — be the first!</p>')
@@ -46219,16 +46273,25 @@ function playComic(done) {
   /* ---------- prize list ---------- */
   function prizes() {
     const R = R_(), r = rankOf(R.pts), line = (done, h, p, extra) => `<div class="card" style="opacity:${done ? 0.6 : 1}"><b>${done ? '✅' : '🔒'} ${h}</b><br><small>${esc(prizeTxt(p))}</small>${extra ? `<br><small style="color:#ffd76a">${extra}</small>` : ''}</div>`;
-    advPanel(`<div class="rkl"><h3>🎁 Ranked Prizes</h3><small>Delivered to your Bag the first time you get there. You have <b>${fmt(r)} pts</b> · ${TIERS[tierIdx(r)].ic} ${TIERS[tierIdx(r)].n}. Every tier also unlocks a Name Tag title.</small>
-      <div class="list" style="max-height:52vh"><h4 style="margin:10px 0 2px">Tiers</h4>${TIER_PRIZE.map((p, i) => p ? line(!!R.claim['t' + i], `${TIERS[i].ic} ${TIERS[i].n} · ${fmt(TIERS[i].at)} pts`, p, '🏷 Title: Ranked ' + TIERS[i].n) : '').join('')}
+    advPanel(`<div class="rkl"><h3>🎁 ${LG ? 'Legendary ' : 'Ranked '}Prizes</h3><small>Delivered to your Bag the first time you get there. You have <b>${fmt(r)} pts</b> · ${TIERS[tierIdx(r)].ic} ${TIERS[tierIdx(r)].n}. Every tier also unlocks a Name Tag title.</small>
+      <div class="list" style="max-height:52vh"><h4 style="margin:10px 0 2px">Tiers</h4>${TIER_PRIZE.map((p, i) => p ? line(!!R.claim['t' + i], `${TIERS[i].ic} ${TIERS[i].n} · ${fmt(TIERS[i].at)} pts`, p, (LG ? (i >= 4 ? '🏷 Title: Legendary ' + TIERS[i].n : '') : '🏷 Title: Ranked ' + TIERS[i].n)) : '').join('')}
       <h4 style="margin:10px 0 2px">Point milestones</h4>${MILESTONES.map(([rk, p]) => line(!!R.claim['m' + rk], `🎯 Reach ${fmt(rk)} pts`, p)).join('')}</div>
       <div class="acts"><button class="ab go" data-k="x">Back</button></div></div>`, B => { B.onclick = e => { if (e.target.closest('[data-k]')) { SFX.click(); app(); } }; }); }
 
   /* ---------- hooks into the game ---------- */
-  window.advRklOpen = app; window.advRklBoard = board;
+  window.advRklOpen = () => { try { setLG(ADV.S && ADV.S.rklMode); } catch (e) {} app(); }; window.advRklBoard = () => { try { setLG(ADV.S && ADV.S.rklMode); } catch (e) {} board(); };
   window.__rklTest = { delta, loseOf, rankOf, tierIdx, botOpp, cleanSnap, TIERS, MILESTONES, TIER_PRIZE, claimAll, refreshPlace };
   try { ADV_APPS.ranked = ['🏅', 'Ranked', '#e0457b']; if (!ADV_APP_DEF.includes('ranked')) ADV_APP_DEF.splice(Math.min(5, ADV_APP_DEF.length), 0, 'ranked');
-    ADV_APP_TIPS.ranked = 'Ranked: set 3 defence Pokémon, then climb the ladder in 3 v 3 battles against bots and other players. Win points, win prizes — no Legendary or Mythical Pokémon!'; } catch (e) { console.warn('ranked app', e); }
+    ADV_APP_TIPS.ranked = 'Ranked: set 3 defence Pokémon, then climb the ladder in 3 v 3 battles against bots and other players. Win points, win prizes — no Legendary or Mythical Pokémon! Switch to the 🐉 Legendary Ladder (inside the app) to fight with ONLY Legendary and Mythical Pokémon.'; } catch (e) { console.warn('ranked app', e); }
+})();
+</script>
+<script id="rank-titles">
+/* Name Tag titles for EVERY online-ranked tier (Beginner … Pokémon Master), earned by your best points. (Tower Ladder titles 'rk0-7' and Legendary Ladder titles 'rg0-7' are made in the towerladder script.) */
+(function () {
+  try {
+    if (typeof ADV_TITLES === 'undefined' || typeof TIERS === 'undefined' || typeof rankState !== 'function') return;
+    TIERS.forEach((T, i) => { const col = typeof T[2] === 'string' && T[2][0] === '#'; ADV_TITLES['on' + i] = { n:'Online ' + T[1], ic:T[4], how:'Reach ' + T[1] + ' (' + T[0].toLocaleString() + ' pts) in online Ranked battles', need:S => { try { const R = rankState(); return tierIdx(Math.max(R.pts | 0, R.best | 0)) >= i; } catch (e) { return false; } } }; });
+  } catch (e) { console.warn('rank titles', e); }
 })();
 </script>
 <script id="towerduel">
@@ -49568,6 +49631,88 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
     shenron: { n:'Golden Shenron', ic:'🐉', price:250000, d:'A full 3D golden eastern dragon (antlers, whiskers, mane, four clawed legs) rises out of the ground, coils round you passing behind and in front, then soars away. Mythic.' } });
   Object.assign(ADV_VFX_FN, { frost:fxFrost, bloom:fxBloom, shadow:fxShadow, soulfire:fxSoul, galaxy:fxGalaxy, eclipse:fxEclipse, shenron:fxShenron });
   window.ADV_VFX_LAYERED = new Set(['frost', 'bloom', 'shadow', 'soulfire', 'galaxy', 'eclipse', 'shenron']);
+})();
+</script>
+
+<script id="style-app">
+/* ✨ MY STYLE: costume + name plate + title in ONE compact place with a live preview. Opened from the Trainer Card (player profile) and from Name Tags.
+   Tap anything to try it on in the preview; Equip / Buy it, or "Equip all". Rank titles now glow in their rank colour. */
+(function () {
+  'use strict';
+  if (window.advStyleApp) return;
+  const GOLD = '#ffd84a';
+  /* rank titles get a colour (shown under the name in the preview, in Tower City and to other players) */
+  window.ADV_SUBCOL = window.ADV_SUBCOL || {};
+  try {
+    const rk = window.advRkTiers || {}, col = (id, c) => { const e = ADV_TITLES[id]; if (e && c) { e.c = c; ADV_SUBCOL[advTitleText(id)] = c; } };
+    (rk.N || []).forEach((t, i) => col('rk' + i, t.c)); (rk.G || []).forEach((t, i) => col('rg' + i, t.c));
+    TIERS.forEach((T, i) => col('on' + i, typeof T[2] === 'string' && T[2][0] === '#' ? T[2] : GOLD));
+    const more = { f100:GOLD, f50:'#7dd3fc', f30:'#a5f3fc', dxall:GOLD, sh10:'#fde047', lg10:'#c084fc', memAll:'#67e8f9', mem25:'#a78bfa', vip:GOLD, al1:'#fb7185' }; for (const k in more) col(k, more[k]);
+  } catch (e) { console.warn('title colours', e); }
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const CSS = `<style>
+   .sty{display:flex;flex-direction:column;gap:7px;width:100%}.sty *{box-sizing:border-box}
+   .sty .hd{display:flex;align-items:center;gap:8px}.sty .hd h3{margin:0;font-size:17px;flex:1}.sty .hd b{color:#ffd76a;font-size:13px}
+   .sty canvas.pv{display:block;width:100%;height:178px;border-radius:14px;background:radial-gradient(120% 90% at 50% 100%,#44569a 0%,#232c57 55%,#141a35 100%);border:1px solid #ffffff26}
+   .sty .sum{display:flex;gap:5px}.sty .sum button{flex:1;min-width:0;border:1px solid #ffffff26;background:#ffffff0d;color:#dfe3ff;border-radius:11px;padding:5px 4px;font:700 11px system-ui;text-align:center;line-height:1.25}
+   .sty .sum button small{display:block;color:#9aa3c9;font:600 9px system-ui;letter-spacing:.4px}.sty .sum button b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+   .sty .sum button.on{border-color:#ffd76a;background:#ffd76a1c}
+   .sty .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:6px;max-height:26vh;min-height:92px;overflow:auto;padding:2px}
+   .sty .ch{position:relative;border:1px solid #ffffff22;background:#ffffff0d;border-radius:12px;color:#e6e9ff;padding:5px 3px 4px;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;cursor:pointer;font:700 10.5px system-ui;text-align:center;line-height:1.15}
+   .sty .ch .ic{font-size:21px;height:30px;display:flex;align-items:center;justify-content:center}.sty .ch canvas{width:36px;height:40px}.sty .ch span{width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+   .sty .ch i{font:800 9px system-ui;font-style:normal;color:#9aa3c9}.sty .ch i.ok{color:#86efac}.sty .ch i.pr{color:#ffd76a}.sty .ch i.lk{color:#fda4af}
+   .sty .ch.vw{border-color:#ffd76a;background:#ffd76a22;box-shadow:0 0 0 1px #ffd76a inset}.sty .ch.eq:after{content:'✓';position:absolute;top:2px;right:5px;color:#86efac;font:900 11px system-ui}
+   .sty .info{font-size:11.5px;color:#aeb6dc;min-height:30px;line-height:1.3}.sty .acts{display:flex;gap:6px}.sty .acts .ab{flex:1;padding:9px 6px}
+  </style>`;
+  window.advStyleApp = function (tab0) {
+    const S = ADV.S; if (!S) return;
+    const O = advOutfitsOf(), C = advCosm(), vk = advLookKey(), h = ADV_HEROES.find(x => x.k === vk) || ADV_HEROES[0], hk = h.h || h.k;
+    let tab = ['o', 'np', 'ti'].includes(tab0) ? tab0 : 'o';
+    const eqNow = () => ({ o:advWorn(vk) || 'classic', np:advMyPlate(), ti:advMyTitle() }), pv = eqNow();
+    const hasO = id => id === 'classic' || O.own.includes(id) || !!window.__GM, sheetOk = id => id === 'classic' || !!(ADV_OUTFIT_IMG[id] && (ADV_OUTFIT_KEYS[id] || []).includes(hk));
+    const listO = ['classic', ...Object.keys(ADV_OUTFITS).filter(id => { const e = ADV_OUTFITS[id]; return (!e.only || e.only === h.k) && sheetOk(id); })];
+    const items = t => { if (t === 'o') return listO.map(id => { const e = ADV_OUTFITS[id] || { n:'Default', ic:'👕', d:h.name + "'s classic look." }; return { id, n:e.n, ic:e.ic, own:hasO(id), price:id === 'classic' ? 0 : e.price | 0, evt:!!e.evt, how:e.evt ? 'Event: trade Christmas Candy with Santa in Tower City' : '', d:e.d || '' }; });
+      const defs = t === 'np' ? ADV_PLATES : ADV_TITLES; return [{ id:'', n:t === 'np' ? 'Default' : 'No title', ic:'🚫', own:true, price:0, d:t === 'np' ? 'The normal look' : 'Show your Tower floor instead', how:'' }, ...Object.keys(defs).filter(id => !defs[id].hidden).map(id => { const e = defs[id]; return { id, n:e.n, ic:e.ic || '🏷️', own:advTagHas(t, id), price:e.price | 0, how:e.how || '', d:t === 'np' ? (e.d || '') : (e.how || ''), c:e.c }; })]; };
+    const NAMES = { o:'Outfit', np:'Nameplate', ti:'Title' };
+    advPanel(`${CSS}<div class="sty"><div class="hd"><h3>✨ My Style</h3><b id="stM"></b></div>
+      <canvas class="pv" id="stPv"></canvas>
+      <div class="sum" id="stSum"></div><div class="grid" id="stGrid"></div><div class="info" id="stInfo"></div>
+      <div class="acts" id="stAct"></div><div class="acts"><button class="ab" data-k="wr">👗 Trainers</button><button class="ab" data-k="tg">🏷 Name Tags</button><button class="ab go" data-k="x">Back</button></div></div>`, B => {
+      const $s = q => B.querySelector(q), cv = $s('#stPv'), dpr = window.devicePixelRatio || 1, nm = S.name || prof.name || 'Trainer';
+      const imgOf = sh => sh.two === 2 ? ADV.img['ot_' + sh.ot] : sh.two ? ADV.img.hero2 : ADV.img.hero, dirs = ['d', 'l', 'u', 'r'], seq = [0, 1, 2, 1], t0 = performance.now(), ctx = cv.getContext('2d');
+      const cur = () => items(tab).find(x => x.id === pv[tab]) || items(tab)[0];
+      const paint = () => {
+        $s('#stM').textContent = '₽' + (S.money | 0).toLocaleString(); const eq = eqNow();
+        $s('#stSum').innerHTML = ['o', 'np', 'ti'].map(k => { const it = items(k).find(x => x.id === pv[k]) || items(k)[0]; return `<button data-tab="${k}" class="${tab === k ? 'on' : ''}"><small>${NAMES[k].toUpperCase()}${pv[k] !== eq[k] ? ' · PREVIEW' : ''}</small><b>${esc(it.ic && k !== 'o' ? it.ic + ' ' : '')}${esc(it.n)}</b></button>`; }).join('');
+        $s('#stGrid').innerHTML = items(tab).map(it => { const st = eq[tab] === it.id ? '<i class="ok">Equipped</i>' : it.own ? '<i class="ok">Owned</i>' : it.price && !it.evt ? `<i class="pr">₽${it.price >= 1000 ? Math.round(it.price / 1000) + 'k' : it.price}</i>` : '<i class="lk">🔒 Locked</i>';
+          return `<button class="ch${pv[tab] === it.id ? ' vw' : ''}${eq[tab] === it.id ? ' eq' : ''}" data-c="${esc(it.id)}">${tab === 'o' ? `<canvas width="72" height="80" data-th="${esc(it.id)}"></canvas>` : `<div class="ic">${it.ic}</div>`}<span>${esc(it.n)}</span>${st}</button>`; }).join('');
+        const it = cur(), act = $s('#stAct'), diff = ['o', 'np', 'ti'].filter(k => pv[k] !== eq[k] && (items(k).find(x => x.id === pv[k]) || {}).own);
+        $s('#stInfo').innerHTML = `<b style="color:${it.c || '#fff'}">${esc(it.ic || '')} ${esc(it.n)}</b> — ${esc(it.own ? (it.d || 'Yours') : it.price && !it.evt ? 'Costs ₽' + it.price.toLocaleString() + (it.how ? ' · ' + it.how : '') : '🔒 ' + (it.how || 'Locked'))}`;
+        act.innerHTML = (eq[tab] === it.id ? '<button class="ab" disabled>Equipped ✓</button>' : it.own ? `<button class="ab go" data-k="eq">Equip ${esc(it.n)}</button>` : it.price && !it.evt ? `<button class="ab go" data-k="buy">Buy · ₽${it.price.toLocaleString()}</button>` : '<button class="ab" disabled>🔒 Locked</button>') + (diff.length > (eq[tab] !== it.id && it.own ? 1 : 0) || (diff.length && !(eq[tab] !== it.id && it.own)) ? `<button class="ab" data-k="all">Equip all (${diff.length})</button>` : '');
+        thumbs(); };
+      const thumbs = () => { let tries = 0; const go = () => { if (!cv.isConnected) return; let ok = true; for (const c of B.querySelectorAll('canvas[data-th]')) { const id = c.dataset.th, ts = advHeroSheet(hk, id === 'classic' ? '' : id), im = imgOf(ts), g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = false; try { if (im && im.complete && im.naturalWidth) { const D = ts.fs > 32 ? 86 : 66; g.drawImage(im, (ADV_DB.d + 1) * ts.fs, ts.row * ts.fs, ts.fs, ts.fs, (c.width - D) / 2, c.height - D + 4, D, D); } else ok = false; } catch (e) { ok = false; } } if (!ok && tries++ < 20) setTimeout(go, 400); }; go(); };
+      const apply = k => { const it = items(k).find(x => x.id === pv[k]); if (!it || !it.own) return false;
+        if (k === 'o') { O.worn[vk] = it.id === 'classic' ? '' : it.id; try { saveProfile(); } catch (e) {} try { advLookSet(vk); } catch (e) {} } else { C[k] = it.id; try { saveProfile(); } catch (e) {} try { advHubPf(); } catch (e) {} } return true; };
+      const loop = () => { if (!cv.isConnected) return; const w = Math.round(cv.clientWidth * dpr), hh = Math.round(cv.clientHeight * dpr); if (cv.width !== w || cv.height !== hh) { cv.width = w; cv.height = hh; }
+        const W = cv.width, H = cv.height, t = performance.now() - t0; ctx.clearRect(0, 0, W, H); ctx.imageSmoothingEnabled = false;
+        const fy = H - 10 * dpr, sh = advHeroSheet(hk, pv.o === 'classic' ? '' : pv.o), img = imgOf(sh), D = Math.min(H * 0.62, W * 0.5);
+        ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(W / 2, fy - D * 0.04, D * 0.32, D * 0.09, 0, 0, 7); ctx.fill();
+        try { if (img && img.complete && img.naturalWidth) { const f = ADV_DB[dirs[Math.floor(t / 1800) % 4]] + seq[Math.floor(t / 170) % 4]; ctx.drawImage(img, f * sh.fs, sh.row * sh.fs, sh.fs, sh.fs, (W - D) / 2, fy - D * 1.02, D, D); } } catch (e) {}
+        const sub = pv.ti ? advTitleText(pv.ti) : '🗼 Floor ' + (S.top | 0), ty = fy - D * 0.92 - 6 * dpr;
+        try { if (pv.np) advPlateTag(ctx, dpr * 1.05, W / 2, ty, nm, sub, pv.np); else if (advVip()) advVipTag(ctx, dpr * 1.05, W / 2, ty, nm, sub); else advPlateTag(ctx, dpr * 1.05, W / 2, ty, nm, sub, 'plain'); } catch (e) {}
+        requestAnimationFrame(loop); };
+      B.onclick = e => { const b = e.target.closest('button'); if (!b) return; try { SFX.click(); } catch (er) {}
+        if (b.dataset.tab) { tab = b.dataset.tab; return paint(); }
+        if (b.dataset.c != null) { pv[tab] = b.dataset.c; return paint(); }
+        const k = b.dataset.k; if (k === 'x') return advPhone(); if (k === 'wr') return advWardrobeApp(); if (k === 'tg') return advTagApp();
+        if (k === 'eq') { if (apply(tab)) toast('✨ ' + cur().n + ' on'); return paint(); }
+        if (k === 'all') { let n = 0; for (const t of ['o', 'np', 'ti']) if (pv[t] !== eqNow()[t] && apply(t)) n++; toast('✨ Style saved (' + n + ' changed)'); return paint(); }
+        if (k === 'buy') { const it = cur(); if (!it || it.own || !it.price || it.evt) return;
+          if ((S.money | 0) < it.price) { try { SFX.deny(); } catch (er) {} return toast(`Not enough money. ${it.n} costs ₽${it.price.toLocaleString()}`); }
+          if (it.price >= 50000 && !confirm(`Buy ${it.n} for ₽${it.price.toLocaleString()}? You keep it forever.`)) return;
+          S.money -= it.price; O.own.push(tab === 'o' ? it.id : tab + ':' + it.id); try { saveProfile(); } catch (er) {} try { advSave(); } catch (er) {} try { SFX.heal && SFX.heal(); } catch (er) {}
+          toast('✨ ' + it.n + ' unlocked!'); apply(tab); return paint(); } };
+      paint(); loop(); }); };
 })();
 </script>
 
