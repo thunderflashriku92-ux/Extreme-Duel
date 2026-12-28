@@ -41578,13 +41578,13 @@ function advWardrobeApp(sel, vk) {   /* 👗 Wardrobe — left: trainers (Boys/G
   const S = ADV.S, O = advOutfitsOf(), look = advLookKey(); advLooksInit();
   vk = ADV_HEROES.some(h => h.k === vk) ? vk : (ADV_HEROES.some(h => h.k === ADV.wrV) ? ADV.wrV : look); ADV.wrV = vk;
   const h = ADV_HEROES.find(x => x.k === vk), hk = h.h || h.k, worn = advWorn(vk) || 'classic', has = id => id === 'classic' || O.own.includes(id), sheetOk = id => id === 'classic' || !!(ADV_OUTFIT_IMG[id] && (ADV_OUTFIT_KEYS[id] || []).includes(hk));
-  const list = ['classic', ...Object.keys(ADV_OUTFITS).filter(id => { const e = ADV_OUTFITS[id]; return (!e.only || e.only === h.k) && sheetOk(id); })];
+  const list = ['classic', ...Object.keys(ADV_OUTFITS).filter(id => { const e = ADV_OUTFITS[id]; return id !== 'classic' && (!e.only || e.only === h.k) && sheetOk(id); })];
   sel = list.includes(sel) ? sel : worn; const E = ADV_OUTFITS[sel] || { n:'Default', ic:'👕', d:`${h.name}'s classic look.`, price:0 }, own = has(sel), trOwn = advLookOwned(vk), on = look === vk && worn === sel, owned = list.filter(id => id !== 'classic' && has(id)).length, girl = ADV_GIRLS.has(vk);
   const PRICE = '₽' + ADV_LOOK_PRICE.toLocaleString(), pk = n => n >= 1000 ? Math.round(n / 1000) + 'k' : n;
   const cards = ADV_HEROES.filter(x => ADV_GIRLS.has(x.k) === girl).map(x => { const o = advLookOwned(x.k), st = x.k === look ? '<i class="on">Wearing</i>' : o ? '' : `<i class="lc">🔒 ₽${pk(ADV_LOOK_PRICE)}</i>`;
     return `<button class="tc${x.k === vk ? ' vw' : ''}${x.k === look ? ' lk' : ''}${o ? '' : ' lcd'}" data-t="${x.k}"><img src="${advFace(x)}" alt="" onerror="this.style.visibility='hidden'"><small>${esc(x.name)}</small>${st}</button>`; }).join('');
   const rows = list.map(id => { const e = ADV_OUTFITS[id] || { n:'Default', ic:'👕' }, badge = look === vk && worn === id ? '<i class="wb on">Wearing</i>' : has(id) ? '<i class="wb">Owned</i>' : e.evt ? '<i class="wb pr">🍬 Event</i>' : `<i class="wb pr">₽${(e.price || 0).toLocaleString()}</i>`;
-    return `<button class="mi${sel === id ? ' sel' : ''}" data-p="${id}"><canvas width="50" height="56" data-th="${id}"></canvas><span><b>${esc(e.n)}</b>${badge}</span></button>`; }).join('');
+    const sea = !!(e.evt || /xmas|santa|snow|winter|halloween|summer|easter|valentine|spook/i.test(id + ' ' + (e.n || ''))); return `<button class="mi${sel === id ? ' sel' : ''}" data-p="${id}" data-cat="${sea ? 'sea' : 'cos'}"><canvas width="50" height="56" data-th="${id}"></canvas><span><b>${esc(e.n)}</b>${badge}</span></button>`; }).join('');
   const act = !trOwn ? `<button class="ab go" data-unlock="1">🔓 Unlock ${esc(h.name)} · ${PRICE}</button>`
     : !own ? (E.evt ? '<button class="ab" disabled>🍬 Trade candy with Santa in Tower City</button>' : `<button class="ab go" data-buy="${sel}">Buy · ₽${E.price.toLocaleString()}</button>`) : on ? '<button class="ab" disabled>Wearing ✓</button>' : `<button class="ab go" data-eq="${sel}">${look === vk ? 'Wear' : 'Be ' + esc(h.name) + ' in this'}</button>`;
   const sw = trOwn && look !== vk ? `<button class="ab" data-sw="1">Switch to ${esc(h.name)}</button>` : '';
@@ -41607,12 +41607,37 @@ function advWardrobeApp(sel, vk) {   /* 👗 Wardrobe — left: trainers (Boys/G
     .wr2 .mi.sel{outline:2px solid #ffd76a;background:#ffd76a14}.wr2 .wb{align-self:flex-start;font-style:normal;font-size:clamp(8px,1.6vh,10px);padding:1px 6px;border-radius:99px;background:#ffffff18}.wr2 .wb.on{background:#4ade8033;color:#86efac}.wr2 .wb.pr{background:#ffd76a22;color:#ffd76a}
     .wr2 canvas.pv{flex:1 1 auto;min-height:0;width:100%;border-radius:12px;background:linear-gradient(#34457a,#1a2140)}.wr2 .ri h4{margin:0;font-size:clamp(13px,2.6vh,17px);color:#ffd76a}.wr2 .ri p{margin:2px 0 0;font-size:clamp(9.5px,1.8vh,12px);opacity:.8;line-height:1.25;max-height:4.9em;overflow:hidden}
     .wr2 .ra{flex:none;display:flex;gap:6px;flex-wrap:wrap}.wr2 .ra .ab{flex:1 1 auto;padding:clamp(5px,1.2vh,9px) 8px;font-size:clamp(11px,2vh,13px)}
+    /* PORTRAIT "stage" layout: big stage preview with ‹ › arrows, trainer row, costume cards with All / Cosplay / Seasonal filters */
+    .wr2 .stg,.wr2 .chips,.wr2 .ou{display:none}
+    @media (orientation:portrait) and (max-width:900px){
+      #advPanel .rp-in:has(.wr2){padding:6px 8px!important}
+      .wr2 .hd{gap:8px}.wr2 .hd .ab{order:-1;font-size:0;padding:4px 10px;background:none;border:none}.wr2 .hd .ab:before{content:'‹';font-size:30px;line-height:1;color:#cfd3ee}
+      .wr2 .hd h3{font-size:19px}.wr2 .hd .mo{margin-left:auto;font-size:14px}.wr2 .hd .mo:before{content:'🪙 '}
+      .wr2 .wg{display:flex;flex-direction:column;gap:8px;min-height:0}
+      .wr2 .wg>.c:nth-child(3){order:1;flex:none;position:relative;display:flex;flex-direction:column;gap:5px;text-align:center}
+      .wr2 canvas.pv{flex:none;height:min(33vh,280px);min-height:170px;border-radius:14px;background:#10142c}
+      .wr2 .stg{display:block}.wr2 .stg .pnv{z-index:5;display:flex;align-items:center;justify-content:center;position:absolute;top:calc(min(33vh,280px)/2 - 18px);width:36px;height:36px;border-radius:50%;border:1px solid #ffffff44;background:#1b2147cc;color:#fff;font:700 22px/1 system-ui;padding:0}
+      .wr2 .stg .pl{left:8px}.wr2 .stg .pr{right:8px}.wr2 .stg .obd{z-index:5;position:absolute;top:8px;right:8px;font:700 11px system-ui;padding:3px 9px;border-radius:99px;background:#1b2147cc;border:1px solid #ffffff33;color:#dfe3ff}
+      .wr2 .ri h4{font-size:19px;color:#ffd76a}.wr2 .ri h4 small{display:none}.wr2 .ou{display:inline;color:#fff}
+      .wr2 .ri p{font-size:12px;max-height:3.8em;opacity:.75}.wr2 .ri p .pn{display:none}
+      .wr2 .ra{flex:none}.wr2 .ra .ab{flex:1 1 100%;padding:11px 8px;font-size:15px}.wr2 .ra .ab[disabled]{border-color:#3ddc97;color:#6ee7b7;opacity:1}
+      .wr2 .wg>.c:nth-child(1){order:2;flex:none}
+      .wr2 .tabs{gap:0}.wr2 .tabs button{border-radius:0;padding:9px 4px;font-size:14px;letter-spacing:.5px;text-transform:uppercase}.wr2 .tabs button:first-child{border-radius:10px 0 0 10px}.wr2 .tabs button:last-child{border-radius:0 10px 10px 0}
+      .wr2 .tg{display:flex;grid-template-columns:none;grid-template-rows:none;overflow-x:auto;gap:6px;padding:2px 1px 4px;scrollbar-width:none;touch-action:pan-x}.wr2 .tg::-webkit-scrollbar{display:none}
+      .wr2 .tc{flex:0 0 62px;height:80px;padding:4px 2px}.wr2 .tc img{width:38px;height:38px}.wr2 .tc small{font-size:10.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis}.wr2 .tc i{font-size:9px}.wr2 .tc.lk:before{content:'👑';position:absolute;top:-1px;font-size:11px}
+      .wr2 .wg>.c:nth-child(2){order:3;flex:none}
+      .wr2 .nv{display:none}.wr2 .mh{font-size:14px;align-items:center;gap:6px}.wr2 .mh b{font-size:15px;color:#fff}.wr2 .mh small{opacity:.6;margin-right:auto}
+      .wr2 .chips{display:flex;gap:5px}.wr2 .chips button{border:1px solid #ffffff2a;background:#ffffff0d;color:#cfd3ee;border-radius:8px;padding:4px 9px;font:700 11px system-ui}.wr2 .chips button.on{border-color:#ffd76a;background:#ffd76a22;color:#ffd76a}
+      .wr2.f-cos .mi[data-cat=sea],.wr2.f-sea .mi[data-cat=cos]{display:none}
+      .wr2 .ml{flex:none;display:flex;flex-direction:row;overflow-x:auto;overflow-y:hidden;gap:7px;padding:2px 1px 8px;touch-action:pan-x;scroll-snap-type:x proximity;-webkit-mask-image:none;mask-image:none;scrollbar-width:thin}
+      .wr2 .mi{flex:0 0 76px;height:auto;flex-direction:column;align-items:center;padding:5px 3px;gap:3px;scroll-snap-align:start}.wr2 .mi canvas{height:58px;width:auto}.wr2 .mi span{align-items:center;text-align:center;width:100%}.wr2 .mi b{font-size:11px;-webkit-line-clamp:2;min-height:2.3em}.wr2 .wb{align-self:center;font-size:9px}
+    }
   </style>
-  <div class="wr2"><div class="hd"><h3>👗 Wardrobe</h3><span class="mo">₽<b style="color:#ffd76a">${S.money.toLocaleString()}</b></span><button class="ab" data-x="1">Back</button></div>
+  <div class="wr2 f-${ADV.wrF || 'all'}"><div class="hd"><h3>👗 Wardrobe</h3><span class="mo">₽<b style="color:#ffd76a">${S.money.toLocaleString()}</b></span><button class="ab" data-x="1">Back</button></div>
   <div class="wg">
-    <div class="c"><div class="tabs"><button class="${girl ? '' : 'on'}" data-tab="b">♂ Boys</button><button class="${girl ? 'on' : ''}" data-tab="g">♀ Girls</button></div><div class="tg">${cards}</div></div>
-    <div class="c"><div class="mh"><b>Cosplay</b><small>${owned}/${list.length - 1} owned</small></div><button class="nv" data-nav="up">▲</button><div class="ml">${rows}</div><button class="nv" data-nav="down">▼</button></div>
-    <div class="c"><canvas class="pv" id="wrPv"></canvas><div class="ri"><h4>${esc(h.name)}${look === vk ? ' <small style="font-size:11px;color:#86efac">· your look</small>' : ''}${trOwn ? '' : ' <small style="font-size:11px;color:#ffd76a">· 🔒 locked</small>'}</h4><p><b>${esc(E.n)}</b> ${E.ic} — ${esc(E.d)}${trOwn ? '' : ` Preview anything; unlock ${esc(h.name)} to wear it.`}</p></div><div class="ra">${act}${sw}</div></div>
+    <div class="c"><div class="tabs"><button class="${girl ? '' : 'on'}" data-tab="b">♂ Boys (${ADV_HEROES.filter(x => !ADV_GIRLS.has(x.k)).length})</button><button class="${girl ? 'on' : ''}" data-tab="g">♀ Girls (${ADV_HEROES.filter(x => ADV_GIRLS.has(x.k)).length})</button></div><div class="tg">${cards}</div></div>
+    <div class="c"><div class="mh"><b>Costumes</b><small>${owned}/${list.length - 1} owned</small><span class="chips">${[['all', 'All'], ['cos', 'Cosplay'], ['sea', 'Seasonal']].map(([k, n]) => `<button data-f="${k}" class="${(ADV.wrF || 'all') === k ? 'on' : ''}">${n}</button>`).join('')}</span></div><button class="nv" data-nav="up">▲</button><div class="ml">${rows}</div><button class="nv" data-nav="down">▼</button></div>
+    <div class="c"><canvas class="pv" id="wrPv"></canvas><div class="stg"><button class="pnv pl" data-step="-1">‹</button><button class="pnv pr" data-step="1">›</button><span class="obd">Owned • ${owned}/${list.length - 1}</span></div><div class="ri"><h4>${esc(h.name)}<span class="ou"> · ${esc(E.n)} ${E.ic}</span>${look === vk ? ' <small style="font-size:11px;color:#86efac">· your look</small>' : ''}${trOwn ? '' : ' <small style="font-size:11px;color:#ffd76a">· 🔒 locked</small>'}</h4><p><span class="pn"><b>${esc(E.n)}</b> ${E.ic} — </span>${esc(E.d)}${trOwn ? '' : ` Preview anything; unlock ${esc(h.name)} to wear it.`}</p></div><div class="ra">${act}${sw}</div></div>
   </div></div>`,
     B => { const cv = B.querySelector('#wrPv'), dpr = window.devicePixelRatio || 1, ctx = cv.getContext('2d');
       const fit = () => { const w = cv.clientWidth || 150, hh = cv.clientHeight || 200; if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(hh * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(hh * dpr); } }; fit(); try { new ResizeObserver(fit).observe(cv); } catch (e) {}
@@ -41622,13 +41647,26 @@ function advWardrobeApp(sel, vk) {   /* 👗 Wardrobe — left: trainers (Boys/G
       const thumbs = [...B.querySelectorAll('canvas[data-th]')], paint = () => { let ok = true; for (const c of thumbs) { const id = c.dataset.th, ts = advHeroSheet(hk, id === 'classic' ? '' : id); ok = draw(c, ts, imgOf(ts), ADV_DB.d + 1, ts.fs > 32 ? 78 : 60) && ok; } return ok; };
       let tries = 0; const again = () => { if (!cv.isConnected) return; if (!paint() && tries++ < 20) setTimeout(again, 400); }; again();
       const ml = B.querySelector('.ml'), cur = ml.querySelector('.mi.sel'); if (cur) ml.scrollTop = Math.max(0, cur.offsetTop - (ml.clientHeight - cur.offsetHeight) / 2 - ml.offsetTop);   /* open with the chosen outfit in the middle of the carousel */
-      const loop = () => { if (!cv.isConnected) return; const t = performance.now() - t0; ctx.clearRect(0, 0, cv.width, cv.height); ctx.imageSmoothingEnabled = false;
-        try { if (img && img.complete && img.naturalWidth) { const f = ADV_DB[dirs[Math.floor(t / 1800) % 4]] + seq[Math.floor(t / 170) % 4], D = Math.min(cv.height * 1.32, cv.width * 1.5); ctx.drawImage(img, f * sh.fs, sh.row * sh.fs, sh.fs, sh.fs, (cv.width - D) / 2, cv.height > D * 1.2 ? (cv.height - D) / 2 : cv.height - D * 1.02, D, D); } } catch (e) {}   /* a tall box centres the trainer, a wide one stands them on the floor */
+      const MQ = window.matchMedia ? matchMedia('(orientation:portrait) and (max-width:900px)') : { matches:false };
+      const stage = (W, H) => {   /* portrait: a little theatre stage with curtains, a spotlight and a podium */
+        let g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0d1230'); g.addColorStop(0.7, '#1c2450'); g.addColorStop(1, '#0f1330'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        g = ctx.createLinearGradient(0, H * 0.7, 0, H); g.addColorStop(0, '#2a2347'); g.addColorStop(1, '#171532'); ctx.fillStyle = g; ctx.fillRect(0, H * 0.72, W, H * 0.28);
+        const cw = W * 0.2; for (const s of [0, 1]) { const x0 = s ? W - cw : 0; ctx.save(); ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0 + cw, 0); ctx.lineTo(s ? x0 + cw * 0.55 : x0 + cw * 0.45, H * 0.8); ctx.lineTo(x0 + (s ? cw * 0.2 : 0), H * 0.8); ctx.closePath(); ctx.clip();
+          const cg = ctx.createLinearGradient(x0, 0, x0 + cw, 0); cg.addColorStop(0, '#6b1220'); cg.addColorStop(0.5, '#b3243a'); cg.addColorStop(1, '#6b1220'); ctx.fillStyle = cg; ctx.fillRect(x0, 0, cw, H);
+          ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = Math.max(2, W * 0.008); for (let k = 1; k < 6; k++) { ctx.beginPath(); ctx.moveTo(x0 + cw * k / 6, 0); ctx.lineTo(x0 + cw * k / 6 + (s ? -cw * 0.12 : cw * 0.12), H * 0.8); ctx.stroke(); } ctx.restore(); }
+        ctx.fillStyle = '#d6a43a'; ctx.fillRect(0, 0, W, Math.max(3, H * 0.018));
+        const sx = W / 2, cone = ctx.createLinearGradient(0, 0, 0, H * 0.8); cone.addColorStop(0, 'rgba(255,236,170,.5)'); cone.addColorStop(1, 'rgba(255,236,170,.05)'); ctx.fillStyle = cone; ctx.beginPath(); ctx.moveTo(sx - W * 0.07, 0); ctx.lineTo(sx + W * 0.07, 0); ctx.lineTo(sx + W * 0.3, H * 0.8); ctx.lineTo(sx - W * 0.3, H * 0.8); ctx.closePath(); ctx.fill();
+        const py = H * 0.8, rx = W * 0.29; for (let k = 0; k < 2; k++) { const r = rx * (1 - k * 0.22), y = py - k * H * 0.04; ctx.fillStyle = k ? '#f3e2a8' : '#8a6a3a'; ctx.beginPath(); ctx.ellipse(sx, y + H * 0.035, r, r * 0.22, 0, 0, 7); ctx.fill(); ctx.fillStyle = k ? '#ffeebd' : '#c79a52'; ctx.beginPath(); ctx.ellipse(sx, y, r, r * 0.22, 0, 0, 7); ctx.fill(); }
+        return py - H * 0.04; };
+      const loop = () => { if (!cv.isConnected) return; const t = performance.now() - t0; ctx.clearRect(0, 0, cv.width, cv.height); ctx.imageSmoothingEnabled = false; const SG = MQ.matches, fy = SG ? stage(cv.width, cv.height) : 0;
+        try { if (img && img.complete && img.naturalWidth) { const f = ADV_DB[dirs[Math.floor(t / 1800) % 4]] + seq[Math.floor(t / 170) % 4], D = SG ? Math.min(cv.height * 0.62, cv.width * 0.5) : Math.min(cv.height * 1.32, cv.width * 1.5); ctx.drawImage(img, f * sh.fs, sh.row * sh.fs, sh.fs, sh.fs, (cv.width - D) / 2, SG ? fy - D * 0.9 : cv.height > D * 1.2 ? (cv.height - D) / 2 : cv.height - D * 1.02, D, D); } } catch (e) {}   /* a tall box centres the trainer, a wide one stands them on the floor */
         requestAnimationFrame(loop); }; loop();
       const done = id => { try { saveProfile(); } catch (er) {} advLookSet(vk); return advWardrobeApp(id, vk); }, need = () => { try { SFX.deny(); } catch (er) {} toast(`🔒 Unlock ${h.name} first (${PRICE})`); };
       B.onclick = e => { const b = e.target.closest('button'); if (!b) return; try { SFX.click(); } catch (er) {}
         if (b.dataset.x) return advPhone();
         if (b.dataset.tab) { const g = b.dataset.tab === 'g', k = ADV_GIRLS.has(look) === g ? look : ADV_HEROES.find(x => ADV_GIRLS.has(x.k) === g).k; return advWardrobeApp(null, k); }
+        if (b.dataset.f) { ADV.wrF = b.dataset.f; return advWardrobeApp(sel, vk); }
+        if (b.dataset.step) { const i = list.indexOf(sel), n = list[(i + (+b.dataset.step) + list.length) % list.length]; return advWardrobeApp(n, vk); }
         if (b.dataset.nav) { const st = (ml.querySelector('.mi') || { offsetHeight: 60 }).offsetHeight + 5; ml.scrollBy({ top:(b.dataset.nav === 'up' ? -2 : 2) * st, behavior:'smooth' }); return; }
         if (b.dataset.t) return advWardrobeApp(null, b.dataset.t);
         if (b.dataset.p) return advWardrobeApp(b.dataset.p, vk);
@@ -49670,7 +49708,7 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
     let tab = ['o', 'np', 'ti'].includes(tab0) ? tab0 : 'o';
     const eqNow = () => ({ o:advWorn(vk) || 'classic', np:advMyPlate(), ti:advMyTitle() }), pv = eqNow();
     const hasO = id => id === 'classic' || O.own.includes(id) || !!window.__GM, sheetOk = id => id === 'classic' || !!(ADV_OUTFIT_IMG[id] && (ADV_OUTFIT_KEYS[id] || []).includes(hk));
-    const listO = ['classic', ...Object.keys(ADV_OUTFITS).filter(id => { const e = ADV_OUTFITS[id]; return (!e.only || e.only === h.k) && sheetOk(id); })];
+    const listO = ['classic', ...Object.keys(ADV_OUTFITS).filter(id => { const e = ADV_OUTFITS[id]; return id !== 'classic' && (!e.only || e.only === h.k) && sheetOk(id); })];
     const items = t => { if (t === 'o') return listO.map(id => { const e = ADV_OUTFITS[id] || { n:'Default', ic:'👕', d:h.name + "'s classic look." }; return { id, n:e.n, ic:e.ic, own:hasO(id), price:id === 'classic' ? 0 : e.price | 0, evt:!!e.evt, how:e.evt ? 'Event: trade Christmas Candy with Santa in Tower City' : '', d:e.d || '' }; });
       const defs = t === 'np' ? ADV_PLATES : ADV_TITLES; return [{ id:'', n:t === 'np' ? 'Default' : 'No title', ic:'🚫', own:true, price:0, d:t === 'np' ? 'The normal look' : 'Show your Tower floor instead', how:'' }, ...Object.keys(defs).filter(id => !defs[id].hidden).map(id => { const e = defs[id]; return { id, n:e.n, ic:e.ic || '🏷️', own:advTagHas(t, id), price:e.price | 0, how:e.how || '', d:t === 'np' ? (e.d || '') : (e.how || ''), c:e.c }; })]; };
     const NAMES = { o:'Outfit', np:'Nameplate', ti:'Title' };
