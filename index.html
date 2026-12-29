@@ -46690,7 +46690,7 @@ function playComic(done) {
       const k = input.keys, P = game.player, F = game.foe;
       const x = clampV((inp.sx || 0) + (PAD.r ? 1 : 0) - (PAD.l ? 1 : 0), -1, 1), y = Math.max((inp.sy || 0) + (PAD.u ? 1 : 0) - (PAD.d ? 1 : 0), ST.kHeld ? 1 : 0);
       inp.mx = x; inp.mz = 0; inp.sx = x; inp.sy = 0;
-      const up = y > 0.6, upE = up && !ST.up; if (up) { inp.jumpHeld = true; if (!ST.up) inp.jump = true; } ST.up = up;
+      const up = y > 0.6, upE = up && !ST.up; if (upE) ST.jBuf = performance.now(); ST.up = up;   /* the jump itself is done below (own take-off, 0.22 s input buffer, no flying in arcade) */
       { const A = window.__arcTest && window.__arcTest.ARC; window.axdY = y; window.axdX = x; if (y < -0.6 && !(A && (A.held || A.want > 0))) inp.guard = true; }   /* down + ATTACK = low sweep, so it does not guard */
       /* double tap forward = sprint, double tap back = dash back, double tap up = double jump */
       { const now = performance.now(), fwd = Math.sign(F.pos.x - P.pos.x) || 1, dn = x > 0.5 ? 1 : x < -0.5 ? -1 : 0;
@@ -46701,7 +46701,10 @@ function playComic(done) {
         { const tok = (y < -0.5 ? 'd' : y > 0.5 ? 'u' : '') + (dn === 0 ? '' : dn === fwd ? 'f' : 'b') || 'n'; ST.hist = ST.hist || []; const h = ST.hist; if (!h.length || h[h.length - 1].k !== tok) { h.push({ t:now, k:tok }); if (h.length > 14) h.shift(); } }
         if (ST.sprint) inp.sprint = true;
         if (P.onGround) P._dj = 0;
-        if (upE && !P.onGround && !P.canFly && !(P._dj > 0) && !['hurt', 'stun', 'frozen', 'faint', 'ulting', 'victory', 'attack', 'dodge', 'guard', 'charge'].includes(P.state) && P.spend && P.spend(COST.jump)) { P.vy = 11.6; P._dj = 1; P.restT = 0; try { SFX.jump(); } catch (e) {} } }
+        /* JUMP: pressed Up shortly before / while the fighter is free = it jumps (the old way only worked on the exact frame, so many presses were lost and some only drained energy) */
+        if (ST.jBuf && now - ST.jBuf < 220 && P.onGround && !P.dmax && (P.state === 'idle' || P.state === 'move')) { ST.jBuf = 0; if (P.spend && P.spend(COST.jump)) { P.vy = 13.4; P.onGround = false; P.restT = 0; P._dj = 0; try { SFX.jump(); } catch (e) {} try { dust(P.pos, 5); } catch (e) {} } }
+        else if (ST.jBuf && now - ST.jBuf >= 220) ST.jBuf = 0;
+        if (upE && !P.onGround && !(P._dj > 0) && !['hurt', 'stun', 'frozen', 'faint', 'ulting', 'victory', 'attack', 'dodge', 'guard', 'charge'].includes(P.state) && P.spend && P.spend(COST.jump)) { P.vy = 12.2; P._dj = 1; P.restT = 0; ST.jBuf = 0; try { SFX.jump(); } catch (e) {} try { window.axdDJFx(P); } catch (e) {} } }
       P.pos.z = 0; if (P.state !== 'attack' && P.state !== 'dodge' && P.state !== 'ulting') faceX(P, F);
       if (ST.team) { F.pos.z = 0; if (F.state !== 'attack' && F.state !== 'dodge' && F.state !== 'ulting') faceX(F, P); }   /* team fights: every new fighter stays on the line */
       return inp; }; w.__axd = 1; window.readPlayerInput = w; } }
@@ -46732,6 +46735,12 @@ function playComic(done) {
     try { floatText(P.center().setY(P.pos.y + P.bodyH + 0.4), (P.moves[slot].name || 'Special'), 'info'); } catch (er) {}
   }, true);
   window.axdDesk = DESK;
+
+  /* ---------- double jump effect: a burst in mid-air (the same hit-flash the attacks use) + shock rings + an after-image ---------- */
+  window.axdDJFx = function (f) { try { const p = f.pos, mid = { x:p.x, y:p.y + 0.35, z:p.z }, col = (typeof TYPE_COLOR !== 'undefined' && TYPE_COLOR[((f.types || [])[0]) || 'flying']) || '#bfe3ff';
+      shockRing(p, '#dff2ff', 2.6, 0.3, 0.9); shockRing({ x:p.x, y:p.y + 0.1, z:p.z }, col, 1.5, 0.22, 0.8);
+      if (window.__afxTest) window.__afxTest.arcHit(mid, 'flying', 1, false);
+      spawnGhost(f, '#bfe3ff'); later(0.06, () => { try { spawnGhost(f, '#ffffff'); } catch (e) {} }); } catch (e) {} };
 
   /* ---------- the camera: side view, always between the two fighters, zooms out when they are far apart ---------- */
   const AXC = { pos:new THREE.Vector3(), o:new THREE.Vector3(), init:false };
@@ -46813,7 +46822,7 @@ function playComic(done) {
   /* ---------- a run: 3 fights ---------- */
   const roundNo = () => ST.rw + ST.ro + 1;
   const resetRounds = () => { ST.rw = 0; ST.ro = 0; ST.axp = ST.axo = undefined; };
-  function hint() { if (window.axdDesk && !ST.hinted) { ST.hinted = true; setTimeout(() => { try { toast('⌨ Keys: A/D move · W jump · S block · J attack · ↓→+J skill 1 · ↓←+J skill 2 · →↓→+J skill 3 · ↓→↓→+J skill 4 · hold ← = block'); } catch (e) {} }, 2800); } }
+  function hint() { if (window.axdDesk && !ST.hinted) { ST.hinted = true; setTimeout(() => { try { toast('⌨ Keys: A/D move · W jump · S block · J attack · hold K charge energy · ↓→+J skill 1 · ↓←+J skill 2 · →↓→+J skill 3 · ↓→↓→+J skill 4 · hold ← = block'); } catch (e) {} }, 2800); } }
   function roundIntro() { ST.fightB = true; try { banner('FIGHT ' + Math.min(3, ST.i + 1), '#ffd54a', 1.3); } catch (e) {} }
   function nextRound(res) {
     game.mode = 'over'; try { banner(res === 'win' ? 'ROUND WON' : res === 'lose' ? 'ROUND LOST' : 'DRAW', res === 'win' ? '#4fc3ff' : '#ff5a52', 1.6); } catch (e) {}
@@ -46933,7 +46942,7 @@ function playComic(done) {
 (function () {
   'use strict';
   if (window.__arc) return; window.__arc = true;
-  const ARC = { chain:0, sw:0, last:0, lastHit:0, want:0, held:false, t:0, lock:0, fin:'' };
+  const ARC = { chain:0, sw:0, last:0, lastHit:0, want:0, held:false, t:0, lock:0, fin:'', air:0, chaseUntil:0, spike:false, spikeT:0, hom:null, homLock:0, launched:false, tripped:false, mode:'' };
   const BAD = ['attack', 'hurt', 'stun', 'dodge', 'frozen', 'ulting', 'faint', 'victory', 'guard', 'charge'];
   const st = document.createElement('style'); st.textContent = `
   #arcBasic{display:none}
@@ -46981,7 +46990,8 @@ function playComic(done) {
        Blaziken: Blaze Kick (fire aura, big knock-back) · Lucario: Aura Sphere (knock-back) · fighting / rock / ground / steel /
        normal / bug / poison / flying: Launcher (sent flying up high) · everything else: Juggle (thrown up high, then a beam of
        its type hits it while it is still in the air). A skill used while the chain is running gets up to +45% power. ===== */
-  const FIN_AT = 7, FIN_MAX = 10, WIN = 1.1;
+  const FIN_AT = 99, FIN_MAX = 99, WIN = 1.1;   /* (the old 7-10 hit chain + FINISH button is replaced by the 4-hit rules below) */
+  const AIR_POP = 4.6, SPIKE_VY = -22, BOUNCE_VY = 7.2, LAUNCH_VY = 13.5, CHASE_WIN = 1900;   /* launcher peak 3.5 units · air hit pop +0.4 · spike slam · 1 ground bounce (1.0 unit) */
   const ARC_PUSH = 8, ARC_BLOCK_PUSH = 4.5, ARC_ENDER_KB = 22, ARC_CHASE_VY = 12.5, ARC_TRIP_VY = 6.5, ARC_TRIP_DOWN = 1.2;   /* launcher: the enemy flies up at 13, you follow at 12.5 (gravity 26) / trip: how high the enemy flips and how long it stays down */
   const ANIMS = [['Strike', 'Attack'], ['Attack', 'Swing'], ['Swing', 'Strike'], ['Kick', 'Attack', 'Strike'], ['Strike', 'Hop', 'Attack'], ['Swing', 'Kick', 'Strike']];
   const OFFS = [0, 0.6, -0.6, 0.3, -0.75, 0.75, -0.3, 0.45];   /* turn of the sprite (about 45 degrees steps) for every swing */
@@ -47005,7 +47015,7 @@ function playComic(done) {
   { const AP = AnimPlayer.prototype; if (!AP.__arcFast) { AP.__arcFast = 1; const _pl = AP.play; AP.play = function (n, o) { if (this.__fast && o && o.loop === false && o.speed == null) o = Object.assign({}, o, { speed:this.__fast }); return _pl.call(this, n, o); }; }
     const FP = Fighter.prototype; if (!FP.__arcFast) { FP.__arcFast = 1; const _ua = FP.updateAction; FP.updateAction = function (dt, foe) { const a = this.action, fast = a && a.m && a.m.arcB && !a.m.fin && this === game.player; if (fast) this.anim.__fast = 2.1;
         try { return _ua.call(this, dt, foe); } finally { if (fast) this.anim.__fast = 0; } }; } }
-  function reset() { ARC.chain = 0; ARC.sw = 0; setCombo(''); const b = document.getElementById('arcBasic'); if (b) b.classList.remove('rdy'); const l = document.getElementById('arcLbl'); if (l) l.textContent = 'ATTACK'; }
+  function reset() { ARC.chain = 0; ARC.sw = 0; ARC.launched = false; ARC.tripped = false; ARC.mode = ''; setCombo(''); const b = document.getElementById('arcBasic'); if (b) b.classList.remove('rdy'); const l = document.getElementById('arcLbl'); if (l) l.textContent = 'ATTACK'; }
   function bump() { ARC.chain++; ARC.lastHit = performance.now(); setCombo(ARC.chain > 1 ? 'x' + ARC.chain : ''); const b = document.getElementById('arcBasic'); if (b) b.classList.toggle('rdy', ARC.chain >= FIN_AT); const l = document.getElementById('arcLbl'); if (l) l.textContent = ARC.chain >= FIN_AT ? 'FINISH!' : 'ATTACK';
     if (ARC.chain >= FIN_MAX) later(0.15, () => { try { finish(); } catch (e) { console.warn(e); } }); }
   function aura(p, t, life, h) { try { auraFx(p, col(t), life, h); } catch (e) {} }
@@ -47025,16 +47035,39 @@ function playComic(done) {
     } catch (e) { console.warn(e); }
     if (ok) { ARC.fin = k; try { floatText(p.center().setY(p.pos.y + p.bodyH + 0.5), 'FINISHER!', 'perfect'); game.shake = Math.max(game.shake || 0, 0.3); } catch (e) {} ARC.lock = performance.now() + 700; }
     reset(); return ok; }
+  /* ===== BASIC ATTACK RULES =====
+     Neutral: 4 hits, a small step forward on each, hit 4 is a heavy knock-back and ends the string.
+     Forward + ATTACK: the same 4 hits as a chase string (each hit rushes you up to the enemy), hit 4 sends it flying.
+       Corner rule: when the enemy has its back to the wall your forward step is 0, so you never overlap.
+     Up + ATTACK (once per combo): launcher, the enemy flies up 3.5 units. Press ATTACK again within ~2 s: you rush up to it automatically
+       (0.2 s) → Air hit 1 → Air hit 2 (each pops it up a little, both of you hover) → Air hit 3 = spike slam, one ground bounce.
+     Down + ATTACK (once per combo): low sweep, the enemy trips.
+     Hits 1-3 can be cancelled into Up/Down + ATTACK, Grab, Burst or any skill. ===== */
+  const nearWall = f => { try { if (typeof ADV_RECT !== 'undefined' && ADV_RECT) return Math.abs(f.pos.x) > ADV_RECT.hx - 1.6; return Math.hypot(f.pos.x, f.pos.z) > ARENA_R - 1.7; } catch (e) { return false; } };
+  const NEU_STEP = 3, FWD_STEP = 8.5;
+  function startHome(p, f, dur, then) { ARC.hom = { t:0, dur:dur, x0:p.pos.x, y0:p.pos.y, then:then, g:0 }; ARC.homLock = performance.now() + 900; p.vy = 0; try { spawnGhost(p, '#ffffff'); } catch (e) {} }
+  function airHit(p, f, n) {
+    const now = performance.now();
+    const mv = strike(p, n + 2, { name:n === 3 ? 'Spike' : 'Air Strike', power:n === 3 ? 62 : 30 + n * 4, knock:n === 3 ? 3 : 0.5, softKnock:n !== 3, range:3.0, dash:0, anims:n === 3 ? ['Attack', 'Strike', 'Swing'] : ['Hop', 'Attack', 'Strike'], air:n });
+    const ok = cast(p, f, mv, 0); if (ok) { ARC.last = now; ARC.pend = now; ARC.air = n; try { SFX.click(); } catch (e) {} } return ok; }
   function swing() {
     const p = game.player, f = game.foe; if (!p || !f || !(p.hp > 0) || BAD.includes(p.state)) return false;
-    const now = performance.now(); if (now < ARC.lock) return false;
-    if (ARC.chain >= FIN_AT) return finish();
-    const dy = window.axdY || 0, ax = !!(game.match && game.match.axd); let mv = null;
-    if (ax && dy > 0.6 && p.onGround) mv = strike(p, 4, { name:'Launcher', power:42, knock:2.5, softKnock:false, dash:6, anims:['Hop', 'Attack', 'Strike'], fin:'launch', lnc:true });   /* up + ATTACK */
-    const fwdDir = Math.sign(f.pos.x - p.pos.x) || 1, fwd = ax && Math.abs(dy) < 0.6 && (window.axdX || 0) * fwdDir > 0.6;   /* stick toward the enemy + ATTACK */
-    if (fwd && !mv) { const ch = Math.min(ARC.chain, 8); mv = strike(p, 4, { name:'Final Hit', power:44 + ch * 5, knock:14, softKnock:false, range:3.0, dash:7, anims:['Strike', 'Attack', 'Kick'], fin:'knock', ender:true }); }   /* forward + ATTACK: a heavy last hit that sends the enemy flying back and ENDS the combo (more power the longer the chain) */
-    else if (ax && dy < -0.6) mv = strike(p, 3, { name:'Sweep', power:40, knock:6, softKnock:false, range:3.0, dash:4, anims:['Kick', 'Strike'], trip:true });   /* down + ATTACK */
-    const h = ARC.sw++, ok = cast(p, f, mv || strike(p, h), mv ? 0 : OFFS[h % OFFS.length]);
+    const now = performance.now(); if (now < ARC.lock || ARC.hom) return false;
+    const dy = window.axdY || 0, ax = !!(game.match && game.match.axd), fwdDir = Math.sign(f.pos.x - p.pos.x) || 1;
+    /* after an Up launcher: ATTACK = rush up to the enemy, then the 3 air hits */
+    if (!f.onGround && f.hp > 0 && (ARC.air > 0 || ARC.chaseUntil > now)) {
+      const n = (ARC.air | 0) + 1; if (n > 3) return false;
+      const far = Math.abs(f.pos.x - p.pos.x) > 2.4 || Math.abs(f.pos.y - p.pos.y) > 1.6 || p.onGround;
+      if (far) { startHome(p, f, n === 1 ? 0.2 : 0.1, () => airHit(p, f, n)); ARC.chaseUntil = 0; try { SFX.click(); } catch (e) {} return true; }
+      return airHit(p, f, n); }
+    const fwd = ax && Math.abs(dy) < 0.6 && (window.axdX || 0) * fwdDir > 0.6, wall = nearWall(f); let mv = null;
+    if (ax && dy > 0.6 && p.onGround && !ARC.launched) mv = strike(p, 4, { name:'Launcher', power:42, knock:2.5, softKnock:false, dash:wall ? 0 : 5, anims:['Hop', 'Attack', 'Strike'], fin:'launch', lnc:true });   /* up + ATTACK: once per combo */
+    else if (ax && dy < -0.6 && !ARC.tripped) mv = strike(p, 3, { name:'Sweep', power:40, knock:6, softKnock:false, range:3.0, dash:wall ? 0 : 4, anims:['Kick', 'Strike'], trip:true });   /* down + ATTACK: once per combo */
+    else if (ARC.chain >= 3) { const ch = Math.min(ARC.chain, 8); mv = strike(p, 4, { name:'Final Hit', power:44 + ch * 5, knock:14, softKnock:false, range:3.0, dash:wall ? 0 : (fwd ? 7 : 4), anims:['Strike', 'Attack', 'Kick'], fin:'knock', ender:true }); }   /* hit 4 ends the string */
+    else if (ARC.chain === 0 || !ARC.mode) ARC.mode = fwd ? 'fwd' : 'neu';
+    if (!mv && fwd) ARC.mode = 'fwd';
+    const h = ARC.sw++, step = wall ? 0 : (ARC.mode === 'fwd' ? FWD_STEP : NEU_STEP);
+    const ok = cast(p, f, mv || strike(p, h, { dash:step }), mv ? 0 : OFFS[h % OFFS.length]);
     if (ok) { ARC.last = now; ARC.pend = now; try { SFX.click(); } catch (e) {} if (mv && mv.ender) { reset(); ARC.lock = now + 550; } }   /* the combo is over: a short recovery before the next string */
     return ok; }
 
@@ -47069,8 +47102,14 @@ function playComic(done) {
           if (def.knock && (blk || def.state === 'hurt') && !def.launchT) def.knock.set(dir * Math.max(Math.abs(def.knock.x || 0), k), 0); }
         if (mine) {
           if (m.fin === 'launch' || m.fin === 'juggle') { def.vy = m.fin === 'launch' ? 13 : 15; def.onGround = false; def.flying = false; if (def.knock) def.knock.multiplyScalar(m.fin === 'launch' ? 0.5 : 0.2); def.stateT = Math.max(def.stateT || 0, 1.2); floatText(def.center(), m.fin === 'launch' ? 'Launched!' : 'Juggle!', 'crit'); if (m.fin === 'juggle') later(0.55, () => juggleBeam(att, def, 0)); }
-          if (m.lnc) {   /* up + ATTACK: you spring up after the enemy (you could never jump fast enough yourself) so the air combo can go on; the launcher also counts as a chain hit */
-            att.vy = Math.max(att.vy || 0, ARC_CHASE_VY); att.onGround = false; att.flying = false; try { dust(att.pos, 5); } catch (e) {} if (!guarded) bump(); }
+          if (m.lnc && !guarded && def.hp > 0) {   /* up + ATTACK: the enemy flies up 3.5 units; press ATTACK again to chase it */
+            def.vy = LAUNCH_VY; def.onGround = false; def.flying = false; ARC.launched = true; ARC.air = 0; ARC.chaseUntil = performance.now() + CHASE_WIN; try { floatText(att.center().setY(att.pos.y + att.bodyH + 0.5), 'ATTACK = CHASE!', 'perfect'); } catch (e) {} bump(); }
+          if (m.air && !guarded && def.hp > 0) {   /* air hits 1-2 pop both fighters up a little; hit 3 slams the enemy down (one ground bounce) */
+            def.onGround = false; def.flying = false;
+            if (m.air < 3) { def.vy = AIR_POP; def.stateT = Math.max(def.stateT || 0, 1.0); att.vy = 0; }
+            else { const dir = Math.sign(def.pos.x - att.pos.x) || 1; def.vy = SPIKE_VY; if (def.knock) def.knock.set(dir * 3, 0); def.state = 'hurt'; def.stateT = Math.max(def.stateT || 0, 1.3); def.hurtT = Math.max(def.hurtT || 0, 0.6); ARC.spike = true; ARC.spikeT = performance.now() + 2500; ARC.air = 0; ARC.chaseUntil = 0; ARC.lock = performance.now() + 450;
+              try { floatText(def.center(), 'Spike!', 'crit'); game.shake = Math.max(game.shake || 0, 0.3); } catch (e) {} } }
+
           if (m.ender && !guarded && def.state !== 'faint' && def.hp > 0) {   /* FINAL HIT: sent flying away from you, no juggling right after */
             const dir = Math.sign(def.pos.x - att.pos.x) || 1; if (def.knock) def.knock.set(dir * ARC_ENDER_KB, 0); def.vy = Math.max(def.vy || 0, 3); def.onGround = false; def.launchT = Math.max(def.launchT || 0, 0.7); def.state = 'hurt'; def.stateT = Math.max(def.stateT || 0, 0.9); def.hurtT = Math.max(def.hurtT || 0, 0.6); def.iframes = Math.max(def.iframes || 0, 0.9);
             try { floatText(def.center(), 'Final Hit!', 'crit'); dust(def.pos, 8); shockRing(def.pos, '#ffd27a', 2.6, 0.3); game.shake = Math.max(game.shake || 0, 0.3); } catch (e) {} }
@@ -47091,7 +47130,18 @@ function playComic(done) {
     if (!(game.match && game.match.arc && game.mode === 'battle')) { ARC.want = 0; return; }
     megaUI();
     if (ARC.pend && now - ARC.pend > 650) { ARC.pend = 0; ARC.lock = Math.max(ARC.lock, now + 300); }   /* a missed swing leaves you open for a moment */
-    if (ARC.chain > 0 && now - ARC.lastHit > WIN * 1000 && now - ARC.last > WIN * 1000) reset();   /* a missed swing / too slow ends the chain */
+    { const p = game.player, f = game.foe;
+      if (p && f && ARC.hom) {   /* auto-homing rush to the enemy (about 0.2 s), you hang in the air at it */
+        const H = ARC.hom; H.t += dt; const k = Math.min(1, H.t / H.dur), e = 1 - (1 - k) * (1 - k), side = Math.sign(p.pos.x - f.pos.x) || -1, tx = f.pos.x + side * 1.7, ty = Math.max(0, f.pos.y);
+        p.pos.x = H.x0 + (tx - H.x0) * e; p.pos.y = H.y0 + (ty - H.y0) * e; p.pos.z = 0; p.vy = 0; p.onGround = false; p._axHoldT = 0.12; p.iframes = Math.max(p.iframes || 0, 0.2);
+        H.g -= dt; if (H.g <= 0) { H.g = 0.05; try { spawnGhost(p, '#ffffff'); } catch (er) {} }
+        if (k >= 1 || now > ARC.homLock) { ARC.hom = null; try { H.then && H.then(); } catch (er) { console.warn(er); } } }
+      else if (p && ARC.air > 0) { p._axHoldT = 0.12; if (f && (f.onGround || now - ARC.last > 1100)) ARC.air = 0; }   /* hover while the air string runs */
+      if (ARC.chaseUntil && (now > ARC.chaseUntil || !f || f.onGround)) ARC.chaseUntil = 0;
+      if (ARC.spike && f) { if (now > ARC.spikeT) ARC.spike = false; else if (f.onGround && (f.vy || 0) <= 0) { ARC.spike = false; f.vy = BOUNCE_VY; f.onGround = false; f.state = 'hurt'; f.stateT = Math.max(f.stateT || 0, 0.9);   /* the ONE ground bounce */
+          try { floatText(f.center(), 'Bounce!', 'crit'); shockRing(f.pos, '#ffd27a', 3, 0.35); dust(f.pos, 9); game.shake = Math.max(game.shake || 0, 0.35); } catch (er) {} } } }
+    const airRun = !!(ARC.hom || ARC.air > 0 || ARC.chaseUntil > now || ARC.spike);
+    if (!airRun && ARC.chain > 0 && now - ARC.lastHit > WIN * 1000 && now - ARC.last > WIN * 1000) reset();   /* a missed swing / too slow ends the chain */
     if (ARC.want <= 0) return;   /* no auto-repeat: one press = one swing (smash the button for the combo) */ ARC.want -= dt;
     if (swing()) ARC.want = 0; }
   { const _rp = window.readPlayerInput; if (typeof _rp === 'function' && !_rp.__arc) { const w = function () { const r = _rp.apply(this, arguments); try { tick(); } catch (e) { console.warn(e); } return r; }; w.__arc = 1; window.readPlayerInput = w; } }
@@ -47976,7 +48026,7 @@ function playComic(done) {
     dt = Math.min(dt || 0.016, 0.1);
     /* double jump (like the player's double tap up) */
     if (M.onGround) M._dj = 0;
-    else if (!hurt && M.state !== 'attack' && !M._dj && M.vy < 1.5 && Math.random() < L.dj * dt * 3 && M.spend && M.spend(COST.jump)) { M.vy = 11.6; M._dj = 1; M.restT = 0; try { SFX.jump(); } catch (e) {} }
+    else if (!hurt && M.state !== 'attack' && !M._dj && M.vy < 1.5 && Math.random() < L.dj * dt * 3 && M.spend && M.spend(COST.jump)) { M.vy = 12.2; M._dj = 1; M.restT = 0; try { SFX.jump(); } catch (e) {} try { window.axdDJFx(M); } catch (e) {} }
     if (inp.guard || inp.dodge || inp.move >= 0) return;   /* a reaction or a skill was already chosen */
     /* dodge (double tap back) when you start a skill at him */
     const pSkill = P.state === 'attack' && P.action && P.action.m && !P.action.m.arcB && !P.action.m.arcG, ons = pSkill && !S.pa; S.pa = !!pSkill;
@@ -50664,6 +50714,47 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
     else { sc = Math.max(0.62, Math.min(1.2, (H - 120) / 230, W * 0.28 / 240)); sp = Math.max(0.6, Math.min(1.2, (H - 120) / 170, W * 0.17 / 168)); }
     de.style.setProperty('--arcSc', sc.toFixed(3)); de.style.setProperty('--arcSp', sp.toFixed(3)); } catch (e) {} }
   fit(); addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 250)); try { if (window.visualViewport) visualViewport.addEventListener('resize', fit); } catch (e) {}
+})();
+</script>
+<script id="arcade-rules">
+/* ===== ARCADE: (1) every skill is instant (no cast / wind-up time), (2) a CHARGE button: hold it to fill the energy bars =====
+   CHARGE: hold the button (keyboard: K) while standing still on the ground. The energy bars fill at CH_RATE bars per second (0.55 = one bar in about 1.8 s,
+   all four in about 7 s). You cannot move or attack while charging and a hit stops it, so it is a risk. Change CH_RATE to make it faster / slower. */
+(function () {
+  'use strict';
+  if (window.__arcRules) return; window.__arcRules = 1;
+  const CH_RATE = 0.55;
+  const inArcade = () => !!(game.match && (game.match.arc || game.match.axd));
+  const live = () => inArcade() && game.mode === 'battle' && game.player && game.foe;
+
+  /* (1) instant skills: the cast phase is cut down to 0.02 s for every skill of both fighters */
+  { const _cm = window.chargedMove; if (typeof _cm === 'function' && !_cm.__inst) { const w = function () { const r = _cm.apply(this, arguments);
+      try { if (r && !r.arcB && inArcade() && r.castFixed !== 0.02) return Object.assign({}, r, { castFixed:0.02 }); } catch (e) {}
+      return r; }; w.__inst = 1; window.chargedMove = w; } }
+
+  /* (2) charge button */
+  const st = document.createElement('style'); st.textContent = `
+  #arcChg{display:none}
+  body.arc #arcChg{display:flex;position:fixed;z-index:32;border-radius:50%;flex-direction:column;align-items:center;justify-content:center;border:3px solid #fff;color:#fff;font:900 11px/1.05 system-ui;text-align:center;padding:0;touch-action:none;user-select:none;-webkit-user-select:none;
+    background:radial-gradient(circle at 35% 30%,#fff3a0,#f59e0b 70%);box-shadow:0 0 14px 4px #ffd23acc;left:150px;bottom:196px;width:64px;height:64px}
+  body.arc.axd #arcChg{width:calc(64px*var(--arcSp,1));height:calc(64px*var(--arcSp,1));left:calc(14px + env(safe-area-inset-left,0px) + 49px*var(--arcSp,1) + 70px*var(--arcSp,1) + 10px);bottom:calc(14px + env(safe-area-inset-bottom,0px) + 168px*var(--arcSp,1) + 8px);font-size:calc(11px*var(--arcSp,1))}
+  #arcChg .ci{font-size:22px;line-height:1}#arcChg.on{transform:scale(.94);background:radial-gradient(circle at 35% 30%,#fff,#ffd23a 70%);animation:arcChgP .35s ease-in-out infinite alternate}
+  @keyframes arcChgP{to{box-shadow:0 0 26px 10px #ffe680}}`;
+  document.head.appendChild(st);
+  const b = document.createElement('button'); b.id = 'arcChg'; b.type = 'button'; b.setAttribute('aria-label', 'Charge energy'); b.innerHTML = '<span class="ci">⚡</span>CHARGE'; document.body.appendChild(b);
+  const CH = { held:false, t:0, fx:0 };
+  const set = v => { CH.held = v; b.classList.toggle('on', v); };
+  b.addEventListener('pointerdown', e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (er) {} set(true); });
+  const up = () => set(false); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up); b.addEventListener('contextmenu', e => e.preventDefault());
+  addEventListener('keydown', e => { if (e.code === 'KeyK' && !e.repeat && live()) set(true); }); addEventListener('keyup', e => { if (e.code === 'KeyK') set(false); }); addEventListener('blur', up);
+
+  { const _rp = window.readPlayerInput; if (typeof _rp === 'function' && !_rp.__chg) { const w = function () { const inp = _rp.apply(this, arguments), now = performance.now(), dt = Math.min(0.1, (now - (CH.t || now)) / 1000); CH.t = now;
+      try { if (!live()) { if (CH.held) set(false); return inp; }
+        const P = game.player, ok = CH.held && P.hp > 0 && P.onGround && ['idle', 'move', 'charge'].includes(P.state) && !(inp.move >= 0);
+        if (ok) { inp.mx = 0; inp.mz = 0; inp.sx = 0; inp.guard = false; inp.jump = false; if (P.en < 100) inp.recharge = true;   /* the fighter's own charge pose + aura + sound */
+          const E = window.axEnergy; if (E && E.get(P) < 4) { E.add(P, CH_RATE * dt); } else { CH.fx -= dt; if (CH.fx <= 0) { CH.fx = 0.4; try { auraFx(P, (TYPE_COLOR[(P.types || [])[0]] || '#ffd23f'), 0.5, 2.2); } catch (e) {} } } } }
+      catch (e) {}
+      return inp; }; w.__chg = 1; window.readPlayerInput = w; } }
 })();
 </script>
 <script>try { if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }); } catch (e) {}   /* sandboxed previews block navigator.serviceWorker: just skip it */</script>
