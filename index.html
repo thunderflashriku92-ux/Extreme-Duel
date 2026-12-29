@@ -46982,6 +46982,7 @@ function playComic(done) {
        normal / bug / poison / flying: Launcher (sent flying up high) · everything else: Juggle (thrown up high, then a beam of
        its type hits it while it is still in the air). A skill used while the chain is running gets up to +45% power. ===== */
   const FIN_AT = 7, FIN_MAX = 10, WIN = 1.1;
+  const ARC_CHASE_VY = 12.5, ARC_TRIP_VY = 6.5, ARC_TRIP_DOWN = 1.2;   /* launcher: the enemy flies up at 13, you follow at 12.5 (gravity 26) / trip: how high the enemy flips and how long it stays down */
   const ANIMS = [['Strike', 'Attack'], ['Attack', 'Swing'], ['Swing', 'Strike'], ['Kick', 'Attack', 'Strike'], ['Strike', 'Hop', 'Attack'], ['Swing', 'Kick', 'Strike']];
   const OFFS = [0, 0.6, -0.6, 0.3, -0.75, 0.75, -0.3, 0.45];   /* turn of the sprite (about 45 degrees steps) for every swing */
   const BEAM = { fire:'flamethrower', water:'hydropump', electric:'thunderbolt', grass:'solarbeam', ice:'icebeam', psychic:'psychic', dragon:'dragonpulse', ghost:'shadowball', dark:'darkpulse', fairy:'moonblast', fighting:'aurasphere', steel:'flashcannon', poison:'sludgebomb', ground:'earthpower', rock:'powergem', bug:'bugbuzz', flying:'airslash', normal:'hyperbeam' };
@@ -47029,8 +47030,8 @@ function playComic(done) {
     const now = performance.now(); if (now < ARC.lock) return false;
     if (ARC.chain >= FIN_AT) return finish();
     const dy = window.axdY || 0, ax = !!(game.match && game.match.axd); let mv = null;
-    if (ax && dy > 0.6 && p.onGround) mv = strike(p, 4, { name:'Launcher', power:42, knock:2.5, softKnock:false, dash:6, anims:['Hop', 'Attack', 'Strike'], fin:'launch' });   /* up + ATTACK */
-    else if (ax && dy < -0.6) mv = strike(p, 3, { name:'Sweep', power:40, knock:6, softKnock:false, range:3.0, dash:4, anims:['Kick', 'Strike'] });   /* down + ATTACK */
+    if (ax && dy > 0.6 && p.onGround) mv = strike(p, 4, { name:'Launcher', power:42, knock:2.5, softKnock:false, dash:6, anims:['Hop', 'Attack', 'Strike'], fin:'launch', lnc:true });   /* up + ATTACK */
+    else if (ax && dy < -0.6) mv = strike(p, 3, { name:'Sweep', power:40, knock:6, softKnock:false, range:3.0, dash:4, anims:['Kick', 'Strike'], trip:true });   /* down + ATTACK */
     const h = ARC.sw++, ok = cast(p, f, mv || strike(p, h), mv ? 0 : OFFS[h % OFFS.length]);
     if (ok) { ARC.last = now; ARC.pend = now; try { SFX.click(); } catch (e) {} }
     return ok; }
@@ -47063,6 +47064,11 @@ function playComic(done) {
         if (P && game.match && game.match.arc) { if (att === P && def !== P) gain(P, m && m.arcB ? 4 : 8); else if (def === P && att !== P) gain(P, 6); }
         if (mine) {
           if (m.fin === 'launch' || m.fin === 'juggle') { def.vy = m.fin === 'launch' ? 13 : 15; def.onGround = false; def.flying = false; if (def.knock) def.knock.multiplyScalar(m.fin === 'launch' ? 0.5 : 0.2); def.stateT = Math.max(def.stateT || 0, 1.2); floatText(def.center(), m.fin === 'launch' ? 'Launched!' : 'Juggle!', 'crit'); if (m.fin === 'juggle') later(0.55, () => juggleBeam(att, def, 0)); }
+          if (m.lnc) {   /* up + ATTACK: you spring up after the enemy (you could never jump fast enough yourself) so the air combo can go on; the launcher also counts as a chain hit */
+            att.vy = Math.max(att.vy || 0, ARC_CHASE_VY); att.onGround = false; att.flying = false; try { dust(att.pos, 5); } catch (e) {} if (!guarded) bump(); }
+          if (m.trip && !guarded && def.state !== 'faint' && def.hp > 0) {   /* down + ATTACK: the legs are swept out, the enemy flips up a little and falls flat (a knockdown you can follow up) */
+            def.vy = ARC_TRIP_VY; def.onGround = false; def.flying = false; def.launchT = Math.max(def.launchT || 0, 0.8); def.state = 'hurt'; def.stateT = Math.max(def.stateT || 0, ARC_TRIP_DOWN); def.hurtT = Math.max(def.hurtT || 0, 0.6);
+            try { floatText(def.center(), 'Tripped!', 'crit'); dust(def.pos, 7); shockRing(def.pos, '#d8c8a8', 2.2, 0.3); } catch (e) {} }
           if (!m.fin) { ARC.pend = 0; if (guarded) { reset(); floatText(def.center(), 'Blocked', 'weak'); } else { bump(); foeEscape(att, def); } }
         }
       } catch (e) { console.warn(e); }
