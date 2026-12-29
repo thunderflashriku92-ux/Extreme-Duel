@@ -38957,7 +38957,7 @@ const ADV_BGM = { cur:null, a:null, old:[], vol:0.5, bad:{} };
 /* Jingle Bells plays in Tower City and in the buildings around it (Pokémon Center, Pokémart, Training House, Arcade).
    TO REMOVE: set ADV_XMAS_MUSIC to false (the normal town / indoor music comes back). */
 const ADV_XMAS_MUSIC = true;
-function advXmasPlace(m) { if (!ADV_XMAS_MUSIC || !m) return false; const n = String(m.name || '');
+function advXmasPlace(m) { if (!ADV_XMAS_MUSIC || !m || Date.now() >= Date.UTC(2026, 11, 31, 16, 0, 0)) return false;   /* Jingle Bells stops at 00:00 on 1 Jan 2027 (UTC+8), normal town / indoor music returns */ const n = String(m.name || '');
   return m.id === 'mmwipi0mz1' || /^tower city$/i.test(n) || m.id === 'tog_trainhouse' || /training\s*house/i.test(n) || /pok[eé]?\s*mon\s*cent|pok[eé]?\s*mart|pokemart/i.test(n) || (typeof advIsArcadeHouse === 'function' && advIsArcadeHouse(m)); }
 function advBgmWant() { const has = k => ADV_MUSIC[k] && !(ADV_BGM.bad[k] && Date.now() - ADV_BGM.bad[k] < 30000) ? k : null;
   if (ADV.ext) return document.body.classList.contains('in-battle') ? has('battle') : (has('tower') || has('town'));
@@ -40538,6 +40538,7 @@ function advBag(pocket, sel) { const S = ADV.S, tabs = [['all', 'All'], ...ADV_P
     B => { advBagScrBack(pk); B.querySelector('#advBagSort').onchange = e => { ADV.bagSort = e.target.value; advBagScrSave(pk); advBag(pk, sel); };
       B.onclick = e => { const t = e.target.closest('[data-pk],[data-it],[data-u],[data-x]'); if (!t) return; if (t.dataset.x) { ADV.bagScr = null; return advMenu(); }
       if (t.dataset.pk) { SFX.click(); ADV.bagScr = null; return advBag(t.dataset.pk); } advBagScrSave(pk); if (t.dataset.it) { SFX.click(); return advBag(pk, t.dataset.it); } const k = t.dataset.u; if (!k) return;
+      if (k === 'nycharm') return window.advNyDraw(() => advBag(pk, S.bag[k] > 0 ? k : null));
       if (k === 'shinyincense') { if (S.inc > 0) return toast(`Shiny Incense is already active (${S.inc} steps left)`); S.bag[k]--; S.inc = ADV_INC_STEPS; advSave(); try { SFX.unlock ? SFX.unlock() : SFX.click(); } catch (er) {} toast(`✨ Shiny Incense lit! Triple shiny odds for ${ADV_INC_STEPS} steps`); return advBag(pk, S.bag[k] > 0 ? k : null); }
       if (k === 'escaperope') { const rest = advRestMap(); if (!rest) return toast('There is no Ground Floor'); let p = S.reach && S.reach[rest.id];
         if (!p) { let w = null; for (const q of ADV.P.maps.filter(q => q.floor > 0).sort((a, b) => a.floor - b.floor).concat(ADV.P.maps)) { w = q.ev.find(e => e.t === 'warp' && e.to === rest.id); if (w) break; } p = w ? { x:w.tx, y:w.ty } : { x:Math.floor(rest.w / 2), y:Math.floor(rest.h / 2) }; }
@@ -50559,6 +50560,78 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
       catch (e) { if (ADV.panel) draw('<p style="color:#f99;font-size:13px">Couldn\'t reach the Hall of Fame right now. Check your internet connection.</p>'); } })(); };
 })();
 
+</script>
+<script id="newyear">
+/* ===== New Year Event: "Open Draw" (Omikuji fortune) =====
+   Event 00:00 1 Jan 2027 - 23:59 7 Jan 2027 (UTC+8). Earn 🧧 New Year Charms: 1 free every day you log in + 1 per casual duel win in Tower City (max 5 a day).
+   Use a Charm from your Bag to open a draw: a fortune about Relationships, Economy, Social, Work and Society, and sometimes a reward.
+   Rarest reward: Gold Bottle Cap (max 3 per player). TO CHANGE DATES: edit NY_START / NY_END. */
+(function () {
+  const NY = { from:'01-01', to:'01-07', duelCharm:1, duelDay:5, gbcMax:3, rewardChance:0.14 };
+  const md = () => { const d = new Date(), m = d.getMonth() + 1, x = d.getDate(); return (m < 10 ? '0' : '') + m + '-' + (x < 10 ? '0' : '') + x; };
+  /* exact window, same moment for everyone: 00:00 on 1 Jan 2027 to 23:59:59 on 7 Jan 2027, Malaysia time (UTC+8) */
+  const NY_START = Date.UTC(2026, 11, 31, 16, 0, 0), NY_END = Date.UTC(2027, 0, 7, 15, 59, 59);
+  const active = () => { if (window.nyForce) return true; const n = Date.now(); return n >= NY_START && n <= NY_END; };
+  window.nyActive = active;
+  ADV_ITEMS.nycharm = ['New Year Charm', 0];
+  try { ADV_IDESC.nycharm = 'A lucky charm for the New Year Event (Jan 1-7). Use it from your Bag to open a fortune draw: a fortune for Relationships, Economy, Social life, Work and Society, plus a chance at a reward. The rarest prize is a Gold Bottle Cap!'; } catch (e) {}
+  try { ADV_GEM_ICON.nycharm = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="7" y="4" width="18" height="24" rx="3" fill="#dc2626" stroke="#fbbf24" stroke-width="2"/><circle cx="16" cy="14" r="5" fill="none" stroke="#fbbf24" stroke-width="2"/><path d="M16 9v10M11 14h10" stroke="#fbbf24" stroke-width="1.6"/><path d="M13 22h6" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/></svg>'); } catch (e) {}
+  const _bu = window.advBagUsable; window.advBagUsable = k => k === 'nycharm' || _bu(k);
+  const st = () => { const S = ADV.S, d = advDayKey(); S.ny = S.ny || { day:'', duel:0, draws:0, gbc:0, best:0, fortunes:{} }; if (S.ny.dday !== d) { S.ny.dday = d; S.ny.duel = 0; } return S.ny; };
+
+  /* ---- earning ---- */
+  const _dc = window.xmDuelCandy;
+  window.xmDuelCandy = function (e) { const r = _dc ? _dc.apply(this, arguments) : 0;
+    try { if (active() && e && e.prize > 0) { const X = st(); if (X.duel < NY.duelDay) { X.duel += NY.duelCharm; ADV.S.bag.nycharm = (ADV.S.bag.nycharm | 0) + NY.duelCharm; try { toast('🧧 +' + NY.duelCharm + ' New Year Charm'); } catch (er) {} } } } catch (er) {}
+    return r; };
+  setInterval(() => { try { const S = ADV.S; if (!S || !active() || ADV.B || !ADV.onMap) return; const X = st(), d = advDayKey(); if (X.day === d) return; X.day = d; S.bag.nycharm = (S.bag.nycharm | 0) + 1; advSave(); toast('🧧 Happy New Year! Daily gift: New Year Charm ×1 (use it from your Bag)'); try { SFX.win(); } catch (e) {} } catch (e) {} }, 3000);
+
+  /* ---- the fortune ---- */
+  const TIERS = [{ k:'great', w:10, n:'Great Blessing', jp:'大吉', c:'#fbbf24', bg:'linear-gradient(160deg,#7f1d1d,#b45309)', ic:'🌟' }, { k:'good', w:30, n:'Blessing', jp:'吉', c:'#fda4af', bg:'linear-gradient(160deg,#7f1d1d,#be123c)', ic:'🎍' },
+    { k:'mid', w:35, n:'Fair Blessing', jp:'中吉', c:'#fde68a', bg:'linear-gradient(160deg,#78350f,#b45309)', ic:'🎋' }, { k:'small', w:25, n:'Small Blessing', jp:'小吉', c:'#bbf7d0', bg:'linear-gradient(160deg,#14532d,#15803d)', ic:'🍀' }];
+  const TEXT = {
+    rel:['❤️ Relationships', ['A warm message from someone you miss is on its way.', 'Old friends will find their way back to you this year.', 'Your kindness is noticed. Someone close will thank you soon.', 'A new friendship starts with a simple hello.', 'Family and friends will gather and laugh together.', 'Listening more than speaking will bring you closer to someone special.']],
+    eco:['💰 Economy', ['Small savings now grow into something big by summer.', 'A good deal is waiting. Patience will pay off.', 'Money you spend on learning comes back many times.', 'Steady habits bring steady fortune this year.', 'A lucky find is closer than you think.', 'Sharing a little today brings more tomorrow.']],
+    soc:['🤝 Social', ['Your name will be mentioned for something good.', 'A team-up with a friend leads to a fun adventure.', 'People will gladly help you if you ask.', 'An invitation you almost decline turns into a great day.', 'Your laughter is contagious. Spread it around.', 'A rival becomes a respected friend.']],
+    wrk:['🛠️ Work', ['Hard work this month will finally be recognised.', 'A tricky problem has a simple answer. Sleep on it.', 'A new skill you start now becomes your strength.', 'The task you dread goes smoother than expected.', 'A chance to lead appears. Take it.', 'Finishing small steps first opens the biggest door.']],
+    soy:['🌏 Society', ['Your good deeds this year inspire others around you.', 'The community you love grows stronger and kinder.', 'A little helping hand from you will matter a lot to someone.', 'Peaceful days and good weather ahead for your journey.', 'New ideas are welcomed. Share yours.', 'Together, the Tower will see its brightest year yet.']] };
+  const COLORS = ['Red', 'Gold', 'Pink', 'Blue', 'Green', 'White', 'Purple', 'Orange'], DIRS = ['North', 'East', 'South', 'West', 'Northeast', 'Southwest'];
+  const pickW = (arr, f) => { let t = arr.reduce((a, x) => a + f(x), 0), r = Math.random() * t; for (const x of arr) { r -= f(x); if (r < 0) return x; } return arr[0]; };
+  const mintKey = () => { try { return 'mint:' + ADV_MINT_NAT[Math.floor(Math.random() * ADV_MINT_NAT.length)][0]; } catch (e) { return 'rarecandy'; } };
+  const REW = [{ w:30, f:() => { const n = 5000 + Math.floor(Math.random() * 4) * 5000; return { money:n, t:`₽${n.toLocaleString()}` }; } }, { w:22, f:() => ({ it:'rarecandy', n:3, t:'Rare Candy ×3' }) }, { w:12, f:() => ({ it:'ultraball', n:10, t:'Ultra Ball ×10' }) },
+    { w:9, f:() => ({ it:'maxrevive', n:3, t:'Max Revive ×3' }) }, { w:9, f:() => { const k = mintKey(); return { it:k, n:1, t:advItemName(k) }; } }, { w:9, f:() => ({ it:'bottlecap', n:1, t:'Bottle Cap ×1' }) }, { w:6, f:() => ({ it:'abilitycapsule', n:1, t:'Ability Capsule ×1' }) }, { w:3, f:() => ({ it:'goldbottlecap', n:1, t:'Gold Bottle Cap ×1', gold:1 }) }];
+  function draw() { const S = ADV.S, X = st(); let tier = pickW(TIERS, x => x.w), rew = null, gold = false;
+    if (Math.random() < NY.rewardChance + (tier.k === 'great' ? 0.08 : 0)) { let r = pickW(REW, x => x.w).f(); if (r.gold && (X.gbc | 0) >= NY.gbcMax) r = REW[1].f(); rew = r; if (r.gold) { gold = true; tier = TIERS[0]; X.gbc = (X.gbc | 0) + 1; } }
+    if (rew) { if (rew.money) S.money = (S.money | 0) + rew.money; else S.bag[rew.it] = (S.bag[rew.it] | 0) + rew.n; }
+    X.draws++; const ti = TIERS.indexOf(tier); X.best = Math.max(X.best | 0, 4 - ti);
+    const ck = Object.keys(TEXT), cat = ck[Math.floor(Math.random() * ck.length)], T0 = TEXT[cat], lines = [[T0[0], T0[1][Math.floor(Math.random() * T0[1].length)]]];   /* each draw tells ONE fortune: relationship, economy, social, work or society */
+    const lucky = { num:1 + Math.floor(Math.random() * 99), col:COLORS[Math.floor(Math.random() * COLORS.length)], dir:DIRS[Math.floor(Math.random() * DIRS.length)] }; return { tier, rew, gold, lines, lucky }; }
+  const css = '<style>@keyframes nyShake{0%,100%{transform:rotate(0)}15%{transform:rotate(-18deg)}30%{transform:rotate(16deg)}45%{transform:rotate(-14deg)}60%{transform:rotate(12deg)}80%{transform:rotate(-6deg)}}@keyframes nyPop{from{transform:scale(.7);opacity:0}to{transform:scale(1);opacity:1}}.nyc{border-radius:14px;padding:12px;color:#fff;animation:nyPop .4s both;text-align:center}.nyc h2{margin:2px 0;font-size:26px;letter-spacing:2px}.nyl{text-align:left;font-size:13px;margin:6px 0;background:#0003;border-radius:10px;padding:6px 9px}.nyl b{display:block;font-size:12px;opacity:.9}</style>';
+  /* 3 animated fireworks over the screen when the fortune opens */
+  function fireworks(gold) { try { const old = document.getElementById('nyFw'); if (old) old.remove(); const cv = document.createElement('canvas'); cv.id = 'nyFw'; cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483000'; document.body.appendChild(cv);
+    const dpr = Math.min(2, window.devicePixelRatio || 1), W = cv.width = Math.round(innerWidth * dpr), H = cv.height = Math.round(innerHeight * dpr), c = cv.getContext('2d'), pal = gold ? [['#fde68a', '#f59e0b'], ['#fff', '#fbbf24'], ['#fcd34d', '#ef4444']] : [['#fb7185', '#fda4af'], ['#fbbf24', '#fde68a'], ['#60a5fa', '#a5f3fc']];
+    const spots = [[0.22, 0.28, 0], [0.78, 0.22, 0.45], [0.5, 0.4, 0.9]], P = [], rockets = spots.map(([x, y, d], i) => ({ x:x * W, y:y * H, d, i, fired:false })); let t0 = performance.now(), last = t0;
+    const step = now => { const t = (now - t0) / 1000, dt = Math.min(0.05, (now - last) / 1000); last = now; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, W, H); c.globalCompositeOperation = 'lighter';
+      for (const r of rockets) { if (t < r.d) continue; if (t < r.d + 0.35) { const k = (t - r.d) / 0.35, y = H - (H - r.y) * k; c.fillStyle = '#fff'; c.beginPath(); c.arc(r.x, y, 3 * dpr, 0, 6.3); c.fill(); }
+        else if (!r.fired) { r.fired = true; const [a, b] = pal[r.i]; for (let j = 0; j < 70; j++) { const an = j / 70 * 6.283 + Math.random() * 0.1, sp = (90 + Math.random() * 140) * dpr; P.push({ x:r.x, y:r.y, vx:Math.cos(an) * sp, vy:Math.sin(an) * sp, life:0, max:1.1 + Math.random() * 0.6, col:j % 2 ? a : b }); } } }
+      for (const p of P) { p.life += dt; p.vy += 160 * dpr * dt; p.vx *= 0.985; p.x += p.vx * dt; p.y += p.vy * dt; const al = Math.max(0, 1 - p.life / p.max); if (al <= 0) continue; c.globalAlpha = al; c.fillStyle = p.col; c.beginPath(); c.arc(p.x, p.y, (2.4 * al + 0.6) * dpr, 0, 6.3); c.fill(); }
+      c.globalAlpha = 1; if (t < 3.2) requestAnimationFrame(step); else cv.remove(); }; requestAnimationFrame(step); } catch (e) {} }
+  window.advNyDraw = function (back) { const S = ADV.S, n = S.bag.nycharm | 0, X = st(), done = () => { if (typeof back === 'function') back(); else advMenu(); };
+    advPanel(css + `<h3>🧧 New Year Open Draw</h3><div style="text-align:center;padding:8px"><div style="font-size:64px">🎋</div><p style="margin:6px 0">Happy New Year! Shake the box and draw your fortune for the year.</p><p style="font-size:12px;opacity:.75;margin:4px 0">You have <b>${n}</b> New Year Charm${n === 1 ? '' : 's'}. Draws so far: ${X.draws | 0}. One charm per draw.</p>
+      <p style="font-size:12px;opacity:.75;margin:4px 0">Each draw tells one fortune (Relationships, Economy, Social, Work or Society), so draw again for another. Only some draws give a prize, and the rarest is a <b style="color:#fbbf24">Gold Bottle Cap</b>.</p></div>
+      <div class="acts"><button class="ab go" data-d="1" ${n < 1 ? 'disabled' : ''}>🧧 Use 1 Charm</button><button class="ab" data-x="1">Back</button></div>`,
+      B => B.onclick = e => { const t = e.target.closest('button'); if (!t || t.disabled) return; if (t.dataset.x) return done(); if (!t.dataset.d) return;
+        if ((S.bag.nycharm | 0) < 1) return; S.bag.nycharm--; const R = draw(); advSave(); try { SFX.click(); } catch (er) {}
+        advPanel(css + `<h3>🧧 Open Draw</h3><div style="text-align:center;padding:30px 0"><div style="font-size:76px;display:inline-block;animation:nyShake 1.2s ease-in-out">🎋</div><p>Shaking…</p></div>`, null);
+        setTimeout(() => { try { const T = R.tier;
+          advPanel(css + `<div class="nyc" style="background:${T.bg}"><div style="font-size:12px;opacity:.85">YOUR FORTUNE</div><div style="font-size:38px">${T.ic}</div><h2 style="color:${T.c}">${T.jp}</h2><div style="font-weight:800;color:${T.c}">${T.n}</div>
+            ${R.lines.map(([h, tx]) => `<div class="nyl"><b>${h}</b>${esc(tx)}</div>`).join('')}
+            <div style="font-size:12px;opacity:.9;margin:6px 0">Lucky number <b>${R.lucky.num}</b> · Lucky colour <b>${R.lucky.col}</b> · Lucky direction <b>${R.lucky.dir}</b></div>
+            ${R.rew ? `<div style="margin-top:6px;padding:8px;border-radius:10px;background:${R.gold ? 'linear-gradient(90deg,#f59e0b,#fde68a,#f59e0b)' : '#fff2'};color:${R.gold ? '#451a03' : '#fff'};font-weight:800">${R.gold ? '🏆 JACKPOT! ' : '🎁 Prize: '}${esc(R.rew.t)}</div>` : '<div style="font-size:12px;opacity:.8;margin-top:6px">No prize this time. Luck is still on your side!</div>'}</div>
+            <div class="acts"><button class="ab go" data-again="1" ${(S.bag.nycharm | 0) < 1 ? 'disabled' : ''}>Draw again (${S.bag.nycharm | 0} left)</button><button class="ab" data-x="1">Close</button></div>`,
+            B2 => B2.onclick = e2 => { const t2 = e2.target.closest('button'); if (!t2 || t2.disabled) return; if (t2.dataset.x) return done(); if (t2.dataset.again) return window.advNyDraw(back); });
+          fireworks(R.gold); try { R.gold ? SFX.win() : SFX.unlock ? SFX.unlock() : SFX.click(); } catch (er) {} } catch (er) { console.warn(er); done(); } }, 1300); }); };
+})();
 </script>
 <script>try { if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }); } catch (e) {}   /* sandboxed previews block navigator.serviceWorker: just skip it */</script>
 <script id="gm-mode">
