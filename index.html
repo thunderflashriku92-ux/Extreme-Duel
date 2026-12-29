@@ -39098,7 +39098,7 @@ function advTryStep(d) {
   const F = ADV.fol; F.fx = F.x; F.fy = F.y; F.x = ADV.x; F.y = ADV.y; F.dir = F.x > F.fx ? 'r' : F.x < F.fx ? 'l' : F.y < F.fy ? 'u' : 'd';
   ADV.stepN = (ADV.stepN || 0) + 1; ADV.sx = ADV.x; ADV.sy = ADV.y; ADV.x = tx; ADV.y = ty; ADV.moving = 1; ADV.jump = jump; ADV.mt = 0; ADV.dur = jump ? 0.36 : ADV.run ? 0.1 : 0.18; if (!jump && advRiding()) ADV.dur = 0.18 / ADV_MOUNTS[ADV.S.ride.on].sp;
 }
-function advArrive() { advGoal('steps'); { const S = ADV.S; if (S && S.inc > 0 && !--S.inc) toast('✨ Your Shiny Incense burned out'); } try { advEggStep(); } catch (e) {} const e = advEvAt(ADV.m, ADV.x, ADV.y); if (e && e.t === 'hint') advTip('h:' + ADV.m.id + ':' + e.x + ':' + e.y, e.text || '…', true);
+function advArrive() { advGoal('steps'); { const S = ADV.S; if (S && S.inc > 0) { S.inc--; if (S.inc === 0) { const n = (S.bag && S.bag.shinyincense) | 0; toast(`✨ Your Shiny Incense burned out${n ? ' — you have ' + n + ' more in your Bag' : ''}`); try { SFX.lose ? SFX.lose() : SFX.click(); } catch (e) {} ADV.incPuff = 1.2; } else if (S.inc === 50 || S.inc === 10) toast(`✨ Shiny Incense: ${S.inc} steps left`); } } try { advEggStep(); } catch (e) {} const e = advEvAt(ADV.m, ADV.x, ADV.y); if (e && e.t === 'hint') advTip('h:' + ADV.m.id + ':' + e.x + ':' + e.y, e.text || '…', true);
   if (e && e.t === 'warp') { const t = advMapById(e.to); if (t) { if (!!t.indoor !== !!ADV.m.indoor) advSnd('door'); advTeleport(t, e.tx, e.ty); return; } }
   advSeeStairs(); advSpot(); advKcCheck(); }
 /* ---------- Tower of Gods: floors, rest area, sealed stairs, Rotom Elevator ---------- */
@@ -40723,7 +40723,8 @@ function advPC(fromPhone) { const S = ADV.S; if (fromPhone !== undefined) ADV.pc
       else if (t.dataset.b != null) { if (sel) { const q = S.box[+t.dataset.b]; if (q) { if (sel.has(q)) sel.delete(q); else sel.add(q); } return advPC(); } return advPcMon(+t.dataset.b); }   /* tap a stored Pokémon: take it, or move it to any box */
       advSave(); advPC(); }; }); }
 /* PC "Sort boxes": pick a kind (Shiny, Legendary, Mythical, Alpha, Totem, Perfect IVs) and a box; that box then holds ONLY that kind (others swap out to wherever the matches were) */
-const ADV_PC_FILTERS = [['sh', '✨ Shiny', p => !!p.sh], ['lg', '🐉 Legendary', p => ROSTER[p.id] && ROSTER[p.id].group === 'legendary'], ['my', '🌟 Mythical', p => ROSTER[p.id] && ROSTER[p.id].group === 'mythical'],
+const ADV_UB = new Set(['nihilego', 'buzzwole', 'pheromosa', 'xurkitree', 'celesteela', 'kartana', 'guzzlord', 'poipole', 'naganadel', 'stakataka', 'blacephalon']);   /* Ultra Beasts */
+const ADV_PC_FILTERS = [['sh', '✨ Shiny', p => !!p.sh], ['lg', '🐉 Legendary', p => ROSTER[p.id] && ROSTER[p.id].group === 'legendary' && !ADV_UB.has(p.id)], ['ub', '👽 Ultra Beast', p => ADV_UB.has(p.id)], ['my', '🌟 Mythical', p => ROSTER[p.id] && ROSTER[p.id].group === 'mythical'],
   ['al', '👑 Alpha', p => !!p.al], ['to', '🛡️ Totem', p => !!p.tot], ['iv', '💎 Perfect IVs', p => !!p.iv && ADV_STATS.every(q => p.iv[q] >= 31)]];
 function advPcSort(fk, back) { const S = ADV.S; try { advPcStop(); } catch (e) {} const nb = advBoxCount();
   if (!fk) { advPanel(`<h3>🧹 Sort boxes</h3><p style="font-size:12px;color:#aaa;margin:0 0 8px">Pick what you want kept together. Next you choose the box: it will hold only that kind, and everything else in it is swapped out.</p><div class="agrid">${ADV_PC_FILTERS.map(([k, n, f]) => `<button data-f="${k}">${n}<br><small>${S.box.filter(f).length} in PC</small></button>`).join('')}</div><div class="acts"><button class="ab go" data-x="1">Back to PC</button></div>`,
@@ -42261,7 +42262,18 @@ function advTagPt(s, scr, dpr, x, y, z) {
   const g = s.g.position;
   if (advIs2D()) { if (s.headY == null) return scr(x, y, z); return { x:scr(g.x, 0, g.z).x, y:s.headY - 4 * dpr }; }
   const a = scr(g.x, g.y + s.mesh.geometry.parameters.height * s.mesh.scale.y + 0.1, g.z); return { x:a.x, y:a.y - 4 * dpr }; }
+/* Shiny Incense: pink smoke swirling round you (like Pokémon GO) + a step counter next to your money; a last puff when it ends */
+function advIncSmoke(ctx, scr, dpr) { const S = ADV.S, on = S && S.inc > 0, puff = ADV.incPuff > 0; if (!on && !puff) return; const T = ADV.time || 0, P = ADV.incP = ADV.incP || Array.from({ length:16 }, (_, i) => ({ ph:i / 16, sp:0.55 + (i % 5) * 0.09, r:0.45 + (i % 4) * 0.12, s:0.8 + (i % 3) * 0.25 }));
+  const base = advTagPt(A3.me, scr, dpr, ADV.px + 0.5, 0.15, ADV.py + 0.55), top = advTagPt(A3.me, scr, dpr, ADV.px + 0.5, 1.5, ADV.py + 0.55), H = Math.max(30 * dpr, base.y - top.y), k = puff && !on ? Math.max(0, ADV.incPuff / 1.2) : 1;
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const p of P) { const u = (T * 0.32 * p.sp + p.ph) % 1, a = T * 1.8 * p.sp + p.ph * 6.28, rad = H * (0.3 + p.r * 0.55) * (0.6 + 0.4 * Math.sin(u * 3.14)), x = base.x + Math.cos(a) * rad, y = base.y - u * H * 1.25 + Math.sin(a) * rad * 0.28, R = H * 0.2 * p.s * (0.6 + u * 0.7), al = Math.sin(u * 3.14) * 0.55 * k;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, R); g.addColorStop(0, `rgba(255,170,225,${al})`); g.addColorStop(0.55, `rgba(240,110,200,${al * 0.55})`); g.addColorStop(1, 'rgba(240,110,200,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, 6.2832); ctx.fill(); }
+  ctx.restore(); if (!on) ADV.incPuff = Math.max(0, ADV.incPuff - 0.016); }
+function advIncBadge() { const S = ADV.S, m = $('#advMoney'); if (!m || !m.parentNode) return; let b = document.getElementById('advIncB'); const n = S && S.inc > 0 ? S.inc : 0;
+  if (!n) { if (b) b.style.display = 'none'; return; } if (!b) { b = document.createElement('span'); b.id = 'advIncB'; b.style.cssText = 'margin-left:8px;padding:1px 7px;border-radius:10px;background:#d946a8;color:#fff;font-size:.8em;font-weight:800;white-space:nowrap;box-shadow:0 0 8px #f472b6aa'; m.parentNode.insertBefore(b, m.nextSibling); }
+  b.style.display = ''; const tx = '✨ ' + n; if (b.textContent !== tx) b.textContent = tx; b.style.background = n <= 30 ? '#ef4444' : '#d946a8'; }
 function advVipSelf(ctx, scr, dpr) {   /* your own aura (anywhere in the Tower) and your own name plate (in Tower City) */
+  try { advIncSmoke(ctx, scr, dpr); advIncBadge(); } catch (e) {}
   if (ADV.B || !ADV.S) return; const vip = advVip(), np = advMyPlate(), ti = advMyTitle(); 
   if (vip) advVipAura(ctx, scr, ADV.px, ADV.py, dpr, advVipFx(), A3.me);
   if (advInHub()) { const q = advTagPt(A3.me, scr, dpr, ADV.px + 0.5, 1.3, ADV.py + 0.55), nm = ADV.S.name || prof.name || 'Trainer', sub = ti ? advTitleText(ti) : '🗼 Floor ' + (ADV.S.top || 0);
@@ -46121,7 +46133,7 @@ function playComic(done) {
       const e = document.getElementById('rkPlace'); if (e && R.place) e.textContent = '#' + fmt(R.place); const f = document.getElementById('rkTotal'); if (f) f.textContent = R.place ? `place ${fmt(R.place)} of ${fmt(R.total)} on the ladder` : ''; try { advHubPf(); } catch (e2) {} } } catch (e) {} }
 
   /* ---------- Pokémon snapshots ---------- */
-  const eligible = id => !!ROSTER[id] && (LG ? !!isLegend(id) : !isLegend(id));
+  const eligible = id => !!ROSTER[id] && (LG ? !!isLegend(id) && !ADV_UB.has(id) : (!isLegend(id) || ADV_UB.has(id)));   /* Ultra Beasts count as normal Pokémon on the ladders */
   function setOf(m) { let s = (m.set || []).filter(k => MOVES[k]).slice(0, 4); if (s.length < 4) { try { for (const k of advBestSet(m.id)) if (s.length < 4 && MOVES[k] && !s.includes(k)) s.push(k); } catch (e) {} } if (!s.length) s = (ROSTER[m.id].moves || []).filter(k => MOVES[k]).slice(0, 4); return s; }
   function snap(m) { m = advFix(m); let ab = ''; try { ab = advAbOf(m) || ''; } catch (e) {}
     return { id:m.id, lv:m.lv | 0, iv:ADV_STATS.map(k => clamp(m.iv[k] | 0, 0, 31)), ev:ADV_STATS.map(k => clamp(m.ev[k] | 0, 0, 252)), nat:clamp(m.nat | 0, 0, 24), g:/^[FMNfmn]$/.test(m.g) ? m.g : '', ab, sh:m.sh ? 1 : 0, set:setOf(m) }; }
