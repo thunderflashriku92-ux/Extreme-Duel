@@ -46691,7 +46691,7 @@ function playComic(done) {
       const x = clampV((inp.sx || 0) + (PAD.r ? 1 : 0) - (PAD.l ? 1 : 0), -1, 1), y = Math.max((inp.sy || 0) + (PAD.u ? 1 : 0) - (PAD.d ? 1 : 0), ST.kHeld ? 1 : 0);
       inp.mx = x; inp.mz = 0; inp.sx = x; inp.sy = 0;
       const up = y > 0.6, upE = up && !ST.up; if (up) { inp.jumpHeld = true; if (!ST.up) inp.jump = true; } ST.up = up;
-      { const A = window.__arcTest && window.__arcTest.ARC; window.axdY = y; if (y < -0.6 && !(A && (A.held || A.want > 0))) inp.guard = true; }   /* down + ATTACK = low sweep, so it does not guard */
+      { const A = window.__arcTest && window.__arcTest.ARC; window.axdY = y; window.axdX = x; if (y < -0.6 && !(A && (A.held || A.want > 0))) inp.guard = true; }   /* down + ATTACK = low sweep, so it does not guard */
       /* double tap forward = sprint, double tap back = dash back, double tap up = double jump */
       { const now = performance.now(), fwd = Math.sign(F.pos.x - P.pos.x) || 1, dn = x > 0.5 ? 1 : x < -0.5 ? -1 : 0;
         if (dn !== ST.dir) { ST.sprint = false;
@@ -46982,7 +46982,7 @@ function playComic(done) {
        normal / bug / poison / flying: Launcher (sent flying up high) · everything else: Juggle (thrown up high, then a beam of
        its type hits it while it is still in the air). A skill used while the chain is running gets up to +45% power. ===== */
   const FIN_AT = 7, FIN_MAX = 10, WIN = 1.1;
-  const ARC_CHASE_VY = 12.5, ARC_TRIP_VY = 6.5, ARC_TRIP_DOWN = 1.2;   /* launcher: the enemy flies up at 13, you follow at 12.5 (gravity 26) / trip: how high the enemy flips and how long it stays down */
+  const ARC_PUSH = 8, ARC_BLOCK_PUSH = 4.5, ARC_ENDER_KB = 22, ARC_CHASE_VY = 12.5, ARC_TRIP_VY = 6.5, ARC_TRIP_DOWN = 1.2;   /* launcher: the enemy flies up at 13, you follow at 12.5 (gravity 26) / trip: how high the enemy flips and how long it stays down */
   const ANIMS = [['Strike', 'Attack'], ['Attack', 'Swing'], ['Swing', 'Strike'], ['Kick', 'Attack', 'Strike'], ['Strike', 'Hop', 'Attack'], ['Swing', 'Kick', 'Strike']];
   const OFFS = [0, 0.6, -0.6, 0.3, -0.75, 0.75, -0.3, 0.45];   /* turn of the sprite (about 45 degrees steps) for every swing */
   const BEAM = { fire:'flamethrower', water:'hydropump', electric:'thunderbolt', grass:'solarbeam', ice:'icebeam', psychic:'psychic', dragon:'dragonpulse', ghost:'shadowball', dark:'darkpulse', fairy:'moonblast', fighting:'aurasphere', steel:'flashcannon', poison:'sludgebomb', ground:'earthpower', rock:'powergem', bug:'bugbuzz', flying:'airslash', normal:'hyperbeam' };
@@ -47031,9 +47031,11 @@ function playComic(done) {
     if (ARC.chain >= FIN_AT) return finish();
     const dy = window.axdY || 0, ax = !!(game.match && game.match.axd); let mv = null;
     if (ax && dy > 0.6 && p.onGround) mv = strike(p, 4, { name:'Launcher', power:42, knock:2.5, softKnock:false, dash:6, anims:['Hop', 'Attack', 'Strike'], fin:'launch', lnc:true });   /* up + ATTACK */
+    const fwdDir = Math.sign(f.pos.x - p.pos.x) || 1, fwd = ax && Math.abs(dy) < 0.6 && (window.axdX || 0) * fwdDir > 0.6;   /* stick toward the enemy + ATTACK */
+    if (fwd && !mv) { const ch = Math.min(ARC.chain, 8); mv = strike(p, 4, { name:'Final Hit', power:44 + ch * 5, knock:14, softKnock:false, range:3.0, dash:7, anims:['Strike', 'Attack', 'Kick'], fin:'knock', ender:true }); }   /* forward + ATTACK: a heavy last hit that sends the enemy flying back and ENDS the combo (more power the longer the chain) */
     else if (ax && dy < -0.6) mv = strike(p, 3, { name:'Sweep', power:40, knock:6, softKnock:false, range:3.0, dash:4, anims:['Kick', 'Strike'], trip:true });   /* down + ATTACK */
     const h = ARC.sw++, ok = cast(p, f, mv || strike(p, h), mv ? 0 : OFFS[h % OFFS.length]);
-    if (ok) { ARC.last = now; ARC.pend = now; try { SFX.click(); } catch (e) {} }
+    if (ok) { ARC.last = now; ARC.pend = now; try { SFX.click(); } catch (e) {} if (mv && mv.ender) { reset(); ARC.lock = now + 550; } }   /* the combo is over: a short recovery before the next string */
     return ok; }
 
   /* ===== the mega stone gauge: fills while you fight (hits you land / take) and is always full once you have lost half your HP.
@@ -47062,10 +47064,16 @@ function playComic(done) {
       const r = mine ? _ah.call(this, att, def, m, Object.assign({}, o, { noCombo:true })) : _ah.apply(this, arguments);
       try {
         if (P && game.match && game.match.arc) { if (att === P && def !== P) gain(P, m && m.arcB ? 4 : 8); else if (def === P && att !== P) gain(P, 6); }
+        if (m && m.arcB && !m.fin && def && att && def.hp > 0 && def !== att) {   /* PUSHBACK, like other fighting games: every basic hit shoves the enemy back (fast at first, then it slows down); a blocked hit shoves it back less */
+          const dir = Math.sign(def.pos.x - att.pos.x) || 1, blk = def.state === 'guard', k = blk ? ARC_BLOCK_PUSH : ARC_PUSH * (1 + Math.min(ARC.chain, 6) * 0.04);
+          if (def.knock && (blk || def.state === 'hurt') && !def.launchT) def.knock.set(dir * Math.max(Math.abs(def.knock.x || 0), k), 0); }
         if (mine) {
           if (m.fin === 'launch' || m.fin === 'juggle') { def.vy = m.fin === 'launch' ? 13 : 15; def.onGround = false; def.flying = false; if (def.knock) def.knock.multiplyScalar(m.fin === 'launch' ? 0.5 : 0.2); def.stateT = Math.max(def.stateT || 0, 1.2); floatText(def.center(), m.fin === 'launch' ? 'Launched!' : 'Juggle!', 'crit'); if (m.fin === 'juggle') later(0.55, () => juggleBeam(att, def, 0)); }
           if (m.lnc) {   /* up + ATTACK: you spring up after the enemy (you could never jump fast enough yourself) so the air combo can go on; the launcher also counts as a chain hit */
             att.vy = Math.max(att.vy || 0, ARC_CHASE_VY); att.onGround = false; att.flying = false; try { dust(att.pos, 5); } catch (e) {} if (!guarded) bump(); }
+          if (m.ender && !guarded && def.state !== 'faint' && def.hp > 0) {   /* FINAL HIT: sent flying away from you, no juggling right after */
+            const dir = Math.sign(def.pos.x - att.pos.x) || 1; if (def.knock) def.knock.set(dir * ARC_ENDER_KB, 0); def.vy = Math.max(def.vy || 0, 3); def.onGround = false; def.launchT = Math.max(def.launchT || 0, 0.7); def.state = 'hurt'; def.stateT = Math.max(def.stateT || 0, 0.9); def.hurtT = Math.max(def.hurtT || 0, 0.6); def.iframes = Math.max(def.iframes || 0, 0.9);
+            try { floatText(def.center(), 'Final Hit!', 'crit'); dust(def.pos, 8); shockRing(def.pos, '#ffd27a', 2.6, 0.3); game.shake = Math.max(game.shake || 0, 0.3); } catch (e) {} }
           if (m.trip && !guarded && def.state !== 'faint' && def.hp > 0) {   /* down + ATTACK: the legs are swept out, the enemy flips up a little and falls flat (a knockdown you can follow up) */
             def.vy = ARC_TRIP_VY; def.onGround = false; def.flying = false; def.launchT = Math.max(def.launchT || 0, 0.8); def.state = 'hurt'; def.stateT = Math.max(def.stateT || 0, ARC_TRIP_DOWN); def.hurtT = Math.max(def.hurtT || 0, 0.6);
             try { floatText(def.center(), 'Tripped!', 'crit'); dust(def.pos, 7); shockRing(def.pos, '#d8c8a8', 2.2, 0.3); } catch (e) {} }
