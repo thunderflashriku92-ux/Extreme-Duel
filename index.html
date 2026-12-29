@@ -38723,7 +38723,7 @@ function advRideMenu() { const R = advRideState(), vip = advVip(), fmt = s => `$
 const ADV_BIOMES = { meadow:{ n:'Breezy Meadow', ic:'🌾', wx:'pollen' }, forest:{ n:'Silent Forest', ic:'🌲', wx:'leaves' }, cave:{ n:'Echo Cave', ic:'🪨', wx:'dust' }, garden:{ n:'Fairy Garden', ic:'🌸', wx:'petals' },
   snow:{ n:'Frostbite Field', ic:'❄️', wx:'snow' }, ruins:{ n:'Haunted Ruins', ic:'👻', wx:'wisps' }, volcano:{ n:'Magma Peak', ic:'🌋', wx:'embers' }, swamp:{ n:'Murky Swamp', ic:'🐸', wx:'rain' },
   desert:{ n:'Scorching Desert', ic:'🏜️', wx:'sand' }, sky:{ n:'Sky Arena', ic:'☁️', wx:'wind' }, plant:{ n:'Thunder Plant', ic:'⚡', wx:'sparks' }, sea:{ n:'Tidal Sea', ic:'🌊', wx:'spray' } };
-function advBiome(m) { if (!m) return null; if (m.rest || m.floor == null || m.floor <= 0) return m.indoor ? 'indoor' : 'town'; for (const k in ADV_BIOMES) if (m.name.startsWith(ADV_BIOMES[k].n)) return k; return null; }
+function advBiome(m) { if (!m) return null; if (m.rest || m.floor == null || m.floor <= 0) return m.indoor ? 'indoor' : 'town'; for (const k in ADV_BIOMES) if (m.name.startsWith(ADV_BIOMES[k].n)) return k; for (const k in ADV_BIOMES) if (String(m.name).includes(ADV_BIOMES[k].n)) return k; return null; }
 function advWxKind(m) { if (advSnowTown(m)) return 'snow'; const b = ADV_BIOMES[advBiome(m)]; if (!b || m.indoor) return null; if (b.wx === 'leaves' || m.season) { const se = m.season || (m.name.match(/Spring|Summer|Autumn|Winter/) || [])[0]; return se === 'Winter' ? 'snow' : se === 'Spring' ? 'petals' : se === 'Summer' ? 'pollen' : 'leaves'; } return b.wx; }
 const ADV_WX = { pts:[], kind:null };
 /* battle weather you can see: rain streaks, hail, a sandstorm or sun glare drawn over the 3D arena */
@@ -38971,7 +38971,9 @@ function advBgmWant() { const has = k => ADV_MUSIC[k] && !(ADV_BGM.bad[k] && Dat
   if (advRiding() && has('ride')) return 'ride';
   if (m.floor > 0 && !m.midTo && S.leg && S.leg[m.floor] && !advLegClear(m.floor) && has('legend')) return 'legend';
   if (/^(Tower City|T\.O\.G)/i.test(m.name || '') && has('tower')) return 'tower';
-  const b = m.rest ? (m.indoor ? 'indoor' : 'town') : advBiome(m); return ADV_MUS_FOR[b] ? has(ADV_MUS_FOR[b]) : null; }
+  const b = m.rest ? (m.indoor ? 'indoor' : 'town') : advBiome(m); const w = ADV_MUS_FOR[b] ? has(ADV_MUS_FOR[b]) : null; if (w || m.rest || !(m.floor > 0)) return w;
+  /* a floor whose map name matches no biome (or whose track failed to load) still gets music: pick a track by floor number */
+  const cyc = ['meadow', 'forest', 'cave', 'garden', 'snow', 'ruins', 'volcano', 'swamp', 'desert', 'sky', 'plant', 'sea']; return has(cyc[m.floor % cyc.length]) || has('tower') || has('forest') || has('meadow') || has('town'); }
 function advBgmTick(dt) { const on = SFX.musicOn !== false, want = on ? advBgmWant() : null, B = ADV_BGM;
   if (want !== B.cur) { if (B.a) B.old.push(B.a); B.a = null; B.cur = want;
     if (want) { const a = new Audio(ADV_MUSIC[want]), k = want; a.onerror = () => { if (a.dead || B.a !== a) return; const u = ADV_MUSIC[k]; if (typeof u === 'string' && u.startsWith('music/') && !a.alt) { a.alt = 1; a.src = u.slice(6); a.play().catch(() => {}); return; } B.bad[k] = Date.now(); if (B.cur === k) B.cur = '?'; }; a.loop = true; a.volume = 0; a.play().catch(() => {}); B.a = a; } }
