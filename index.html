@@ -50961,5 +50961,56 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
   window.__afxTest = { arcHit, AFX, TX };
 })();
 </script>
+<script id="arcade-restart">
+/* ===== ARCADE team fights: when a Pokémon is knocked out and the next one comes in, the fight PAUSES, both fighters go back to their
+   starting line (the new Pokémon in place of the old), and the 3-2-1 countdown runs again before the fight resumes.
+   Also: the camera sits higher so the ground line is lower on the screen (more room above for jumps and skills). ===== */
+(function () {
+  if (window.__axr) return; window.__axr = 1;
+  const GROUND_DROP = 0.30;   /* how far the ground moves down: 30% of the room that was left below it */
+  const START_X = 4;          /* team fights start at -4 / +4 (same as the first round) */
+  const AXR = { pend:false, busy:false, iv:0 };
+  const isTeam = () => !!(game.match && game.match.axd && game.match.size > 1);
+  const faceX = (a, b) => { a.facing = Math.atan2(b.pos.x - a.pos.x, 0.0001); };
+
+  { const _as = window.afterFaintSendNext; if (typeof _as === 'function' && !_as.__axr) {
+      const w = function (def) { const r = _as.apply(this, arguments); try { if (r && isTeam()) AXR.pend = true; } catch (e) {} return r; };
+      w.__axr = 1; window.afterFaintSendNext = w; } }
+  { const _ls = window.lockSwitchCine; if (typeof _ls === 'function' && !_ls.__axr) {
+      const w = function (on) { const r = _ls.apply(this, arguments); try { if (!on && AXR.pend) { AXR.pend = false; setTimeout(restart, 500); } } catch (e) {} return r; };
+      w.__axr = 1; window.lockSwitchCine = w; } }
+
+  function place(p, f) {
+    for (const [F, x] of [[p, -START_X], [f, START_X]]) {
+      if (!F) continue; F.pos.set(x, 0, 0); F.vy = 0; F.onGround = true; F.flying = false; F.hidden = false; F.launchT = 0; F.slammed = false;
+      try { F.vel.set(0, 0); } catch (e) {} try { if (F.knock) F.knock.set(0, 0); } catch (e) {}
+      try { F.clearAction(); F.tele.hide(); } catch (e) {}
+      if (F.state !== 'faint') { F.state = 'idle'; F.stateT = 0; } }
+    faceX(p, f); faceX(f, p);
+    try { for (const pr of (game.projs || [])) if (typeof pr.life === 'number') pr.life = Math.min(pr.life, 0.001); } catch (e) {}
+    try { cam.snap = true; } catch (e) {} }
+
+  function restart() {
+    if (AXR.busy || !isTeam() || game.mode !== 'battle') return;
+    const p = game.player, f = game.foe; if (!p || !f || p.state === 'faint' || f.state === 'faint') return;
+    AXR.busy = true; const tl = game.timeLeft;
+    const hold = () => { game.hitstop = Math.max(game.hitstop || 0, 1); game.timeLeft = tl; };   /* the battle is frozen (and the clock stopped) until FIGHT */
+    hold(); place(p, f); AXR.iv = setInterval(hold, 40);
+    const step = n => {
+      if (!isTeam()) { clearInterval(AXR.iv); AXR.busy = false; return; }
+      if (n < 3) { try { banner(String(3 - n), n === 2 ? '#ff5a52' : '#ffffff', 0.9); SFX.tick(n); } catch (e) {} setTimeout(() => step(n + 1), 800); }
+      else { clearInterval(AXR.iv); game.hitstop = 0; game.timeLeft = tl; AXR.busy = false; try { place(p, f); banner('Fight!', '#ffcf4a', 0.9); SFX.fight(); kick(0.25, 3, 0.6); } catch (e) {} } };
+    try { banner('Next up!', '#ffd54a', 0.7); } catch (e) {}
+    setTimeout(() => step(0), 700); }
+
+  /* ground lower on screen: shift the whole camera up (same angle), by a share of the room that was below the ground */
+  { const _ac = window.axdCamera; if (typeof _ac === 'function' && !_ac.__axr) {
+      const w = function (dt, p, f) { const r = _ac.apply(this, arguments);
+        try { const U = window.__ultCam; if (!(U && performance.now() < U.until) && game.mode !== 'ko') { const th = Math.tan(camera.fov * Math.PI / 360), H2 = Math.abs(camera.position.z) * th; camera.position.y += Math.max(0, GROUND_DROP * (H2 - 1.2)); } } catch (e) {}
+        return r; };
+      w.__axr = 1; window.axdCamera = w; } }
+  window.__axrTest = { restart, place, AXR };
+})();
+</script>
 </body>
 </html>
