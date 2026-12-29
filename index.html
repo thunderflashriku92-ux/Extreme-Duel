@@ -40513,7 +40513,7 @@ function advTrainHouse(P) { try { if (!P || !P.maps || P.maps.some(m => m.id ===
   const city = P.maps.find(m => m.id === 'mmwipi0mz1') || P.maps.find(m => /^tower city$/i.test(m.name || '')); if (!city || !(city.pr || []).some(r => r[1] === 35 && r[2] === 23) || (city.ev || []).some(e => e.x === 36 && e.y === 23)) return P;
   const h = JSON.parse(JSON.stringify(ADV_TRAINHOUSE)); h.ev[0].to = city.id; P.maps.push(h); city.ev.push({ t:'warp', x:36, y:23, to:h.id, tx:5, ty:7 }); if (city.c) city.c[23 * city.w + 36] = 0; } catch (e) {} return P; }
 const advTrainBan = k => !!ADV_BOXES[k] || /^(mega|z):/.test(k) || /^(megabox|zbox|zcrystalbox)/.test(k) || k === 'dmax';   /* the Training Shop never sells Mega Stones, Z-Crystals, Optional / Random boxes or the Gold Bottle Cap */
-const advTrainStock = () => [...ADV_MINT_NAT.map(([k]) => 'mint:' + k), ...Object.keys(ADV_POWER), 'evreset', 'bottlecap', 'rarecandy', 'abilitycapsule', 'shinyincense', 'goldbottlecap'].filter(k => (ADV_ITEMS[k] || ITEMS[k]) && !advTrainBan(k));   /* the regular held items (Leftovers, Choice Band...) are sold in the Poké Marts only */
+const advTrainStock = () => [...ADV_MINT_NAT.map(([k]) => 'mint:' + k), ...Object.keys(ADV_POWER), 'evreset', 'bottlecap', 'rarecandy', 'abilitycapsule', 'goldbottlecap'].filter(k => (ADV_ITEMS[k] || ITEMS[k]) && !advTrainBan(k));   /* the regular held items (Leftovers, Choice Band...) are sold in the Poké Marts only */
 function advBagUsable(k) { return k === 'chipset' || !!ADV_BOXES[k] || k === 'rarecandy' || advRareItem(k) || k === 'abilitycapsule' || k === 'evreset' || ADV_HEAL[k] != null || ADV_REV[k] != null || k === 'escaperope' || !!advTmMove(k) || advIsHeld(k); }
 const ADV_POCKET_IC = { all:'🧳', medicine:'💊', items:'🧰', balls:'🔴', tms:'💿', held:'💎', berries:'🍓', key:'🔑' };
 const ADV_SORTS = [['def', 'Default'], ['name', 'Name A–Z'], ['count', 'Most first'], ['use', 'Usable first']];
@@ -40777,7 +40777,7 @@ function advMartInfo(k, sell) { try { const nm = advItemName(k); let d = advMart
     const price = advPrice(k); o.innerHTML = `<div style="background:#1d1b38;color:#eee;border:2px solid #6d8cff;border-radius:14px;padding:14px 16px;width:min(380px,100%);max-height:88dvh;overflow:auto;font-size:14px;line-height:1.5"><div style="display:flex;gap:10px;align-items:center;margin-bottom:8px"><div style="width:44px;height:44px;border-radius:10px;background:#0d0c20;display:flex;align-items:center;justify-content:center">${advIcon(k)}</div><div><b style="font-size:16px">${esc(nm)}</b><div style="color:#ffd76a;font-size:13px">${sell ? 'Sells for ₽' + advMartSellPrice(k).toLocaleString() : 'Costs ₽' + price.toLocaleString()}${(ADV.S.bag[k] | 0) ? ' · 🎒 ×' + (ADV.S.bag[k] | 0) : ''}</div></div></div><p style="margin:0 0 6px">${esc(d || 'No extra description for this item.')}</p>${ex.map(x => `<p style="margin:0 0 6px;color:#9fe3ff">${esc(x)}</p>`).join('')}<div style="text-align:right;margin-top:8px"><button type="button" style="padding:8px 18px;border-radius:9px;border:0;background:#3b82f6;color:#fff;font:800 14px system-ui">OK</button></div></div>`;
     o.onclick = e => { if (e.target === o || e.target.tagName === 'BUTTON') o.remove(); }; document.body.appendChild(o); } catch (e) { console.warn(e); } }
 function advMart(list, mode, lim) { const S = ADV.S; lim = lim || null; list = [...new Set(list)];
-  const wkey = () => { const t = new Date(Date.now() + 8 * 36e5), d = t.getUTCDay() || 7; return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - d + 1)).toISOString().slice(0, 10); }, WKL = ADV.m && ADV.m.id === 'tog_trainhouse' ? { goldbottlecap: 1, bottlecap: 5 } : {}, wused = k => { const w = S.weekBuy; return w && w.wk === wkey() ? (w[k] | 0) : 0; }, wleft = k => WKL[k] != null ? Math.max(0, WKL[k] - wused(k)) : Infinity;   /* weekly limits (Mon-Sun, UTC+8) in the Training Shop: Gold Bottle Cap 1 a week, Bottle Cap 5 a week */
+  const wkey = () => { const t = new Date(Date.now() + 8 * 36e5), d = t.getUTCDay() || 7; return new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() - d + 1)).toISOString().slice(0, 10); }, WKL = ADV.m && ADV.m.id === 'tog_trainhouse' ? { goldbottlecap: 1, bottlecap: 5 } : (lim && lim.wk) || {}, wused = k => { const w = S.weekBuy; return w && w.wk === wkey() ? (w[k] | 0) : 0; }, wleft = k => WKL[k] != null ? Math.max(0, WKL[k] - wused(k)) : Infinity;   /* weekly limits (Mon-Sun, UTC+8) in the Training Shop: Gold Bottle Cap 1 a week, Bottle Cap 5 a week */
   const lused = k => { const d = S.dayBuy; return d && d.day === advDayKey() ? (d[k] | 0) : 0; }, lleft = k => Math.min(lim && lim[k] != null ? Math.max(0, lim[k] - lused(k)) : Infinity, wleft(k));   /* daily purchase limits (VIP Shop) */
   if (ADV.m && ADV.m.id === 'tog_trainhouse') list = list.filter(k => !advTrainBan(k) && !(typeof REGULAR !== 'undefined' && REGULAR.includes(k)));
   list = list.filter(k => k !== 'revive' && k !== 'maxrevive' && (ADV_ITEMS[k] || (typeof ITEMS !== 'undefined' && ITEMS[k])));
@@ -41769,9 +41769,9 @@ function advBoxOpen(box, pk, sel) { const S = ADV.S, B = ADV_BOXES[box]; if (!B 
         if (t.dataset.t && sel) { if (!advBoxGive(box, sel)) return advBag(pk); toast(`🎁 Got ${advBoxLabel(sel)}!`); advBoxOpen.q = ''; return advBag(pk, S.bag[box] > 0 ? box : null); } }; }); }
 const advRareItem = k => k === 'bottlecap' || k === 'goldbottlecap' || k === 'shinyincense' || /^mint:/.test(k);
 function advRareDrop(src) { const r = Math.random(), q = Math.random(), mint = () => 'mint:' + ADV_MINT_NAT[Math.floor(Math.random() * ADV_MINT_NAT.length)][0]; let k = null;
-  if (src === 'totem') k = r < 0.1 ? 'goldbottlecap' : r < 0.5 ? 'bottlecap' : r < 0.85 ? mint() : 'shinyincense';
-  else if (src === 'alpha') { if (r < 0.4) k = q < 0.4 ? 'bottlecap' : q < 0.8 ? mint() : 'shinyincense'; }
-  else if (src === 'wild' && r < 0.02) k = q < 0.45 ? mint() : q < 0.8 ? 'bottlecap' : 'shinyincense';
+  if (src === 'totem') k = r < 0.1 ? 'goldbottlecap' : r < 0.5 ? 'bottlecap' : mint();
+  else if (src === 'alpha') { if (r < 0.4) k = q < 0.4 ? 'bottlecap' : mint(); }
+  else if (src === 'wild' && r < 0.02) k = q < 0.45 ? mint() : 'bottlecap';
   if (!k) return null; ADV.S.bag[k] = (ADV.S.bag[k] || 0) + 1; advSave(); return k; }
 const advRareToast = k => { if (k) setTimeout(() => { toast(`✨ Rare drop: ${advItemName(k)}!`); try { SFX.unlock ? SFX.unlock() : SFX.win(); } catch (e) {} }, 1600); };
 const ADV_UNLOCK = [1, 1, 1, 1];   /* all 4 move slots open at every level (every Pokémon's moves come from its own learnset or a TM it can learn) */
@@ -50188,7 +50188,7 @@ html.ios-sa body{position:fixed!important;left:0;right:0;top:var(--sat,0px);bott
       ['box', 80, 'megabox_pick', 1, 'Mega Stone Optional Box', 2],
       ['gcap', 80, 'goldbottlecap', 1, 'Gold Bottle Cap', 2],
       ['ac', 20, 'abilitycapsule', 1, 'Ability Capsule', 2],
-      ['inc', 15, 'shinyincense', 1, 'Shiny Incense', 3],
+      ['inc', 15, 'shinyincense', 1, 'Shiny Incense', 10],
       ['cap', 10, 'bottlecap', 1, 'Bottle Cap', 3],
       ['rev', 12, 'maxrevive', 3, 'Max Revive x3', 99],
       ['rc', 8, 'rarecandy', 3, 'Rare Candy x3', 99],
