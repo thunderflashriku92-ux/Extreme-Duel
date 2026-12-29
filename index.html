@@ -50633,6 +50633,25 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
           fireworks(R.gold); try { R.gold ? SFX.win() : SFX.unlock ? SFX.unlock() : SFX.click(); } catch (er) {} } catch (er) { console.warn(er); done(); } }, 1300); }); };
 })();
 </script>
+<script id="arcade-layout">
+/* Arcade controls: one scale for every screen. The attack cluster (bottom right) and the D-pad (bottom left) are measured from the screen
+   size, so they fit small phones, tall phones held upright, tablets and PCs, never overlap, and stay clear of the notch / home bar. */
+(function () {
+  'use strict';
+  if (window.__arcLay) return; window.__arcLay = true;
+  const st = document.createElement('style'); st.textContent = `
+  html body.arc.axd #hud #actions{scale:var(--arcSc,1)!important;transform-origin:100% 100%!important}
+  html body.arc.axd #axPad{scale:var(--arcSp,1)!important;transform-origin:0 100%!important}
+  html body.arc.axd #arcBurst{width:calc(70px*var(--arcSp,1))!important;height:calc(70px*var(--arcSp,1))!important;left:calc(14px + env(safe-area-inset-left,0px) + (168px*var(--arcSp,1) - 70px*var(--arcSp,1))/2)!important;bottom:calc(14px + env(safe-area-inset-bottom,0px) + 168px*var(--arcSp,1) + 8px)!important;font-size:calc(12px*var(--arcSp,1))!important}
+  html body.arc.axd.ptUp #axPad{bottom:calc(14px + env(safe-area-inset-bottom,0px))!important}`;
+  document.head.appendChild(st);
+  function fit() { try { const W = innerWidth, H = innerHeight, de = document.documentElement, port = H > W * 1.05; let sc, sp;
+    if (port) { sc = sp = Math.max(0.6, Math.min(1.1, (W - 44) / 408)); }
+    else { sc = Math.max(0.62, Math.min(1.2, (H - 120) / 230, W * 0.28 / 240)); sp = Math.max(0.6, Math.min(1.2, (H - 120) / 170, W * 0.17 / 168)); }
+    de.style.setProperty('--arcSc', sc.toFixed(3)); de.style.setProperty('--arcSp', sp.toFixed(3)); } catch (e) {} }
+  fit(); addEventListener('resize', fit); addEventListener('orientationchange', () => setTimeout(fit, 250)); try { if (window.visualViewport) visualViewport.addEventListener('resize', fit); } catch (e) {}
+})();
+</script>
 <script>try { if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }); } catch (e) {}   /* sandboxed previews block navigator.serviceWorker: just skip it */</script>
 <script id="gm-mode">
 /* ===== GM mode (only does anything when the early GM gate verified the key with the hub) ===== */
@@ -50778,6 +50797,168 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
 /* iPhone / iPad memory care: trim the sprite cache before a floor is built and after a fight (see advTrimSprites) */
 (function () { if (typeof IS_PHONE === 'undefined' || !IS_PHONE) return;
   for (const n of ['advFloorIn', 'advEndBattle']) { const o = window[n]; if (typeof o !== 'function' || o.__mem) continue; const w = function () { try { advTrimSprites(); } catch (e) {} return o.apply(this, arguments); }; w.__mem = 1; window[n] = w; }
+})();
+</script>
+<script id="arcade-hitfx">
+/* ===== ARCADE HIT FX: type-coloured bursts, flares, rings, shards, spark lines and slashes on every connect (skills + basic attack).
+   Shapes are drawn once on small canvases (starbursts, jagged explosions, lens flares, rings, crystal shards, streaks, crescent slashes),
+   then spawned tiny and blown up in a few frames so they read like animated frames. Only active inside an Arcade fight. ===== */
+(function () {
+  if (window.__afx) return; if (typeof THREE === 'undefined' || typeof impactContact !== 'function' || typeof ctex !== 'function') return; window.__afx = 1;
+  const AFX = { m:null, att:null, def:null, n:0, last:0, lastBeam:0 };
+  const inArc = () => !!(game.match && (game.match.arc || game.match.axd) && game.mode === 'battle');
+  const lvl = () => { try { return PG.level || 0; } catch (e) { return 0; } };
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  /* ---------- textures (white + alpha, tinted per type) ---------- */
+  const RNG = seed => { let a = seed | 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
+  const glow = (g, r, a0, a1) => { const gr = g.createRadialGradient(0, 0, 0, 0, 0, r); gr.addColorStop(0, 'rgba(255,255,255,' + a0 + ')'); gr.addColorStop(1, 'rgba(255,255,255,' + (a1 || 0) + ')'); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r); };
+  const ray = (g, a, r0, r1, w, al) => { g.save(); g.rotate(a); const gr = g.createLinearGradient(r0, 0, r1, 0); gr.addColorStop(0, 'rgba(255,255,255,' + al + ')'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.moveTo(r0, -w); g.lineTo(r1, 0); g.lineTo(r0, w); g.closePath(); g.fill(); g.restore(); };
+  const DRAW = {
+    spike: (g) => { g.translate(128, 128); const q = RNG(11); glow(g, 64, 0.9, 0);   /* jagged explosion */
+      const n = 20; g.beginPath(); for (let i = 0; i < n * 2; i++) { const a = i / (n * 2) * TAU + (q() - 0.5) * 0.18, r = i % 2 ? 26 + q() * 22 : 72 + q() * 52; if (i) g.lineTo(Math.cos(a) * r, Math.sin(a) * r); else g.moveTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath();
+      const gr = g.createRadialGradient(0, 0, 8, 0, 0, 126); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.55, 'rgba(255,255,255,.92)'); gr.addColorStop(1, 'rgba(255,255,255,.5)'); g.fillStyle = gr; g.fill();
+      for (let i = 0; i < 14; i++) ray(g, q() * TAU, 34, 104 + q() * 22, 1 + q() * 1.6, 0.85); glow(g, 36, 1, 0); },
+    burst: (g) => { g.translate(128, 128); const q = RNG(23); glow(g, 52, 0.75, 0);   /* fine starburst */
+      for (let i = 0; i < 58; i++) ray(g, q() * TAU, 8, 56 + q() * 70, 0.8 + q() * 2.8, 0.55 + q() * 0.45); glow(g, 24, 1, 0); },
+    flare: (g) => { g.translate(128, 128); glow(g, 74, 0.3, 0);   /* lens-flare cross */
+      for (let k = 0; k < 4; k++) ray(g, k * Math.PI / 2, 0, 124, 6.5, 1); for (let k = 0; k < 4; k++) ray(g, Math.PI / 4 + k * Math.PI / 2, 0, 80, 3.6, 0.9); glow(g, 30, 1, 0); },
+    ring: (g) => { g.translate(128, 128);   /* glowing ring with a little star inside */
+      const gr = g.createRadialGradient(0, 0, 68, 0, 0, 106); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.3, 'rgba(255,255,255,.3)'); gr.addColorStop(0.53, 'rgba(255,255,255,1)'); gr.addColorStop(0.75, 'rgba(255,255,255,.25)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(0, 0, 106, 0, TAU); g.fill();
+      glow(g, 72, 0.22, 0); const q = RNG(5); for (let i = 0; i < 14; i++) ray(g, i / 14 * TAU + q() * 0.2, 96, 120, 2, 0.7);
+      for (let k = 0; k < 4; k++) ray(g, k * Math.PI / 2 + Math.PI / 4, 0, 40, 3, 0.9); glow(g, 18, 1, 0); },
+    shard: (g) => { g.translate(128, 128); const q = RNG(37); glow(g, 44, 0.9, 0);   /* crystal / leaf / rock splinters */
+      const kite = (a, len, hw, al) => { g.save(); g.rotate(a); const gr = g.createLinearGradient(8, 0, len, 0); gr.addColorStop(0, 'rgba(255,255,255,' + al + ')'); gr.addColorStop(1, 'rgba(255,255,255,' + al * 0.5 + ')'); g.fillStyle = gr; g.beginPath(); g.moveTo(8, 0); g.lineTo(len * 0.35, -hw); g.lineTo(len, 0); g.lineTo(len * 0.35, hw); g.closePath(); g.fill(); g.restore(); };
+      for (let i = 0; i < 10; i++) kite(i / 10 * TAU + (q() - 0.5) * 0.5, 72 + q() * 54, 6 + q() * 7, 0.96);
+      for (let i = 0; i < 8; i++) kite(q() * TAU, 30 + q() * 26, 3 + q() * 3, 0.8); glow(g, 22, 1, 0); },
+    diag: (g) => { g.translate(128, 128); const q = RNG(51); glow(g, 40, 0.85, 0);   /* streak with a jagged flare in the middle (lies along x) */
+      ray(g, 0, 0, 126, 6.5, 1); ray(g, Math.PI, 0, 82, 6, 1);
+      for (let i = 0; i < 8; i++) { const a = (q() < 0.5 ? 1 : -1) * (Math.PI / 2 + (q() - 0.5) * 1.5); ray(g, a, 6, 26 + q() * 38, 3 + q() * 3, 0.95); } glow(g, 16, 1, 0); },
+    slash: (g, w, h) => { g.shadowColor = 'rgba(255,255,255,1)'; g.shadowBlur = 10;   /* crescent (lies along x, bulges up) */
+      const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.22, 'rgba(255,255,255,.7)'); gr.addColorStop(0.6, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr;
+      for (let k = 0; k < 2; k++) { g.beginPath(); g.moveTo(12, 92); g.quadraticCurveTo(128, -30, 244, 92); g.quadraticCurveTo(128, 2, 12, 92); g.closePath(); g.fill(); } }
+  };
+  const TXS = {};
+  const TX = k => TXS[k] || (TXS[k] = k === 'slash' ? ctex('afx_slash', 256, 128, DRAW.slash) : ctex('afx_' + k, 256, 256, DRAW[k]));
+
+  /* ---------- sprite runner: spawns small, explodes to size almost instantly, holds, then fades ---------- */
+  function spr(tex, color, pos, s0, s1, life, o) {
+    o = o || {}; if (FX_FAR || fxCrowded(pos)) return null;
+    const op = o.op == null ? 1 : o.op, ax = o.ax || 1, ay = o.ay || 1, hold = o.hold == null ? 0.3 : o.hold, pw = o.pw || 4, fast = o.fast || 0.45, spin = o.spin || 0;
+    const mat = new THREE.SpriteMaterial({ map:TX(tex), color, transparent:true, depthWrite:false, depthTest:false, blending:o.norm ? THREE.NormalBlending : fxBlend(), opacity:op, rotation:o.rot || 0 });
+    const sp = new THREE.Sprite(mat); sp.position.set(pos.x + (o.ox || 0), pos.y + (o.oy || 0), pos.z + (o.oz || 0)); sp.renderOrder = 30 + (o.ro || 0); sp.scale.set(s0 * ax, s0 * ay, 1); scene.add(sp);
+    const mv = o.mv; let T = 0;
+    game.fx.push({ vis:true, life, max:life, obj:sp, upd:(t, dt) => { T += dt || 0.016;
+      const k = 1 - Math.pow(1 - Math.min(1, t / fast), pw), s = s0 + (s1 - s0) * k; sp.scale.set(s * ax, s * (o.shrinkY ? ay * (1 - t * 0.7) : ay), 1);
+      mat.opacity = op * (t < hold ? 1 : Math.pow(Math.max(0, 1 - (t - hold) / (1 - hold)), 1.6)); if (spin) mat.rotation += spin * (dt || 0.016);
+      if (mv) { const d = mv.d * (1 - Math.pow(1 - Math.min(1, t / 0.8), 2)); sp.position.set(mv.x + mv.ex * d, mv.y + mv.ey * d, mv.z + mv.ez * d); } } });
+    if (mv) sp.position.set(mv.x, mv.y, mv.z);
+    return sp;
+  }
+  const CAM = () => { const e = camera.matrixWorld.elements; return { rx:e[0], ry:e[1], rz:e[2], ux:e[4], uy:e[5], uz:e[6] }; };
+  const at = (pos, c, a, b) => ({ x:pos.x + c.rx * a + c.ux * b, y:pos.y + c.ry * a + c.uy * b, z:pos.z + c.rz * a + c.uz * b });
+
+  /* ---------- type looks: [outer colour, mid colour, hot core, outer drawn solid?] + shapes [back, mid, extra] ---------- */
+  const LOOK = {
+    normal:  { c:['#d8d0b0', '#fff6d8', '#ffffff'], s:['burst', 'flare', 'diag'] },
+    fire:    { c:['#e83a00', '#ffa51a', '#fff2a8'], s:['spike', 'spike', 'burst'] },
+    water:   { c:['#2a6ae8', '#5ab8ff', '#e6f6ff'], s:['ring', 'burst', 'shard'] },
+    electric:{ c:['#f0b800', '#ffe94a', '#ffffff'], s:['flare', 'diag', 'spike'] },
+    grass:   { c:['#2f9a30', '#9be85a', '#f4ffd0'], s:['burst', 'shard', 'flare'] },
+    ice:     { c:['#4cc6ff', '#aeeaff', '#ffffff'], s:['shard', 'ring', 'flare'] },
+    fighting:{ c:['#d02a14', '#ff7a30', '#ffe0b0'], s:['spike', 'spike', 'ring'] },
+    poison:  { c:['#7a24a8', '#c060e8', '#f6d0ff'], s:['spike', 'ring', 'burst'] },
+    ground:  { c:['#8a5a24', '#d8a860', '#fff0c8'], s:['shard', 'spike', 'ring'], solid:true },
+    flying:  { c:['#7aa0ff', '#c8dcff', '#ffffff'], s:['burst', 'flare', 'diag'] },
+    psychic: { c:['#e03a8a', '#ff8ac8', '#ffe8f6'], s:['ring', 'burst', 'flare'] },
+    bug:     { c:['#8aa81a', '#d4ee48', '#fbffd0'], s:['burst', 'shard', 'flare'] },
+    rock:    { c:['#8a7248', '#cfb685', '#fff0d0'], s:['shard', 'spike', 'burst'], solid:true },
+    ghost:   { c:['#4a2a8a', '#9a70e8', '#e6d8ff'], s:['ring', 'burst', 'flare'], solid:true },
+    dragon:  { c:['#4a28e0', '#8f78ff', '#e8e0ff'], s:['spike', 'diag', 'ring'] },
+    dark:    { c:['#1a0c28', '#8450d0', '#e0c8ff'], s:['burst', 'spike', 'flare'], solid:true },
+    steel:   { c:['#8a9ab4', '#d4deec', '#ffffff'], s:['flare', 'diag', 'shard'] },
+    fairy:   { c:['#ff58a8', '#ffa8d4', '#fff4fa'], s:['burst', 'ring', 'flare'] }
+  };
+  const SLASH_RX = /slash|claw|cut|scissor|blade|scratch|razor|sword|fang|bite|crunch|aerial|horn|needle|drill|peck|stab|sting|swipes|wingattack|cutter|leafblade|sacred|knock|chop|nightslash|ironhead|ivycudgel|kowtow|tail/i;
+  const X_RX = /scissor|cross|dualchop|doublehit/i, TRI_RX = /claw|scratch|swipes|fury|rake/i, BITE_RX = /bite|fang|crunch|jaw/i;
+  const hashId = s => { let h = 7; s = String(s || ''); for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h); };
+
+  /* a crescent slash: tinted underlay + white-hot top, sweeps open in a couple of frames */
+  function slash(pos, C, L, rot, delay, o) {
+    o = o || {}; const run = () => {
+      spr('slash', C[1], pos, L * 0.5, L * 1.28, 0.22, { ax:1, ay:0.5, rot, hold:0.34, fast:0.3, pw:3, op:0.85, ro:1, shrinkY:true });
+      spr('slash', C[2], pos, L * 0.42, L * 1.08, 0.18, { ax:1, ay:0.42, rot, hold:0.3, fast:0.26, pw:3, ro:2, shrinkY:true });
+      if (!o.noSpark) { const c = CAM(); for (let i = 0; i < 3; i++) { const a = rot + rnd(-0.5, 0.5), d = L * rnd(0.35, 0.6); sparkLine(pos, c, a, L * rnd(0.3, 0.5), d, C[i % 2 ? 1 : 2], 0.2); } } };
+    if (delay > 0) later(delay, run); else run();
+  }
+  /* one spark flying off the hit like an anime impact line (moves in screen space) */
+  function sparkLine(pos, c, a, len, dist, color, life) {
+    const dx = Math.cos(a), dy = Math.sin(a);
+    spr('diag', color, pos, len * 0.3, len, life || 0.22, { ax:1, ay:0.16, rot:a, hold:0.25, fast:0.5, pw:3, op:0.95, ro:3, mv:{ x:pos.x, y:pos.y, z:pos.z, ex:c.rx * dx + c.ux * dy, ey:c.ry * dx + c.uy * dy, ez:c.rz * dx + c.uz * dy, d:dist } });
+  }
+
+  function arcHit(pos, type, dir, heavy, kind) {
+    if (!pos || FX_FAR) return;
+    const now = performance.now(), m = AFX.m, att = AFX.att, def = AFX.def, beam = kind === 'beam';
+    if (beam) { if (now - AFX.lastBeam < 170) return; AFX.lastBeam = now; }
+    else if (!(m && m.arcB) && now - AFX.last < 60) return;   /* multi-hit skills still get a pop each hit, but never a pile-up */
+    AFX.last = now;
+    const t = LOOK[type] ? type : 'normal', Lk = LOOK[t], C = Lk.c, Sh = Lk.s, low = lvl() >= 2, c = CAM();
+    const basic = !!(m && m.arcB), fin = !!(m && m.fin), name = m ? String(m.key || m.name || '') : '';
+    const bh = clamp(0.85 + (((def && def.bodyH) || 1.5) - 1.5) * 0.12, 0.85, 1.5);
+    let S = (beam ? 1.5 : basic ? (fin ? 4.2 : 2.4) : heavy ? 4.8 : 3.2) * bh;
+    const p0 = { x:pos.x, y:Math.max(0.3, pos.y), z:pos.z };
+    const sx = att && def ? ((def.pos.x - att.pos.x) * c.rx + (def.pos.z - att.pos.z) * c.rz) : 1, flip = sx >= 0 ? 1 : -1;   /* attacker on the left of the screen -> swing runs left to right */
+    const n = ++AFX.n;
+
+    /* which slash does this hit get? */
+    let sl = 0;   /* 0 none, 1 single, 2 triple claw, 3 X, 4 bite */
+    let basicStyle = 0;
+    if (basic) { basicStyle = hashId(att && att.id) % 4; sl = fin ? 3 : basicStyle === 0 ? 1 : basicStyle === 1 ? 2 : basicStyle === 3 ? (n % 3 === 0 ? 3 : 1) : 0; }
+    else if (m && m.kind !== 'beam' && SLASH_RX.test(name)) sl = X_RX.test(name) ? 3 : BITE_RX.test(name) ? 4 : TRI_RX.test(name) ? 2 : 1;
+    const rotBase = flip * (n % 2 ? -0.85 : 0.55) + rnd(-0.12, 0.12);   /* combo swings alternate down-strike / up-strike */
+
+    /* ---- the burst: back (outer colour) + mid + hot core ---- */
+    const bS = sl ? S * 0.72 : S, norm = !!Lk.solid;
+    spr(Sh[0], C[0], p0, bS * 0.18, bS * 1.12, 0.2, { rot:rnd(0, TAU), spin:rnd(-1.2, 1.2), hold:0.35, norm, op:norm ? 0.8 : 0.95, ro:0 });
+    spr(Sh[1], C[1], p0, bS * 0.14, bS * 0.84, 0.17, { rot:rnd(0, TAU), spin:rnd(-1.5, 1.5), hold:0.3, ro:1 });
+    spr('flare', C[2], p0, bS * 0.1, bS * 0.95, 0.13, { rot:rnd(0, 0.8), hold:0.25, ro:2 });
+    spr('flare', C[2], p0, bS * 0.08, bS * 0.5, 0.1, { rot:Math.PI / 4, hold:0.2, ro:3, op:0.9 });
+    if (!low) {
+      /* a third shape per type (ring / streaks / shards / burst) */
+      const ex = Sh[2];
+      if (ex === 'diag') { const k = beam ? 1 : 3; for (let i = 0; i < k; i++) spr('diag', C[i % 2 ? 1 : 2], p0, bS * 0.3, bS * rnd(1.5, 2.1), 0.17, { rot:rnd(0, TAU), hold:0.28, ro:2 + i, op:0.95 }); }
+      else if (ex === 'ring') spr('ring', C[1], p0, bS * 0.2, bS * 1.5, 0.24, { hold:0.15, pw:3, ro:1, op:0.9 });
+      else spr(ex, C[1], p0, bS * 0.16, bS * 1.3, 0.2, { rot:rnd(0, TAU), spin:rnd(-1, 1), hold:0.3, ro:1, op:0.9 });
+      if (m && m.cat === 'special' && Sh[0] !== 'ring' && Sh[2] !== 'ring' && !beam) spr('ring', C[1], p0, bS * 0.2, bS * 1.6, 0.26, { hold:0.12, pw:3, ro:1, op:0.8 });
+      if (t === 'fairy' || t === 'psychic' || t === 'electric' || t === 'steel') for (let i = 0; i < (heavy ? 5 : 3); i++) { const q = at(p0, c, rnd(-1, 1) * bS * 0.5, rnd(-1, 1) * bS * 0.5); spr('flare', C[2], q, bS * 0.05, bS * rnd(0.22, 0.38), rnd(0.18, 0.3), { rot:Math.PI / 4 * (i % 2), hold:0.4, ro:4 }); }   /* twinkles */
+    }
+    if (heavy || fin) { spr('ring', C[2], p0, bS * 0.3, bS * 2.1, 0.3, { hold:0.1, pw:3, ro:1, op:0.85 }); spr('spike', C[1], p0, bS * 0.25, bS * 1.5, 0.2, { rot:rnd(0, TAU), hold:0.3, ro:0, op:0.8 }); }
+
+    /* ---- spark lines (anime impact streaks) ---- */
+    const ns = low ? 3 : beam ? 3 : heavy || fin ? 12 : basic ? 5 : 8;
+    for (let i = 0; i < ns; i++) { const a = rnd(0, TAU); sparkLine(p0, c, a, bS * rnd(0.35, 0.7), bS * rnd(0.5, 1.2), C[i % 3 === 0 ? 2 : i % 3], rnd(0.16, 0.26)); }
+
+    /* ---- slashes ---- */
+    if (sl && !low) {
+      const L = S * 1.55;
+      if (sl === 1) slash(p0, C, L, rotBase, 0);
+      else if (sl === 2) for (let i = -1; i <= 1; i++) { const q = at(p0, c, -Math.sin(rotBase) * i * S * 0.2, Math.cos(rotBase) * i * S * 0.2); slash(q, C, L * (i ? 0.85 : 1.05), rotBase, Math.abs(i) * 0.025, { noSpark:i !== 0 }); }
+      else if (sl === 3) { slash(p0, C, L * 1.1, flip * -0.8, 0); slash(p0, C, L * 1.1, flip * 0.8, 0.05); }
+      else if (sl === 4) { for (const d of [1, -1]) { const q = at(p0, c, 0, d * S * 0.2); slash(q, C, L * 0.8, d > 0 ? -0.25 : Math.PI + 0.25, 0, { noSpark:d < 0 }); } }
+    } else if (sl && low) slash(p0, C, S * 1.3, rotBase, 0, { noSpark:true });
+    /* ---- basic attack, "punch" style Pokémon: a thicker double ring pop instead of a slash ---- */
+    if (basic && basicStyle === 2 && !fin) { spr('ring', C[1], p0, S * 0.2, S * 1.7, 0.2, { hold:0.1, pw:3, ro:1 }); spr('spike', C[0], p0, S * 0.2, S * 1.15, 0.16, { rot:rnd(0, TAU), hold:0.3, ro:0, norm, op:0.85 }); }
+  }
+
+  /* ---------- hooks ---------- */
+  { const _ic = window.impactContact; if (typeof _ic === 'function' && !_ic.__afx) {
+      const w = function (pos, type, dir, heavy, kind) { const r = _ic.apply(this, arguments); try { if (inArc()) arcHit(pos, type, dir, heavy, kind); } catch (e) { console.warn('afx', e); } return r; };
+      w.__afx = 1; window.impactContact = w; } }
+  { const _ah = window.applyHit; if (typeof _ah === 'function' && !_ah.__afx) {
+      const w = function (att, def, m, o) { const pm = AFX.m, pa = AFX.att, pd = AFX.def; AFX.m = m; AFX.att = att; AFX.def = def; try { return _ah.apply(this, arguments); } finally { AFX.m = pm; AFX.att = pa; AFX.def = pd; } };
+      w.__afx = 1; window.applyHit = w; } }
+  window.__afxTest = { arcHit, AFX, TX };
 })();
 </script>
 </body>
