@@ -46186,7 +46186,7 @@ function playComic(done) {
   const me = () => { let pid = ''; try { pid = advHubPid(); } catch (e) {} return pid; };
   async function put() {   /* upload my defence team + points; remembers to retry if offline */
     const R = R_(); if (!R || !R.def) return false;
-    try { const d = await call('/ladder/put', { vip:prof.vip ? 1 : 0, ti:(() => { try { return advMyTitle(); } catch (e) { return ''; } })(), pid:me(), name:String(prof.name || 'Trainer').slice(0, 16), av:String(prof.avatar || 'red'), pts:R.pts, def:R.def });
+    try { const d = await call('/ladder/put', { vip:prof.vip ? 1 : 0, ti:(() => { try { return advMyTitle(); } catch (e) { return ''; } })(), pid:me(), name:String(prof.name || 'Trainer').slice(0, 16), av:String(prof.avatar || 'red'), pts:R.pts, bp:R.bestPts | 0, gw:R.w | 0, gl:R.l | 0, gh:(R.hist || []).slice(0, 60).map(h => [h.t | 0, h.f | 0, h.to | 0, String(h.r || '')[0] || '']), def:R.def });   /* bp / gw / gl / gh = what this save says (highest score, wins, losses, last 60 matches): only shown to the GM, never used for points */
       if (d && d.ok) { R.dw = d.dw | 0; R.dl = d.dl | 0; R.dirty = 0; R.lp = Date.now(); if ((d.pts | 0) > (R.pts | 0) && !d.wait) { R.pts = d.pts | 0; R.bestPts = Math.max(R.bestPts | 0, R.pts); }   /* the hub knows a higher score (GM fix / local reset): adopt it, never lose real points */ try { advSave(); } catch (e) {}
         if (!d.wait && (d.pts | 0) < (R.pts | 0)) { const lgv = LG; setTimeout(() => { const keep = LG; try { setLG(lgv); if (R_() === R) put(); } finally { setLG(keep); } }, 120000); }   /* the hub lets points rise only gradually: keep sending until it has caught up with the real points */
         return true; } } catch (e) {}
