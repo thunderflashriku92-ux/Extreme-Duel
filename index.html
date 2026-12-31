@@ -11293,18 +11293,24 @@ function lfMakeLeafVisual(magical, baseScale) {
   grp.frustumCulled = false;
   grp.traverse(o => { o.frustumCulled = false; });
 
-  return {
+  const lvo = {
     grp, coreCol, auraCol, glowCol,
     mats: [coreMat, veinMat, auraMat, glowMat],
-    baseScale
+    baseScale, born: performance.now()
   };
+  LF_ALL.add(lvo);
+  return lvo;
 }
+const LF_ALL = new Set();   /* every leaf picture ever made: a safety net removes any that outlive their move (stuck leaves used to pile up in the arena) */
 function lfDisposeLeaf(lv) {
-  if (!lv || lv.disposed) return;
-  lv.disposed = true;
-  if (lv.grp) scene.remove(lv.grp);
+  if (!lv) return;
+  if (lv.grp) { try { lv.grp.visible = false; scene.remove(lv.grp); } catch (e) {} }   /* always take it out of the scene, even if it was already marked disposed */
+  if (lv.disposed) return;
+  lv.disposed = true; LF_ALL.delete(lv);
   for (const mt of lv.mats || []) { try { mt.dispose(); } catch (e) {} }
 }
+function lfDisposeAll(maxAgeMs) { const now = performance.now(); for (const lv of [...LF_ALL]) { if (maxAgeMs == null || now - (lv.born || 0) > maxAgeMs) lfDisposeLeaf(lv); } }
+setInterval(() => { try { lfDisposeAll(7000); } catch (e) {} }, 1000);
 function lfCleanupState(st) {
   if (!st) return;
   st.cleaned = true;
@@ -11526,6 +11532,7 @@ function lfProjTick(p, dt, magical) {
       let lv = null;
       if (st && st.leaves && st.nextIdx < st.leaves.length) {
         lv = st.leaves[st.nextIdx++];
+        if (lv && (lv.disposed || lv.launched)) lv = null;   /* that leaf was already cleaned up (a newer cast replaced this one): never put a dead leaf back into the scene */
       }
       if (!lv) {
         lv = lfMakeLeafVisual(magical, clamp(h * 0.36, 0.38, 0.92));
@@ -30146,7 +30153,8 @@ function clearTransientFx() {
   try { for (const w of (game.waves || [])) waveDispose(w); game.waves = []; } catch (e) {}
   try { for (const z of game.zones) { zclear(z); z.tele.dispose(); if (z.ball) scene.remove(z.ball); if (z.glow) scene.remove(z.glow); clearShower(z); } game.zones = []; } catch (e) {}
   try { for (let i = game.patches.length - 1; i >= 0; i--) removePatch(i); } catch (e) {}
-  try { for (let i = game.fx.length - 1; i >= 0; i--) { const fe = game.fx[i]; if (fe.run) continue; scene.remove(fe.obj); if (fe.obj.material) fe.obj.material.dispose(); if (fe.mats) fe.mats.forEach(x => x.dispose()); if (fe.geo) fe.geo.dispose(); if (fe.tex) fe.tex.dispose(); game.fx.splice(i, 1); } } catch (e) {}
+  try { lfDisposeAll(); } catch (e) {}
+  try { for (let i = game.fx.length - 1; i >= 0; i--) { const fe = game.fx[i]; if (fe.run) continue; if (fe.obj) { scene.remove(fe.obj); if (fe.obj.material) fe.obj.material.dispose(); } if (fe.mats) fe.mats.forEach(x => x.dispose()); if (fe.geo) fe.geo.dispose(); if (fe.tex) fe.tex.dispose(); game.fx.splice(i, 1); } } catch (e) {}
   try { clearTrails(); } catch (e) {}
   try { for (const L of game.lingers) scene.remove(L.col, L.core, L.glow); game.lingers = []; } catch (e) {}
 }
@@ -45576,7 +45584,7 @@ function playComic(done) {
       <div id="tcTabs"><button data-k="w" class="on"><span id="tcTabW">📍 Here</span><span class="bd" id="tcBdW"></span></button><button data-k="g">🌐 Global<span class="bd" id="tcBdG"></span></button><button data-k="p">🔒 Private<span class="bd" id="tcBdP"></span></button><button class="x" data-k="x" aria-label="Close">✕</button></div>
       <div id="tcHead"><button data-k="back">←</button><b id="tcWho"></b><button data-k="blk">🚫 Block</button></div>
       <div id="tcBody"></div>
-      <div id="tcPick"><div class="ph"><button data-k="pkt">🎴 Pokémon</button><button data-k="itt">🎒 Items</button><button class="cx" data-k="pkx" aria-label="Cancel">✕</button></div><div class="ps"><input id="tcQ" maxlength="30" autocomplete="off" placeholder="Search…"></div><div class="hint" id="tcPickHint"></div><div id="tcPickList"></div></div>
+      <div id="tcPick"><div class="ph"><button data-k="pkt">🎴 Pokémon</button><button data-k="itt">🎒 Items</button><button data-k="cdt">🃏 Cards</button><button class="cx" data-k="pkx" aria-label="Cancel">✕</button></div><div class="ps"><input id="tcQ" maxlength="30" autocomplete="off" placeholder="Search…"></div><div class="hint" id="tcPickHint"></div><div id="tcPickList"></div></div>
       <div id="tcNote"></div>
       <div id="tcIn"><button id="tcShow" data-k="show" title="Show a Pokémon or an item" aria-label="Show a Pokémon or an item">🎴</button><input id="tcTxt" maxlength="${MAXLEN}" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" placeholder="Say something…"><button id="tcSend">Send</button></div>
     </div>
@@ -45630,6 +45638,12 @@ function playComic(done) {
     let s = ['@@pk', m.id, clampN(m.lv, 1, 100), clampN(m.nat, 0, 24), (typeof advAbOf === 'function' && advAbOf(m)) || '', fl, iv, ev].join('|');
     if (m.item && itemOk(m.item) && s.length + m.item.length + 1 <= SHMAX) s += '|' + m.item;   /* held item last: if anything ever gets cut off it is only this */
     return s.length <= SHMAX ? s : null; }
+  /* Arcade cards: '@@cd|h:charizard' (hero) / 'i:potion' / 't:mega' */
+  const AXC = () => window.axcCards || null;
+  const cardOk = k => { try { if (typeof k !== 'string' || !/^[hit]:[a-z0-9_-]{1,30}$/.test(k)) return false; const A = AXC(); if (!A) return false; const key = k.slice(2); return k[0] === 'h' ? own(ROSTER, key) : k[0] === 'i' ? own(A.ITEMS, key) : own(A.TOOLS, key); } catch (e) { return false; } };
+  const cardName = k => { try { const A = AXC(), key = k.slice(2); return k[0] === 'h' ? ROSTER[key].name : (k[0] === 'i' ? A.ITEMS : A.TOOLS)[key].n; } catch (e) { return k; } };
+  const cardCol = k => { try { const A = AXC(), key = k.slice(2); return k[0] === 'h' ? A.RAR[A.gradeOf(key)].c : (k[0] === 'i' ? A.ITEMS : A.TOOLS)[key].c; } catch (e) { return '#ffc94a'; } };
+  const packCard = k => '@@cd|' + k;
   const packItem = (k, n) => '@@it|' + k + '|' + Math.max(1, Math.min(9999, n | 0));
   function parseShare(raw) {
     if (typeof raw !== 'string' || raw.length > 200 || raw.charCodeAt(0) !== 64 || raw.charCodeAt(1) !== 64) return null;
@@ -45644,6 +45658,7 @@ function playComic(done) {
         const ev = []; for (let i = 0; i < 6; i++) ev.push(Math.min(252, parseInt(a[7].substr(i * 2, 2), 16)));
         const it = a[8] && itemOk(a[8]) ? a[8] : '', s = fl.includes('s');
         return { k:'pk', id, lv, nat, ab, s, a:fl.includes('a'), g:/[FMN]$/.test(fl) ? fl.slice(-1) : 'N', iv, ev, it, label:`🎴 ${ROSTER[id].name}${s ? ' ✨' : ''} Lv ${lv}` }; }
+      if (a[0] === '@@cd' && a.length === 2 && cardOk(a[1])) return { k:'cd', key:a[1], label:'🃏 ' + cardName(a[1]) };
       if (a[0] === '@@it' && a.length >= 2 && itemOk(a[1])) {
         const n = Math.max(1, Math.min(9999, Math.floor(+a[2]) || 1));
         return { k:'it', key:a[1], n, label:`🎒 ${itemName(a[1])}${n > 1 ? ' ×' + n : ''}` }; }
@@ -45660,6 +45675,10 @@ function playComic(done) {
       g.appendChild(el('b', '', ROSTER[s.id].name + (s.s ? ' ✨' : '') + (s.a ? ' 👑' : '') + ' · Lv ' + s.lv));
       let ab = ''; try { ab = s.ab ? advAbName(s.ab) : ''; } catch (e) {}
       g.appendChild(el('small', '', (ADV_NAT[s.nat] || ADV_NAT[0])[0] + (ab ? ' · ' + ab : '')));
+    } else if (s.k === 'cd') {
+      const cc = cardCol(s.key); b.style.setProperty('--c', cc); ic.style.background = 'none'; ic.style.overflow = 'visible'; ic.style.width = '36px';
+      try { ic.innerHTML = window.axcCard(s.key, { xs:1 }); const c = ic.firstElementChild; if (c) { c.style.setProperty('--cw', '34px'); c.style.pointerEvents = 'none'; c.removeAttribute('data-k'); } } catch (e) {}
+      g.appendChild(el('b', '', '🃏 ' + cardName(s.key))); g.appendChild(el('small', '', s.key[0] === 'h' ? 'Hero card' : s.key[0] === 'i' ? 'Item card' : 'Tool card'));
     } else {
       b.style.setProperty('--c', '#ffc94a'); ic.appendChild(iconEl(s.key));
       g.appendChild(el('b', '', itemName(s.key))); g.appendChild(el('small', '', (s.n > 1 ? '×' + s.n : 'Item') + (pocketName(s.key) ? ' · ' + pocketName(s.key) : '')));
@@ -45753,7 +45772,7 @@ function playComic(done) {
   /* ---------- the "show" picker: your party + PC box, or your bag ---------- */
   function renderPick() {
     const P = st.pick, S = G.S(), q = (P.q || '').toLowerCase(), list = pickList; list.textContent = '';
-    wrap.querySelectorAll('#tcPick .ph [data-k="pkt"],#tcPick .ph [data-k="itt"]').forEach(b => b.classList.toggle('on', b.dataset.k === (P.k === 'pk' ? 'pkt' : 'itt')));
+    wrap.querySelectorAll('#tcPick .ph [data-k="pkt"],#tcPick .ph [data-k="itt"],#tcPick .ph [data-k="cdt"]').forEach(b => b.classList.toggle('on', b.dataset.k === (P.k === 'pk' ? 'pkt' : P.k === 'cd' ? 'cdt' : 'itt')));
     const dest = st.tab === 'g' ? 'the Global chat' : st.tab === 'w' ? (st.pl && st.pl.kind === 'room' ? 'the ' + st.pl.label + ' chat' : 'the Tower City chat') : 'your private chat with ' + ((st.th[st.cur] || {}).name || 'them');
     $c('#tcPickHint').textContent = 'Tap one to show it in ' + dest + '. Everyone can tap it to see the details.';
     if (!S) { list.appendChild(el('div', 'tcsys', 'Your save is not loaded yet.')); return; }
@@ -45772,6 +45791,15 @@ function playComic(done) {
         for (let i = 0; i < box.length; i++) { const r = mk(box[i], 'b', i); if (!r) continue; if (shown >= lim) { more = true; break; } list.appendChild(r); shown++; }
         if (!shown && q) list.appendChild(el('div', 'tcsys', 'No match in the PC.'));
         if (more) { const r = el('button', 'tcrow more', 'Show more…'); r.dataset.more = '1'; list.appendChild(r); } }
+    } else if (P.k === 'cd') {
+      const A = AXC(), C = A && A.CD && A.CD(), ow = (C && C.owned) || {}; let ks = Object.keys(ow).filter(k => ow[k] > 0 && cardOk(k));
+      const ord = k => k[0] === 'h' ? 0 : k[0] === 'i' ? 1 : 2; ks.sort((a, b) => ord(a) - ord(b) || cardName(a).localeCompare(cardName(b))); if (q) ks = ks.filter(k => cardName(k).toLowerCase().includes(q));
+      if (!ks.length) list.appendChild(el('div', 'tcsys', q ? 'No card matches.' : 'You have no Arcade cards yet. Open the Arcade and pick a starter deck.'));
+      ks.slice(0, P.n || 120).forEach(k => { const r = el('button', 'tcrow'); r.dataset.pick = 'c:' + k; r.style.setProperty('--c', cardCol(k));
+        const ic = el('span', 'ic'); ic.style.width = '34px'; ic.style.overflow = 'visible'; ic.style.background = 'none';
+        try { ic.innerHTML = window.axcCard(k, { xs:1 }); const c = ic.firstElementChild; if (c) { c.style.setProperty('--cw', '30px'); c.style.pointerEvents = 'none'; c.removeAttribute('data-k'); } } catch (e) {} r.appendChild(ic);
+        const g = el('div', 'g'); g.appendChild(el('b', '', cardName(k))); g.appendChild(el('small', '', (k[0] === 'h' ? 'Hero' : k[0] === 'i' ? 'Item' : 'Tool') + ' card · ×' + ow[k])); r.appendChild(g); list.appendChild(r); });
+      if (ks.length > (P.n || 120)) { const r = el('button', 'tcrow more', 'Show more…'); r.dataset.more = '1'; list.appendChild(r); }
     } else {
       const bag = S.bag || {}; let ks = Object.keys(bag).filter(k => bag[k] > 0 && itemOk(k));
       ks.sort((a, b) => itemName(a).localeCompare(itemName(b))); if (q) ks = ks.filter(k => itemName(k).toLowerCase().includes(q));
@@ -45785,7 +45813,8 @@ function playComic(done) {
   pickList.addEventListener('click', e => { const b = e.target.closest('button'); if (!b || !st.pick) return;
     if (b.dataset.more) { G.click(); st.pick.n = (st.pick.n || 80) + 80; const y = pickList.scrollTop; renderPick(); pickList.scrollTop = y; return; }
     const w = b.dataset.pick; if (!w) return; G.click(); const S = G.S(); if (!S) return; let raw = null;
-    if (w[0] === 'i') { const k = w.slice(2); if (S.bag && S.bag[k] > 0) raw = packItem(k, S.bag[k]); }
+    if (w[0] === 'c') { const k = w.slice(2), A = AXC(), C = A && A.CD && A.CD(); if (cardOk(k) && C && C.owned && C.owned[k] > 0) raw = packCard(k); }
+    else if (w[0] === 'i') { const k = w.slice(2); if (S.bag && S.bag[k] > 0) raw = packItem(k, S.bag[k]); }
     else { const i = +w.slice(2), m = (w[0] === 'p' ? S.party : S.box || [])[i]; if (m && own(ROSTER, m.id)) raw = packMon(m); }
     const sh = raw && parseShare(raw); if (!sh) return G.toast('Could not share that');
     sendShare(raw, sh); });
@@ -45960,13 +45989,14 @@ function playComic(done) {
       pop.style.left = '50%'; pop.style.top = '50%'; pop.style.bottom = 'auto'; pop.style.transform = 'translate(-50%,-50%)'; pop.style.maxHeight = 'calc(100vh - 24px)'; popBg.style.display = 'block'; } }
   function openPop(s, who) {
     let html, col;
-    try { if (s.k === 'pk') { html = monPop(s, who); col = typeCol(s.id); } else { html = itemPop(s, who); col = '#ffc94a'; } } catch (e) { console.warn('chat popup', e); return G.toast('Could not open that'); }
+    try { if (s.k === 'pk') { html = monPop(s, who); col = typeCol(s.id); } else if (s.k === 'cd') { html = `<button class="px" data-pop="x" aria-label="Close">✕</button><div id="tcCardBig" style="display:flex;justify-content:center;padding:18px 12px 6px">${window.axcCard(s.key, {})}</div><div class="by">Card shown by ${E(who)}</div>`; col = cardCol(s.key); } else { html = itemPop(s, who); col = '#ffc94a'; } } catch (e) { console.warn('chat popup', e); return G.toast('Could not open that'); }
     pop.style.setProperty('--c', col); pop.style.setProperty('--c2', tint(col, '55')); pop.innerHTML = html;
     if (s.k === 'pk') { const im = pop.querySelector('.spr img'); let i = 0; const ch = [];
       try { if (s.s) ch.push(shinyPortraitURL(s.id)); ch.push(pmdPortraitURL(s.id, 'Normal')); ch.push(portraitURL(s.id)); } catch (e) {}
       im.onerror = () => { i++; if (i < ch.length) im.src = ch[i]; else im.style.visibility = 'hidden'; }; if (ch.length) im.src = ch[0];
       if (s.it) { const h = pop.querySelector('#tcHeldIc'); if (h) { const ic = iconEl(s.it); ic.className = ''; h.appendChild(ic); } } }
     else { const h = pop.querySelector('#tcItemIc'); if (h) { const ic = iconEl(s.key); ic.className = ''; h.appendChild(ic); } }
+    if (s.k === 'cd') { const c = pop.querySelector('#tcCardBig .axc3'); if (c) { c.style.setProperty('--cw', Math.min(220, innerWidth - 90) + 'px'); c.removeAttribute('data-k'); c.style.cursor = 'default'; } }
     pop.style.display = 'block'; pop.scrollTop = 0; placePop();
     if (s.k === 'pk') startAnim(pop.querySelector('.spr canvas'), s.id, s.s); else stopAnim(); }
   function closePop() { pop.style.display = 'none'; popBg.style.display = 'none'; stopAnim(); }
@@ -46013,7 +46043,7 @@ function playComic(done) {
     if (k === 'back') { st.cur = null; return render(); }
     if (k === 'show') { st.pick = { k: 'pk', q: '', n: 0 }; qIn.value = ''; return render(); }
     if (k === 'pkx') { st.pick = null; return render(); }
-    if (k === 'pkt' || k === 'itt') { st.pick = { k: k === 'pkt' ? 'pk' : 'it', q: '', n: 0 }; qIn.value = ''; return render(); }
+    if (k === 'pkt' || k === 'itt' || k === 'cdt') { st.pick = { k: k === 'pkt' ? 'pk' : k === 'cdt' ? 'cd' : 'it', q: '', n: 0 }; qIn.value = ''; return render(); }
     if (k === 'blk' && st.cur) { const T = st.th[st.cur]; if (!T || !confirm('Block ' + T.name + '? You will stop seeing their chat and emotes.')) return;
       try { const S = ADV.S; S.blocked = S.blocked || {}; S.blocked[st.cur] = T.name; advSave(); } catch (er) {} delete st.th[st.cur]; st.cur = null; save(); G.toast('Blocked'); render(); } });
 
@@ -46179,13 +46209,18 @@ function playComic(done) {
     if (window.__GM && body) throw new Error('GM sandbox: the GM is not on the ladder');
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000), tk = advHubTk();   /* the hub checks your private token, like the gift / feedback calls */
     if (body) body = Object.assign({ tk }, LG ? { lg:1 } : {}, body); else path += (path.indexOf('?') < 0 ? '?' : '&') + 'tk=' + tk + (LG ? '&lg=1' : '');
-    try { const r = await fetch(base() + path, body ? { method:'POST', body:JSON.stringify(body), signal:ctl.signal, headers:{ 'content-type':'text/plain' } } : { signal:ctl.signal }); if (!r.ok) throw new Error('http ' + r.status); return await r.json(); }
+    const wantL = LG;
+    if (wantL && body && !window.__hubL) { try { const pr = await fetch(base() + '/ladder/top?lg=1&tk=' + tk + '&pid=' + encodeURIComponent(me()), { signal:ctl.signal }), pj = await pr.json(); if (!(pj && pj.lad === 'L')) { clearTimeout(t); const er = new Error('hub-old'); er.old = 1; throw er; } window.__hubL = 1; } catch (er) { clearTimeout(t); throw er; } }
+   /* an OLD hub ignores the Legendary flag and would answer from (and write into) the NORMAL ladder: that mixed the two boards and points up. Only a hub that says lad:'L' is trusted for the Legendary ladder. */
+    try { const r = await fetch(base() + path, body ? { method:'POST', body:JSON.stringify(body), signal:ctl.signal, headers:{ 'content-type':'text/plain' } } : { signal:ctl.signal }); if (!r.ok) throw new Error('http ' + r.status); const j = await r.json(); if (wantL && !(j && j.lad === 'L')) { const er = new Error('hub-old'); er.old = 1; throw er; } return j; }
     finally { clearTimeout(t); } }
   const me = () => { let pid = ''; try { pid = advHubPid(); } catch (e) {} return pid; };
   async function put() {   /* upload my defence team + points; remembers to retry if offline */
     const R = R_(); if (!R || !R.def) return false;
     try { const d = await call('/ladder/put', { vip:prof.vip ? 1 : 0, ti:(() => { try { return advMyTitle(); } catch (e) { return ''; } })(), pid:me(), name:String(prof.name || 'Trainer').slice(0, 16), av:String(prof.avatar || 'red'), pts:R.pts, def:R.def });
-      if (d && d.ok) { R.dw = d.dw | 0; R.dl = d.dl | 0; R.dirty = 0; try { advSave(); } catch (e) {} return true; } } catch (e) {}
+      if (d && d.ok) { R.dw = d.dw | 0; R.dl = d.dl | 0; R.dirty = 0; R.lp = Date.now(); try { advSave(); } catch (e) {}
+        if (!d.wait && (d.pts | 0) < (R.pts | 0)) { const lgv = LG; setTimeout(() => { const keep = LG; try { setLG(lgv); if (R_() === R) put(); } finally { setLG(keep); } }, 120000); }   /* the hub lets points rise only gradually: keep sending until it has caught up with the real points */
+        return true; } } catch (e) {}
     R.dirty = 1; return false; }
 
   /* ---------- opponents ---------- */
@@ -46212,8 +46247,8 @@ function playComic(done) {
   const RECENT = [];   /* the last few opponents offered this session (won, lost or skipped) */
   async function findOpp() {   /* ~60% a real player's defence team (when the hub has one near you), otherwise a bot */
     const R = R_(); R.beat = R.beat || {}; const used = k => !!R.beat[k] || RECENT.includes(k); let opp = null;
-    if (Math.random() < 0.6) { try { const d = await call(`/ladder/opp?pid=${encodeURIComponent(me())}&pts=${R.pts | 0}`), c = ((d && d.rows) || []).map(ghostOpp).filter(Boolean).filter(o => !used(oppKey(o))); if (c.length) opp = pick(c); } catch (e) {} }
-    if (!opp) for (let i = 0; i < 12; i++) { opp = botOpp(rankOf(R.pts)); if (!used(oppKey(opp))) break; }
+    if (Math.random() < 0.6) { try { const d = await call(`/ladder/opp?pid=${encodeURIComponent(me())}&pts=${R.pts | 0}`), c = ((d && d.rows) || []).map(ghostOpp).filter(Boolean).filter(o => !used(oppKey(o)) && o.team && o.team.length === 3 && o.team.every(s => eligible(s.id))); if (c.length) opp = pick(c); } catch (e) {} }
+    if (!opp) for (let i = 0; i < 24; i++) { opp = botOpp(rankOf(R.pts)); if (!used(oppKey(opp)) && opp.team.every(s => eligible(s.id))) break; }
     RECENT.push(oppKey(opp)); if (RECENT.length > 6) RECENT.shift(); return opp; }
 
   /* ---------- styles ---------- */
@@ -46226,13 +46261,17 @@ function playComic(done) {
   .rkl .acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.rkl .acts .ab{flex:1 1 auto}.rkl .tag{display:inline-block;padding:1px 7px;border-radius:9px;font:800 11px system-ui;background:#ffffff22}
   .rkl .vs{display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:center}.rkl .vs>div{flex:1;min-width:0}.rkl .vs img.av{width:54px;height:54px;image-rendering:pixelated;object-fit:contain}
   .rkl input.q{width:100%;box-sizing:border-box;padding:8px;border-radius:9px;border:2px solid #fff3;background:#0b0e18;color:#fff;font:600 14px system-ui;margin:4px 0}.rkl .list{max-height:42vh;overflow:auto}
-  .rkl .ok{color:#4ade80}.rkl .bad{color:#f87171}`;
+  .rkl .ok{color:#4ade80}.rkl .bad{color:#f87171}
+  .rkl .lgt{display:flex;gap:6px;margin:0 0 10px}.rkl .lgt button{flex:1;padding:9px 4px;border-radius:10px;border:2px solid #ffffff2b;background:#ffffff0d;color:#c9cee0;font:800 13px system-ui;cursor:pointer}.rkl .lgt button.on{color:#fff;border-color:#ffd76a;background:linear-gradient(135deg,#7c3aed66,#f59e0b66)}`;
   document.head.appendChild(css);
 
   const port = id => `<span class="p">${advPort(id)}</span>`;
   const gone = s => { try { const S = ADV.S, all = [...S.party, ...(S.box || [])].filter(m => m && ROSTER[m.id]); return !all.some(q => { try { return sameMon(snap(q), s); } catch (e) { return false; } }); } catch (e) { return false; } };   /* released since it was picked? */
   const teamHTML = (t, empty, mine) => `<div class="team">${t && t.length ? t.map(s => `<div class="mon"${mine && gone(s) ? ' style="opacity:.55"' : ''}>${port(s.id)}<b>${esc(ROSTER[s.id].name)}${s.sh ? ' ✨' : ''}</b><br><small>${mine && gone(s) ? '⚠ released' : 'Lv ' + s.lv}</small></div>`).join('') : [0, 1, 2].map(() => `<div class="mon empty">${empty || '—'}</div>`).join('')}</div>`;
   const back = () => { if (ADV.inPhone) advPhone(); else advPanelClose(); };
+  /* two tabs on every ladder page: each one shows ONLY its own ladder (own points, own leaderboard). Tapping a tab never mixes them. */
+  const lgTabs = lg => `<div class="lgt"><button data-k="lgN" class="${lg ? '' : 'on'}">🏅 Normal</button><button data-k="lgL" class="${lg ? 'on' : ''}">🐉 Legendary</button></div>`;
+  const lgPick = (k, lg) => { if (k === 'lgN' && lg) { setLG(false); try { advSave(); } catch (e) {} return true; } if (k === 'lgL' && !lg) { setLG(true); try { advSave(); } catch (e) {} return true; } return false; };
   
   /* ---------- a match that was left unfinished counts as a loss ---------- */
   function settle() {
@@ -46253,7 +46292,7 @@ function playComic(done) {
     const R = R_(); refresh(R);
     const ti = tierIdx(R.pts), T = TIERS[ti], nx = TIERS[ti + 1], pct = nx ? clamp((R.pts - T.at) / (nx.at - T.at), 0, 1) * 100 : 100;
     const claimed = Object.keys(R.claim || {}).length, total = TIER_PRIZE.length - 1 + MILESTONES.length;
-    advPanel(`<div class="rkl"><h3>${LG ? '🐉 Legendary Ladder' : '🏅 Ranked Ladder'}</h3>${LG ? '<small style="color:#ffd76a">Only Legendary and Mythical Pokémon fight here. Separate points, prizes and leaderboard.</small>' : ''}
+    advPanel(`<div class="rkl">${lgTabs(LG)}<h3>${LG ? '🐉 Legendary Ladder' : '🏅 Ranked Ladder'}</h3>${LG ? '<small style="color:#ffd76a">Only Legendary and Mythical Pokémon fight here. Separate points, prizes and leaderboard.</small>' : ''}
       <div class="card"><small>YOUR RANK</small><div class="big"><span id="rkPlace">${R.def ? (R.place ? '#' + fmt(R.place) : '#—') : '—'}</span> <span style="font-size:15px;color:${T.c}">${R.def ? T.ic + ' ' + T.n : 'Not on the ladder yet'}</span></div>
         ${R.def ? `<div class="bar"><i style="width:${pct}%"></i></div><small>${fmt(R.pts)} pts · ${nx ? fmt(nx.at - R.pts) + ' pts to ' + nx.n : 'top tier reached!'}</small><br><small id="rkTotal">${R.place ? `place ${fmt(R.place)}${R.total >= R.place ? " of " + fmt(R.total) : ""} on the ladder` : ''}</small><br><small>${R.w} W · ${R.l} L${R.streak > 1 ? ' · 🔥 ' + R.streak + ' streak' : ''}</small>`
           : `<p style="margin:6px 0 0;font-size:13px;color:#ccc">Choose your <b>3 defence Pokémon</b>. You start as a Rookie and climb by winning 3 v 3 battles against bots and other players' defence teams. ${RULE()}${LG ? ' (you need 3 different species)' : ''}.</p>`}</div>
@@ -46263,12 +46302,12 @@ function playComic(done) {
       ${R.def ? `<div class="acts"><button class="ab" data-k="def">🛡️ Defence</button><button class="ab" data-k="atk">⚔️ Attack</button></div>` : ''}
       <div class="acts"><button class="ab" data-k="top">🏆 Leaderboard</button><button class="ab" data-k="prize">🎁 Prizes ${claimed}/${total}</button></div>
       ${R.def ? '<div class="acts"><button class="ab" data-k="hist">📜 Battle History</button></div>' : ''}
-      <div class="acts"><button class="ab" data-k="mode" style="background:linear-gradient(135deg,#7c3aed,#f59e0b);color:#fff">${LG ? '🏅 Switch to Normal Ladder' : '🐉 Switch to Legendary Ladder'}</button></div>
       <div class="acts"><button class="ab" data-k="x">Back</button></div></div>`,
       B => { B.onclick = e => { const t = e.target.closest('[data-k]'); if (!t) return; SFX.click(); const k = t.dataset.k;
-        if (k === 'mode') { setLG(!LG); try { advSave(); } catch (e2) {} return app(); }
+        if (lgPick(k, LG)) return app();
         if (k === 'x') back(); else if (k === 'def' || k === 'atk') picker(k); else if (k === 'find') preview(); else if (k === 'top') board(); else if (k === 'prize') prizes(); else if (k === 'hist') histPanel(); }; });
-    if (R.dirty && R.def) put(); if (R.def && Date.now() - (R.pt || 0) > 20000) refreshPlace(); }
+    { const keep = LG; try { for (const m of [false, true]) { setLG(m); const Q = R_(); if (Q && Q.def && (Q.dirty || Date.now() - (Q.lp || 0) > 120000)) { Q.lp = Date.now(); put(); } } } finally { setLG(keep); } }   /* re-send BOTH ladders' real points: this repairs a board entry that an old hub had overwritten with the other ladder's points (a fall is always accepted) */
+    if (R.def && Date.now() - (R.pt || 0) > 20000) refreshPlace(); }
 
   /* ---------- pick 3 Pokémon ---------- */
   function picker(kind) {
@@ -46316,8 +46355,11 @@ function playComic(done) {
   let CUR = null, LAST_AUTO = true;
   const movesFor = (s, mine) => { let m = (s.set || []).filter(k => MOVES[k]).slice(0, 4); if (m.length < 4) { try { for (const k of (mine ? movesOf(s.id) : advBestSet(s.id))) if (m.length < 4 && MOVES[k] && !m.includes(k)) m.push(k); } catch (e) {} } if (!m.length) m = (ROSTER[s.id].moves || []).slice(0, 4); return m; };
   function begin(opp, auto) {
-    const R = R_(), mineSn = (R.atk && R.atk.length === 3) ? R.atk : R.def; if (!mineSn || mineSn.length !== 3) return toast('Set your teams first');
-    if (mineSn.some(s => !eligible(s.id)) || opp.team.some(s => !eligible(s.id))) return toast(LG ? 'Only Legendary or Mythical Pokémon on the Legendary Ladder' : 'No Legendary or Mythical Pokémon in Ranked');
+    const R = R_(), mineSn = (R.atk && R.atk.length === 3) ? R.atk : R.def;
+    const fail = (msg, again) => { toast(msg); try { const a = document.querySelector('.rkl .acts'); if (a && !document.getElementById('rkFail')) { const p = document.createElement('p'); p.id = 'rkFail'; p.className = 'bad'; p.style.cssText = 'margin:8px 0;font-weight:700'; a.parentNode.insertBefore(p, a); } const p = document.getElementById('rkFail'); if (p) p.textContent = '⚠ ' + msg; } catch (e) {} };   /* shown IN the panel: a toast alone looked like "the button does nothing" */
+    if (!mineSn || mineSn.length !== 3) return fail('Set your teams first (Back, then Set Defence / Attack team).');
+    if (mineSn.some(s => !eligible(s.id))) return fail(LG ? 'Your team has a Pokémon that is not Legendary or Mythical. Go Back and pick your Legendary Ladder teams again.' : 'Your team has a Legendary or Mythical Pokémon. Go Back and pick your Ranked teams again.');
+    if (opp.team.some(s => !eligible(s.id))) return fail('That opponent is not valid for this ladder. Tap "Another opponent".');
     const you = mineSn.map(s => s.id), them = opp.team.map(s => s.id); LAST_AUTO = !!auto;
     CUR = { opp, mine:{}, theirs:{}, lg:LG }; mineSn.forEach(s => CUR.mine[s.id] = toObj(s)); opp.team.forEach(s => CUR.theirs[s.id] = toObj(s));
     R.pend = { rank:opp.rank, name:opp.name, kind:opp.kind, pid:opp.pid || '', t:Date.now() };   /* cleared when the match ends; if it never does, it counts as a loss */
@@ -46365,13 +46407,13 @@ function playComic(done) {
 
   /* ---------- leaderboard ---------- */
   function board() {
-    const R = R_(), draw = body => advPanel(`<div class="rkl"><h3>🏆 ${LG ? 'Legendary ' : 'Ranked '}Leaderboard</h3>${body}<div class="acts"><button class="ab go" data-k="x">Back</button></div></div>`, B => { B.onclick = e => { if (e.target.closest('[data-k]')) { SFX.click(); app(); } }; });
+    const R = R_(), lg0 = LG, my = (board.tok = (board.tok || 0) + 1), draw = body => advPanel(`<div class="rkl">${lgTabs(lg0)}<h3>🏆 ${lg0 ? 'Legendary ' : 'Ranked '}Leaderboard</h3>${body}<div class="acts"><button class="ab go" data-k="x">Back</button></div></div>`, B => { B.onclick = e => { const t = e.target.closest('[data-k]'); if (!t) return; SFX.click(); const k = t.dataset.k; if (k === 'lgN' || k === 'lgL') { if (lgPick(k, lg0)) return board(); return; } app(); }; });
     draw('<p style="color:#aaa;font-size:13px">Loading…</p>');
-    (async () => { try { if (R.dirty && R.def) await put(); const d = await call(`/ladder/top?pid=${encodeURIComponent(me())}`); if (!ADV.panel) return; const rows = d.rows || []; if (d.mine) { R.place = d.mine.n | 0; R.total = d.total | 0; R.pt = Date.now(); }
+    (async () => { try { if (R.dirty && R.def) await put(); const d = await call(`/ladder/top?pid=${encodeURIComponent(me())}`); if (!ADV.panel || board.tok !== my || LG !== lg0) return; const rows = d.rows || []; if (d.mine) { R.place = d.mine.n | 0; R.total = d.total | 0; R.pt = Date.now(); }
       draw((rows.length ? rows.map((x, i) => { const r = rankOf(x.pts), T = TIERS[tierIdx(r)]; return `<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:9px;margin:3px 0;background:${x.me ? '#3b82f633' : '#ffffff0d'}"><b style="width:30px;text-align:right;color:${i < 3 ? ['#ffd54a', '#d6dbe4', '#e0965a'][i] : '#aaa'}">${i + 1}</b>${rkFace(x.av, x.hero, 32, i < 3 ? ['#ffd54a', '#d6dbe4', '#e0965a'][i] : null, x.name)}<span style="flex:1;font-weight:700;min-width:0;overflow-wrap:anywhere">${rkVip(x.vip)}${esc(x.name || 'Trainer')}${rkYou(x.me)}${rkTi(x.ti)}<br><small style="color:${T.c}">${T.ic} ${T.n}</small></span><span style="text-align:right"><b>${fmt(x.pts)}</b><br><small>pts</small></span></div>`; }).join('') : '<p style="color:#aaa">Nobody is on the ladder yet — be the first!</p>')
         + (d.mine ? `<p style="margin:10px 0 0;font-size:13px">You: <b>#${fmt(d.mine.n)}</b> of ${fmt(d.total)} players · ${fmt(d.mine.pts)} pts</p>` : `<p style="margin:10px 0 0;font-size:13px;color:#aaa">${R.def ? 'Your defence team is not on the board yet.' : 'Set a defence team to join the ladder.'}</p>`)
         + '<p style="font-size:11px;color:#8a90a6;margin:8px 0 0">Your Rank is your real place among everyone on the ladder. Points decide the tier.</p>'); }
-    catch (e) { if (ADV.panel) draw('<p style="color:#f99;font-size:13px">Couldn\'t reach the ladder right now. Check your connection.</p>'); } })(); }
+    catch (e) { if (ADV.panel && board.tok === my) draw(e && e.old ? '<p style="color:#ffb86b;font-size:13px">The server has not been updated for the Legendary Ladder yet, so its board is switched off. Your points are safe.</p>' : '<p style="color:#f99;font-size:13px">Couldn\'t reach the ladder right now. Check your connection.</p>'); } })(); }
 
   /* ---------- battle history: my fights (with the points change) + who fought my defence team while I was away ---------- */
   function histPanel() {
@@ -46681,6 +46723,10 @@ function playComic(done) {
   body.axd .plate .bar.bu{height:6px!important}
   body.axd #axTimer{top:0!important;width:126px;min-height:74px;justify-content:center}
   body.axd #axTimer b{font-size:40px!important;border-radius:10px}
+  /* the info text sits BELOW the pause / sound / emote / camera buttons (y 50-102), not on top of them */
+  body.axd #axTimer small{margin-top:54px!important;font-size:10px!important;text-align:center;white-space:nowrap}
+  body.axd #axCamBtn{top:84px!important}
+  @media (max-height:460px){ body.axd #axTimer .axRl{display:none} }
   .axc{display:block;text-align:left;padding:8px;border-radius:12px;border:2px solid #ffffff22;background:#ffffff0d;color:#fff;cursor:pointer;font:inherit}
   .axc.sel{border-color:#ffd54a;background:#ffd54a22}
   .axc img{width:56px;height:56px;object-fit:contain;float:left;margin-right:8px}
@@ -46702,7 +46748,7 @@ function playComic(done) {
   setInterval(() => {
     if (!ST.on) return;
     const t = Math.max(0, Math.ceil(game.timeLeft || 0)), e = document.getElementById('axTime'); if (e) { e.textContent = t; e.classList.toggle('low', t <= 10); }
-    const r = document.getElementById('axRound'); if (r) { r.innerHTML = `FIGHT ${Math.min(3, ST.i + 1)}/3 · ${fmt(ST.score)}<br>ONE ROUND · TEAM KO`; }
+    const r = document.getElementById('axRound'); if (r) { r.innerHTML = `FIGHT ${Math.min(3, ST.i + 1)}/3 · ${fmt(ST.score)}<br class="axRl"><span class="axRl">ONE ROUND · TEAM KO</span>`; }
   }, 200);
 
   /* ---------- input: a fighting game uses only left / right / up / down ---------- */
@@ -48324,7 +48370,7 @@ function playComic(done) {
   const S = { scr:'main', sel:0, tab:'h', rotom:false, from:'city' };
 
   const typeChips = id => ROSTER[id].types.map(t => `<span style="color:${(typeof TYPE_COLOR !== 'undefined' && TYPE_COLOR[t]) || '#ccc'}">●</span>${t}`).join(' ');
-  const art = id => { let u = ''; try { u = portraitURL(id); } catch (e) {} let f = ''; try { f = iconURL(id); } catch (e) {} const low = { venusaur:-30 }[id];   /* squat Pokémon whose face sits low: slide the picture up so the face shows */
+  const art = id => { let u = ''; try { u = portraitURL(id); } catch (e) {} let f = ''; try { f = iconURL(id); } catch (e) {} const low = 0;   /* squat Pokémon whose face sits low: slide the picture up so the face shows */
     return `<img src="${esc(u || f)}" alt=""${low ? ` style="margin-top:${low}%"` : ''} onerror="this.onerror=function(){this.remove()};this.src='${esc(f)}'">`; };
   function card(k, o) {
     o = o || {}; const cls = (o.sm ? ' sm' : '') + (o.xs ? ' xs' : '') + (o.sel ? ' sel' : '') + (o.dim ? ' dim' : '');
@@ -48875,7 +48921,7 @@ function playComic(done) {
   #axo .st{text-align:center;opacity:.85;margin:6px 0}#axo .ok{color:#7be0a4}#axo .bad{color:#ff7a7a}`;
   document.head.appendChild(css);
   const ov = document.createElement('div'); ov.id = 'axo'; document.body.appendChild(ov);
-  const S = { scr:'menu', role:null, code:'', peer:null, conn:null, me:null, them:null, rdyMe:false, rdyThem:false, msg:'', started:false, seed:0 };
+  const S = { scr:'menu', role:null, code:'', peer:null, conn:null, me:null, them:null, rdyMe:false, rdyThem:false, msg:'', started:false, seed:0, pub:false, slot:0, tok:0, pt:0 };
   const myName = () => String((window.prof && prof.name) || 'Trainer').slice(0, 16);
   const mkCode = () => { const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 5; i++) c += L[Math.floor(Math.random() * L.length)]; return c; };
   /* ---- deck pack / check ---- */
@@ -48890,12 +48936,13 @@ function playComic(done) {
       return { heroes:hs, support:sp };
     } catch (e) { return null; } }
   /* ---- connection ---- */
-  function teardown(keepMsg) { try { if (S.conn) S.conn.close(); } catch (e) {} try { if (S.peer) S.peer.destroy(); } catch (e) {} S.conn = S.peer = null; S.them = null; S.rdyMe = S.rdyThem = false; S.started = false; S.role = null; S.code = ''; if (!keepMsg) S.msg = ''; window.axoSession = null; }
+  function teardown(keepMsg) { S.tok++; S.pub = false; S.slot = 0; try { clearInterval(S.pt); } catch (e) {} S.pt = 0; S._qres = null; try { if (S.conn) S.conn.close(); } catch (e) {} try { if (S.peer) S.peer.destroy(); } catch (e) {} S.conn = S.peer = null; S.them = null; S.rdyMe = S.rdyThem = false; S.started = false; S.role = null; S.code = ''; if (!keepMsg) S.msg = ''; window.axoSession = null; }
   const send = m => { try { if (S.conn && S.conn.open) S.conn.send(m); } catch (e) {} };
   function hello() { send({ t:'hello', v:1, name:myName(), deck:S.me }); }
   function onData(m) {
     if (!m || typeof m !== 'object') return;
     if (window.axoRoute && window.axoRoute(m, S.started)) return;   /* the fight itself (step 2) */
+    if (S._qres && (m.t === 'hello' || m.t === 'reject')) { const q = S._qres; S._qres = null; q(m.t === 'hello' ? 'ok' : 'no'); if (m.t === 'reject') return; }
     if (m.t === 'hello') { const d = cleanDeck(m.deck); if (!d) { send({ t:'reject', why:'Your deck is not valid' }); S.msg = 'The other player\'s deck is not valid'; S.them = null; return render(); }
       S.them = { name:String(m.name || 'Rival').slice(0, 16), deck:d }; S.scr = 'lobby'; S.msg = ''; S.rdyMe = S.rdyThem = false; if (S.role === 'host') hello(); return render(); }
     if (m.t === 'reject') { S.msg = String(m.why || 'Rejected').slice(0, 60); S.rdyMe = false; return render(); }
@@ -48917,8 +48964,9 @@ function playComic(done) {
       S.peer = p;
       p.on('open', () => { S.code = code; S.msg = ''; render(); });
       p.on('error', e => { if (e && e.type === 'unavailable-id' && tries++ < 5) { try { p.destroy(); } catch (er) {} return open(); } S.msg = 'Online error: ' + ((e && e.type) || 'unknown'); render(); });
-      p.on('connection', c => { if (S.conn && S.conn.open) { try { c.on('open', () => { c.send({ t:'reject', why:'Room is full' }); setTimeout(() => c.close(), 200); }); } catch (er) {} return; } wire(c); }); };
+      p.on('connection', onConn); };
     open(); }
+  function onConn(c) { if (S.conn && S.conn.open) { try { c.on('open', () => { c.send({ t:'reject', why:'Room is full' }); setTimeout(() => c.close(), 200); }); } catch (er) {} return; } wire(c); }
   async function join(code) {
     code = String(code || '').trim().toUpperCase(); if (!/^[A-Z0-9]{5}$/.test(code)) { S.msg = 'Enter the 5-letter code'; return render(); }
     S.me = myDeck(); if (!S.me || S.me.heroes.length < 3) { S.msg = 'Your deck needs 3 hero cards'; return render(); }
@@ -48930,6 +48978,62 @@ function playComic(done) {
     p.on('error', e => fail(e && e.type === 'peer-unavailable' ? 'No room with that code' : 'Online error: ' + ((e && e.type) || 'unknown')));
     p.on('open', () => { const c = p.connect('axdo-' + code.toLowerCase(), { reliable:true }); wire(c); c.on('open', () => { done = true; }); });
     setTimeout(() => { if (!done && S.scr === 'joining') fail('No answer from that room'); }, 15000); }
+  /* ---- PUBLIC LOBBY (no code needed): fixed room slots axdo-pub1..8. A host takes the lowest free slot and waits; a searcher dials the slots in order.
+        A waiting host in slot N also keeps scanning slots 1..N-1 and joins the first waiting room it finds, so two people who start at the same time always meet. ---- */
+  const NSLOT = 8, slotId = i => 'axdo-pub' + i;
+  const rmL = (p, ev, fn) => { try { (p.removeListener || p.off).call(p, ev, fn); } catch (e) {} };
+  function probe(gp, slot, ms) { return new Promise(res => { let done = false, c = null, t = 0;
+      const fin = v => { if (done) return; done = true; clearTimeout(t); rmL(gp, 'error', onErr); if (!v && c) { try { c.close(); } catch (e) {} } res(v ? c : null); };
+      const onErr = e => { if (e && e.type === 'peer-unavailable') fin(null); };
+      gp.on('error', onErr); try { c = gp.connect(slotId(slot), { reliable:true }); } catch (e) { return fin(null); }
+      c.on('open', () => fin(c)); c.on('error', () => fin(null)); t = setTimeout(() => fin(null), ms); }); }
+  /* dial slots in order; resolves {c, hm} when a room accepted us (it sent its hello), else null */
+  async function dial(gp, from, to, my) {
+    for (let i = from; i <= to; i++) { if (S.tok !== my) return null;
+      const c = await probe(gp, i, 4500); if (S.tok !== my) { try { c && c.close(); } catch (e) {} return null; } if (!c) continue;
+      const r = await new Promise(res => { let done = false; const fin = v => { if (done) return; done = true; clearTimeout(t); rmL(c, 'data', onD); res(v); };
+        const onD = m => { if (m && m.t === 'hello') { c.send({ t:'hello', v:1, name:myName(), deck:S.me }); fin(m); } else if (m && m.t === 'reject') fin(null); };
+        c.on('data', onD); const t = setTimeout(() => fin(null), 3500); });
+      if (r) return { c, hm:r };
+      try { c.close(); } catch (e) {} }
+    return null; }
+  function adopt(gp, got) { S.conn = null; S.role = 'guest'; S.pub = true; S.code = 'PUBLIC'; S.peer = gp; S.scr = 'joining'; wire(got.c); S.conn = got.c; onData(got.hm); }
+  const peerOpen = p => new Promise((res, rej) => { p.on('open', () => res()); p.on('error', e => rej(e)); });
+  async function quick() {
+    S.me = myDeck(); if (!S.me || S.me.heroes.length < 3) { S.msg = 'Your deck needs 3 hero cards'; return render(); }
+    teardown(); const my = S.tok; S.role = 'guest'; S.pub = true; S.code = 'PUBLIC'; S.scr = 'joining'; S.msg = ''; render();
+    try { await loadPeer(); } catch (e) { teardown(); S.msg = 'Could not load the online module. Check your connection.'; S.scr = 'menu'; return render(); }
+    if (S.tok !== my) return; let gp; try { gp = new Peer(undefined, peerOpts()); await peerOpen(gp); } catch (e) { teardown(); S.msg = 'Could not connect'; S.scr = 'menu'; return render(); }
+    if (S.tok !== my) { try { gp.destroy(); } catch (e) {} return; } S.peer = gp;
+    const got = await dial(gp, 1, NSLOT, my); if (S.tok !== my) return;
+    if (got) return adopt(gp, got);
+    try { gp.destroy(); } catch (e) {} S.peer = null; hostPub(); }
+  async function hostPub() {
+    S.me = myDeck(); if (!S.me || S.me.heroes.length < 3) { S.msg = 'Your deck needs 3 hero cards'; return render(); }
+    teardown(true); const my = S.tok; S.role = 'host'; S.pub = true; S.scr = 'wait'; S.code = ''; S.msg = ''; render();
+    try { await loadPeer(); } catch (e) { teardown(); S.msg = 'Could not load the online module. Check your connection.'; S.scr = 'menu'; return render(); }
+    let slot = 1; const open = () => { if (S.tok !== my) return;
+      if (slot > NSLOT) { teardown(); S.msg = 'The public lobby is full, try again in a minute'; S.scr = 'menu'; return render(); }
+      let p; try { p = new Peer(slotId(slot), peerOpts()); } catch (e) { teardown(); S.msg = 'Could not open a room'; S.scr = 'menu'; return render(); }
+      S.peer = p; const mine = slot;
+      p.on('open', () => { if (S.tok !== my) return; S.slot = mine; S.code = 'PUBLIC'; render(); S.pt = setInterval(scan, 7000); });
+      p.on('error', e => { if (S.tok !== my) return; if (e && e.type === 'unavailable-id') { try { p.destroy(); } catch (er) {} slot++; return open(); } S.msg = 'Online error: ' + ((e && e.type) || 'unknown'); render(); });
+      p.on('connection', onConn); };
+    open();
+    async function scan() { if (S.tok !== my || S.them || (S.conn && S.conn.open) || S.scanning || S.slot <= 1 || S.started) return; S.scanning = true;
+      let gp = null; try { gp = new Peer(undefined, peerOpts()); await peerOpen(gp); if (S.tok !== my || S.them || (S.conn && S.conn.open)) throw 0;
+        const got = await dial(gp, 1, S.slot - 1, my); if (S.tok !== my) throw 0;
+        if (got) { const hp = S.peer; S.peer = null; S.conn = null; clearInterval(S.pt); S.pt = 0; try { hp.destroy(); } catch (e) {} S.tok++; adopt(gp, got); gp = null; } }
+      catch (e) {} finally { S.scanning = false; if (gp) { try { gp.destroy(); } catch (e) {} } } } }
+  /* ---- copy / share / paste ---- */
+  const inviteLink = () => location.origin + location.pathname + '?axo=' + S.code, inviteMsg = () => 'Join my Extreme Duel Arcade fight! Room code: ' + S.code + '  ' + inviteLink();
+  function copyText(t) { const fb = () => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.focus(); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); };
+    try { if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t).catch(fb).then(() => { try { toast('Copied'); } catch (e) {} }); } catch (e) {} fb(); try { toast('Copied'); } catch (e) {} }
+  const AL = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  function normCode(t) { t = String(t || ''); let m = t.match(/[?&#]axo=([A-Za-z0-9]{5})/i) || t.match(/code[:\s]+([A-Za-z0-9]{5})\b/i); if (m) return m[1].toUpperCase();
+    const w = (t.match(/\b[A-Za-z0-9]{5}\b/g) || []).map(x => x.toUpperCase()); const g = w.find(x => [...x].every(ch => AL.includes(ch))); if (g) return g; if (w.length) return w[0];
+    return t.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 5); }
+  function setBox(v) { S._code = v; const i = ov.querySelector('#axoCode'); if (i) i.value = v; }
   function setReady(v) { if (!S.them) return; S.rdyMe = !!v; send({ t:'ready', r:S.rdyMe }); if (S.role === 'host') maybeStart(); render(); }
   function maybeStart() { if (S.role !== 'host' || S.started || !S.them || !S.rdyMe || !S.rdyThem) return; const seed = (Math.random() * 2147483647) | 0; send({ t:'start', seed }); begin(seed); }
   function begin(seed) { S.started = true; S.seed = seed; S.scr = 'go';
@@ -48942,28 +49046,35 @@ function playComic(done) {
     if (!ov.classList.contains('on')) return;
     const top = t => `<div class="hd"><h2>${t}</h2><button data-o="close">${S.scr === 'menu' ? '✕' : '← Leave'}</button></div>`, msg = S.msg ? `<div class="st bad">${esc(S.msg)}</div>` : '';
     let h = '';
-    if (S.scr === 'menu') h = top('🌐 Arcade Online') + `<div class="box"><div class="st">Play a friend with your own deck (one round, total team KO). One of you hosts, the other joins with the code.</div><div class="row" style="justify-content:center;margin:10px 0"><button class="go" data-o="host">Host a room</button></div><div class="st">or enter a code</div><div class="row" style="justify-content:center"><input id="axoCode" maxlength="5" placeholder="CODE" autocomplete="off" autocapitalize="characters"><button data-o="join">Join</button></div></div>${msg}`;
-    else if (S.scr === 'wait') h = top('🌐 Waiting for a player') + `<div class="box"><div class="st">Tell your friend this code:</div><div class="code">${S.code ? esc(S.code) : '…'}</div><div class="st">${S.code ? 'Waiting for them to join…' : 'Opening the room…'}</div></div>${msg}`;
+    if (S.scr === 'menu') h = top('🌐 Arcade Online') + `<div class="box"><div class="st">Fight anyone online with your own deck (one round, total team KO).</div><div class="row" style="justify-content:center;margin:10px 0"><button class="go" data-o="quick" style="font-size:18px;padding:14px 22px">⚡ Quick Match</button></div><div class="st" style="font-size:12px">Joins a waiting player, or opens a public room and waits until someone joins. Stay on the screen while you wait.</div></div><div class="box"><div class="st">Play with a friend</div><div class="row" style="justify-content:center;margin:8px 0"><button data-o="host">🔒 Create private room</button></div><div class="st">or paste your friend's code / invite</div><div class="row" style="justify-content:center"><input id="axoCode" placeholder="CODE" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button data-o="paste">📋 Paste</button><button class="go" data-o="join">Join</button></div></div>${msg}`;
+    else if (S.scr === 'wait') h = top('🌐 Waiting for a player') + (S.pub ? `<div class="box"><div class="code" style="font-size:26px;letter-spacing:.1em">PUBLIC ROOM</div><div class="st">${S.code ? 'Open to anyone. Waiting for a player to join…<br>Keep this screen open.' : 'Opening the room…'}</div><div class="row" style="justify-content:center;margin-top:8px"><button data-o="host">🔒 Lock it with a code instead</button></div></div>` : `<div class="box"><div class="st">Send this code to your friend:</div><div class="code">${S.code ? esc(S.code) : '…'}</div><div class="row" style="justify-content:center;margin:8px 0"><button class="go" data-o="cpcode"${S.code ? '' : ' disabled'}>📋 Copy code</button><button data-o="cpinv"${S.code ? '' : ' disabled'}>🔗 Copy invite</button>${navigator.share ? '<button data-o="share"' + (S.code ? '' : ' disabled') + '>📤 Share</button>' : ''}</div><div class="st">${S.code ? 'Waiting for them to join… keep this screen open (leaving closes the room).' : 'Opening the room…'}</div><div class="row" style="justify-content:center"><button data-o="pubmode">🌐 Make it public instead</button></div></div>`) + msg;
     else if (S.scr === 'joining') h = top('🌐 Joining ' + esc(S.code)) + `<div class="st">Connecting…</div>${msg}`;
     else if (S.scr === 'lobby' || S.scr === 'go') {
       const go = S.scr === 'go', t = S.them || { name:'Rival' };
-      h = top('🌐 ' + (go ? 'Both ready!' : 'Room ' + esc(S.code))) + `<div class="cols"><div class="box"><div class="lbl">${esc(myName())} (you) ${S.rdyMe ? '<span class="ok">✔ ready</span>' : ''}</div>${deckHTML(S.me)}</div><div class="box"><div class="lbl">${esc(t.name)} ${S.rdyThem ? '<span class="ok">✔ ready</span>' : ''}</div>${deckHTML(S.them && S.them.deck)}</div></div>` +
+      h = top('🌐 ' + (go ? 'Both ready!' : S.pub ? 'Public room' : 'Room ' + esc(S.code))) + `<div class="cols"><div class="box"><div class="lbl">${esc(myName())} (you) ${S.rdyMe ? '<span class="ok">✔ ready</span>' : ''}</div>${deckHTML(S.me)}</div><div class="box"><div class="lbl">${esc(t.name)} ${S.rdyThem ? '<span class="ok">✔ ready</span>' : ''}</div>${deckHTML(S.them && S.them.deck)}</div></div>` +
         (go ? `<div class="box st"><b>Starting the fight…</b> (1 vs 1 with the first hero of each deck)</div>` : `<div class="row" style="justify-content:center"><button class="${S.rdyMe ? 'on' : 'go'}" data-o="ready">${S.rdyMe ? 'Cancel ready' : '✔ Ready'}</button></div><div class="st">${S.rdyMe && !S.rdyThem ? 'Waiting for the other player…' : 'Both players press Ready to start'}</div>`) + msg;
     }
     ov.innerHTML = h; const i = ov.querySelector('#axoCode'); if (i && S._code) i.value = S._code; }
   function openUI() { if (!A()) return; try { document.getElementById('axc').classList.remove('on'); } catch (e) {} S.scr = 'menu'; S.msg = ''; ov.classList.add('on'); render(); }
   function closeUI() { teardown(); ov.classList.remove('on'); try { if (window.axcOpen) window.axcOpen('main'); } catch (e) {} }
-  ov.addEventListener('input', e => { if (e.target.id === 'axoCode') S._code = e.target.value; });
+  ov.addEventListener('input', e => { if (e.target.id === 'axoCode') { const v = e.target.value; if (v.length > 5 || /[^A-Za-z0-9]/.test(v)) { const n = normCode(v); e.target.value = n; S._code = n; } else S._code = v; } });
+  ov.addEventListener('paste', e => { if (e.target.id === 'axoCode') { try { const t = (e.clipboardData || window.clipboardData).getData('text'); e.preventDefault(); setBox(normCode(t)); } catch (er) {} } });
   ov.addEventListener('click', e => { const b = e.target.closest('[data-o]'); if (!b) return; const a = b.dataset.o; try { SFX.click(); } catch (er) {}
     if (a === 'close') { if (S.conn) send({ t:'bye' }); return closeUI(); }
-    if (a === 'host') return host(); if (a === 'join') { const i = ov.querySelector('#axoCode'); return join(i ? i.value : S._code); } if (a === 'ready') return setReady(!S.rdyMe); });
+    if (a === 'host') return host(); if (a === 'quick') return quick(); if (a === 'pubmode') return hostPub();
+    if (a === 'cpcode') return copyText(S.code); if (a === 'cpinv') return copyText(inviteMsg());
+    if (a === 'share') { try { return navigator.share({ title:'Extreme Duel Arcade', text:'Join my Arcade fight! Room code: ' + S.code, url:inviteLink() }).catch(() => {}); } catch (er) { return; } }
+    if (a === 'paste') { try { return navigator.clipboard.readText().then(t => setBox(normCode(t))).catch(() => { try { toast('Long-press the box and choose Paste'); } catch (er) {} const i = ov.querySelector('#axoCode'); if (i) i.focus(); }); } catch (er) { return; } }
+    if (a === 'join') { const i = ov.querySelector('#axoCode'); return join(normCode(i ? i.value : S._code)); } if (a === 'ready') return setReady(!S.rdyMe); });
   /* the Online button on the Arcade menu (next to FIGHT) */
   const axc = document.getElementById('axc');
   if (axc) { const add = () => { const f = axc.querySelector('[data-a="fight"]'); if (f && !axc.querySelector('[data-a="online"]')) { const b = document.createElement('button'); b.className = 'go'; b.dataset.a = 'online'; b.textContent = '🌐 Online'; b.style.marginTop = '6px'; f.insertAdjacentElement('afterend', b); } };
     new MutationObserver(add).observe(axc, { childList:true }); axc.addEventListener('click', e => { const b = e.target.closest('[data-a="online"]'); if (b) { e.stopPropagation(); e.preventDefault(); openUI(); } }, true); add(); }
   window.axoAfter = function () { S.started = false; S.rdyMe = S.rdyThem = false; window.axoSession = null; if (S.conn && S.conn.open && S.them) { S.scr = 'lobby'; S.msg = ''; } else { S.scr = 'menu'; S.msg = 'The other player left'; } ov.classList.add('on'); render(); };
   window.axoLeave = function () { try { if (S.conn) send({ t:'bye' }); } catch (e) {} teardown(); ov.classList.remove('on'); };
-  window.__axoTest = { S, cleanDeck, onData, render, openUI };
+  window.__axoTest = { S, cleanDeck, onData, render, openUI, normCode, quick, hostPub };
+  /* ?axo=CODE invite link: open the online screen and join */
+  try { const q = new URLSearchParams(location.search).get('axo'); if (q && /^[A-Za-z0-9]{5}$/.test(q)) { let n = 0; const iv = setInterval(() => { if (A() && myDeck()) { clearInterval(iv); try { history.replaceState(null, '', location.pathname); } catch (e) {} openUI(); S._code = q.toUpperCase(); join(q); } else if (++n > 40) clearInterval(iv); }, 1000); } } catch (e) {}
 })();
 </script>
 <script id="arcade-cardtpl">
@@ -50808,6 +50919,8 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
   setInterval(() => { try { const on = inArcade() && document.body.classList.contains('in-battle') && (game.mode === 'battle' || game.mode === 'over' || !!game.player); b.classList.toggle('vis', !!on); if (!on) return;
       const bu = document.getElementById('arcBurst'), pd = document.getElementById('axPad'), br = bu && bu.getBoundingClientRect(), pr = pd && pd.getBoundingClientRect(), sz = Math.round(64 * Math.min(1.2, Math.max(0.7, parseFloat(getComputedStyle(document.body).getPropertyValue('--arcSp')) || 1)));
       let l, t; if (br && br.width > 0) { l = br.right + 10; t = br.top + (br.height - sz) / 2; } else if (pr && pr.width > 0) { l = pr.left + 4; t = pr.top - sz - 10; } else { l = 150; t = innerHeight - 260; }
+      { const sw = document.getElementById('switchBar'), sr = sw && !sw.hidden && sw.getBoundingClientRect();   /* the Switch button is drawn above it: if they would overlap, Charge goes right beside Switch */
+        if (sr && sr.width > 0 && l < sr.right + 6 && l + sz > sr.left - 6 && t < sr.bottom + 6 && t + sz > sr.top - 6) { l = sr.right + 8; t = sr.top + (sr.height - sz) / 2; } }
       l = Math.max(4, Math.min(innerWidth - sz - 4, l)); t = Math.max(4, Math.min(innerHeight - sz - 4, t));
       b.style.cssText = 'left:' + l + 'px!important;top:' + t + 'px!important;bottom:auto!important;width:' + sz + 'px!important;height:' + sz + 'px!important'; } catch (e) {} }, 200);
   const set = v => { CH.held = v; b.classList.toggle('on', v); };
@@ -50822,6 +50935,37 @@ Object.assign(ADV_GEM_ICON, {"mega:swampert:m": "data:image/png;base64,iVBORw0KG
           const E = window.axEnergy; if (E && E.get(P) < 4) { E.add(P, CH_RATE * dt); CH.fx -= dt; if (CH.fx <= 0) { CH.fx = 0.3; try { auraFx(P, '#ffd23f', 0.45, 2.0); } catch (e) {} } } else { CH.fx -= dt; if (CH.fx <= 0) { CH.fx = 0.4; try { auraFx(P, (TYPE_COLOR[(P.types || [])[0]] || '#ffd23f'), 0.5, 2.2); } catch (e) {} } } } }
       catch (e) {}
       return inp; }; w.__chg = 1; window.readPlayerInput = w; } }
+})();
+</script>
+<script id="arcade-cardfull">
+/* ===== ARCADE CARDS: the Pokémon art shows the WHOLE body (nothing cut off) and fills the picture window of the card.
+   The official artwork has a lot of empty space around the Pokémon, so each picture is trimmed to the Pokémon's real outline (once, cached) and fitted into the window.
+   Behind it the same picture is blown up and blurred so the window is filled edge to edge. If a picture cannot be trimmed it is still shown whole. ===== */
+(function () {
+  if (window.__axcFull) return; window.__axcFull = 1;
+  const css = document.createElement('style'); css.textContent = `
+  .axc3.t .art.hr{align-items:center!important;justify-content:center!important;overflow:hidden;position:relative;background:radial-gradient(circle at 50% 62%,color-mix(in srgb,var(--rc,#888) 38%,#0b1020),#0b1020 82%)}
+  .axc3.t .art.hr::before{content:"";position:absolute;inset:-10%;background:var(--aimg,none) center/cover no-repeat;filter:blur(5px) saturate(1.25) brightness(.5);opacity:.9;z-index:0}
+  .axc3.t .art.hr img{position:relative;z-index:1;flex:none!important;width:96%!important;height:96%!important;max-width:none!important;max-height:none!important;aspect-ratio:auto!important;object-fit:contain!important;margin:0!important;image-rendering:auto!important;filter:drop-shadow(0 3px 4px #000c)!important}`;
+  document.head.appendChild(css);
+  const CACHE = new Map();
+  function trim(url) {
+    if (CACHE.has(url)) return CACHE.get(url);
+    const p = new Promise(res => { const im = new Image(); im.crossOrigin = 'anonymous';
+      im.onload = () => { try { const w = im.naturalWidth, h = im.naturalHeight; if (w < 16 || h < 16) return res(null);
+          const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, w, h).data;
+          let x0 = w, y0 = h, x1 = -1, y1 = -1; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 20) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+          if (x1 < 0) return res(null); const cw = x1 - x0 + 1, ch = y1 - y0 + 1, c2 = document.createElement('canvas'); c2.width = cw; c2.height = ch; c2.getContext('2d').drawImage(c, x0, y0, cw, ch, 0, 0, cw, ch); res(c2.toDataURL('image/png')); }
+        catch (e) { res(null); } };
+      im.onerror = () => res(null); im.src = url; });
+    CACHE.set(url, p); return p; }
+  function fix(img) {
+    if (img.dataset.tr) return; const src = img.getAttribute('src') || ''; if (!/official-artwork/.test(src)) return; img.dataset.tr = '1';
+    const art = img.closest('.art'); if (art) art.style.setProperty('--aimg', 'url("' + src + '")');
+    trim(src).then(u => { if (u && img.isConnected) { img.src = u; if (art) art.style.setProperty('--aimg', 'url("' + u + '")'); } }); }
+  const scan = root => { try { (root.querySelectorAll ? root.querySelectorAll('.axc3 .art.hr img:not([data-tr])') : []).forEach(fix); } catch (e) {} };
+  new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType === 1) scan(n.matches && n.matches('img') ? n.parentNode : n); } }).observe(document.body, { childList:true, subtree:true });
+  scan(document);
 })();
 </script>
 <script>try { if ('serviceWorker' in navigator && location.protocol !== 'file:') addEventListener('load', () => { try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch (e) {} }); } catch (e) {}   /* sandboxed previews block navigator.serviceWorker: just skip it */</script>
