@@ -40986,9 +40986,12 @@ function a2Build(m) { A2.m = m; A2.props = []; const mk = () => { const c = docu
 /* ---------- SNOW TOWN ----------
    Tower City's trees and bushes are redrawn as snowy ones and snow falls over the whole city, all the time
    (the original pictures are never touched, so it reverts at once).
-   TO REMOVE: set ADV_SNOW_TOWN to false (or call advSnowTownSet(false) from the console), then reload / re-enter the city. */
+   TO REMOVE EARLIER: set ADV_SNOW_TOWN to false. It ends by itself at ADV_SNOW_END (00:00 1 Jan 2027, UTC+8). To change the day, edit ADV_SNOW_END. */
 const ADV_SNOW_TOWN = true;
-const advSnowTown = m => (window.ADV_SNOW_TOWN !== undefined ? !!window.ADV_SNOW_TOWN : ADV_SNOW_TOWN) && !!m && (m.id === 'mmwipi0mz1' || /^tower city$/i.test(m.name || ''));
+const ADV_SNOW_END = Date.UTC(2026, 11, 31, 16, 0, 0);   /* the snow ENDS at 00:00 on 1 Jan 2027 (Malaysia time, UTC+8): the town is back to normal, same moment as the Jingle Bells music stops */
+const advSnowTown = m => (window.ADV_SNOW_TOWN !== undefined ? !!window.ADV_SNOW_TOWN : (ADV_SNOW_TOWN && Date.now() < ADV_SNOW_END)) && !!m && (m.id === 'mmwipi0mz1' || /^tower city$/i.test(m.name || ''));
+let advSnowWas = null;
+setInterval(() => { try { const on = advSnowTown({ id:'mmwipi0mz1' }); if (advSnowWas === null) { advSnowWas = on; return; } if (on !== advSnowWas) { advSnowWas = on; A2.m = null; A2.props = []; if (typeof a3Build === 'function' && ADV.m && A3.scene) a3Build(ADV.m); ADV_WX.dirty = true; } } catch (e) {} }, 15000);   /* the town changes by itself at the end time, even if the player never leaves it */
 function advSnowTownSet(on) { window.ADV_SNOW_TOWN = !!on; try { A2.m = null; A2.props = []; if (typeof a3Build === 'function' && ADV.m && A3.scene) a3Build(ADV.m); ADV_WX.dirty = true; } catch (e) {} }
 /* roofs: a jagged cap of snow along the top edge of a building, plus patches of snow on the upper roof */
 function advSnowRoof(c) { try {
