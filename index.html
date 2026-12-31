@@ -48921,7 +48921,7 @@ function playComic(done) {
   #axo .st{text-align:center;opacity:.85;margin:6px 0}#axo .ok{color:#7be0a4}#axo .bad{color:#ff7a7a}`;
   document.head.appendChild(css);
   const ov = document.createElement('div'); ov.id = 'axo'; document.body.appendChild(ov);
-  const S = { scr:'menu', role:null, code:'', peer:null, conn:null, me:null, them:null, rdyMe:false, rdyThem:false, msg:'', started:false, seed:0, pub:false, slot:0, tok:0, pt:0 };
+  const S = { scr:'menu', role:null, code:'', peer:null, conn:null, me:null, them:null, rdyMe:false, rdyThem:false, msg:'', started:false, seed:0, pub:false, slot:0, tok:0, pt:0, room:false, chal:false, rooms:null, lt:0 };
   const myName = () => String((window.prof && prof.name) || 'Trainer').slice(0, 16);
   const mkCode = () => { const L = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let c = ''; for (let i = 0; i < 5; i++) c += L[Math.floor(Math.random() * L.length)]; return c; };
   /* ---- deck pack / check ---- */
@@ -48936,7 +48936,7 @@ function playComic(done) {
       return { heroes:hs, support:sp };
     } catch (e) { return null; } }
   /* ---- connection ---- */
-  function teardown(keepMsg) { S.tok++; S.pub = false; S.slot = 0; try { clearInterval(S.pt); } catch (e) {} S.pt = 0; S._qres = null; try { if (S.conn) S.conn.close(); } catch (e) {} try { if (S.peer) S.peer.destroy(); } catch (e) {} S.conn = S.peer = null; S.them = null; S.rdyMe = S.rdyThem = false; S.started = false; S.role = null; S.code = ''; if (!keepMsg) S.msg = ''; window.axoSession = null; }
+  function teardown(keepMsg) { S.tok++; if (S.room) hubCall('/api/axo/close', {}); S.room = false; S.chal = false; try { clearInterval(S.lt); } catch (e) {} S.lt = 0; S.pub = false; S.slot = 0; try { clearInterval(S.pt); } catch (e) {} S.pt = 0; S._qres = null; try { if (S.conn) S.conn.close(); } catch (e) {} try { if (S.peer) S.peer.destroy(); } catch (e) {} S.conn = S.peer = null; S.them = null; S.rdyMe = S.rdyThem = false; S.started = false; S.role = null; S.code = ''; if (!keepMsg) S.msg = ''; window.axoSession = null; }
   const send = m => { try { if (S.conn && S.conn.open) S.conn.send(m); } catch (e) {} };
   function hello() { send({ t:'hello', v:1, name:myName(), deck:S.me }); }
   function onData(m) {
@@ -48944,8 +48944,12 @@ function playComic(done) {
     if (window.axoRoute && window.axoRoute(m, S.started)) return;   /* the fight itself (step 2) */
     if (S._qres && (m.t === 'hello' || m.t === 'reject')) { const q = S._qres; S._qres = null; q(m.t === 'hello' ? 'ok' : 'no'); if (m.t === 'reject') return; }
     if (m.t === 'hello') { const d = cleanDeck(m.deck); if (!d) { send({ t:'reject', why:'Your deck is not valid' }); S.msg = 'The other player\'s deck is not valid'; S.them = null; return render(); }
-      S.them = { name:String(m.name || 'Rival').slice(0, 16), deck:d }; S.scr = 'lobby'; S.msg = ''; S.rdyMe = S.rdyThem = false; if (S.role === 'host') hello(); return render(); }
-    if (m.t === 'reject') { S.msg = String(m.why || 'Rejected').slice(0, 60); S.rdyMe = false; return render(); }
+      S.them = { name:String(m.name || 'Rival').slice(0, 16), deck:d }; S.msg = ''; S.rdyMe = S.rdyThem = false;
+      if (S.role === 'host' && S.room) { S.scr = 'chal'; regRoom(); return render(); }   /* a challenge from the room list: the owner decides (Accept / Decline) */
+      S.scr = 'lobby'; if (S.role === 'host') hello();
+      if (S.role === 'guest' && S.chal) { S.rdyMe = true; send({ t:'ready', r:true }); }   /* the owner accepted: challenging counts as ready */
+      return render(); }
+    if (m.t === 'reject') { if (S.role === 'guest' && S.chal) { const w = String(m.why || 'Declined').slice(0, 60); teardown(true); S.msg = w; S.scr = 'list'; refreshList(); return render(); } S.msg = String(m.why || 'Rejected').slice(0, 60); S.rdyMe = false; return render(); }
     if (m.t === 'ready') { S.rdyThem = !!m.r; if (S.role === 'host') maybeStart(); return render(); }
     if (m.t === 'start' && S.role === 'guest') { if (!S.them || !S.rdyMe) return; return begin(m.seed | 0); }
     if (m.t === 'bye') { S.msg = 'The other player left'; S.them = null; S.rdyMe = S.rdyThem = false; S.started = false; S.scr = S.role === 'host' ? 'wait' : 'menu'; if (S.role === 'guest') teardown(true); return render(); }
@@ -49008,23 +49012,43 @@ function playComic(done) {
     const got = await dial(gp, 1, NSLOT, my); if (S.tok !== my) return;
     if (got) return adopt(gp, got);
     try { gp.destroy(); } catch (e) {} S.peer = null; hostPub(); }
-  async function hostPub() {
+  async function hostPub(room) {
     S.me = myDeck(); if (!S.me || S.me.heroes.length < 3) { S.msg = 'Your deck needs 3 hero cards'; return render(); }
-    teardown(true); const my = S.tok; S.role = 'host'; S.pub = true; S.scr = 'wait'; S.code = ''; S.msg = ''; render();
+    teardown(true); const my = S.tok; S.role = 'host'; S.pub = true; S.room = !!room; S.scr = 'wait'; S.code = ''; S.msg = ''; render();
     try { await loadPeer(); } catch (e) { teardown(); S.msg = 'Could not load the online module. Check your connection.'; S.scr = 'menu'; return render(); }
     let slot = 1; const open = () => { if (S.tok !== my) return;
       if (slot > NSLOT) { teardown(); S.msg = 'The public lobby is full, try again in a minute'; S.scr = 'menu'; return render(); }
       let p; try { p = new Peer(slotId(slot), peerOpts()); } catch (e) { teardown(); S.msg = 'Could not open a room'; S.scr = 'menu'; return render(); }
       S.peer = p; const mine = slot;
-      p.on('open', () => { if (S.tok !== my) return; S.slot = mine; S.code = 'PUBLIC'; render(); S.pt = setInterval(scan, 7000); });
+      p.on('open', () => { if (S.tok !== my) return; S.slot = mine; S.code = 'PUBLIC'; render(); if (S.room) { regRoom(); S.pt = setInterval(regRoom, 15000); } else S.pt = setInterval(scan, 7000); });
       p.on('error', e => { if (S.tok !== my) return; if (e && e.type === 'unavailable-id') { try { p.destroy(); } catch (er) {} slot++; return open(); } S.msg = 'Online error: ' + ((e && e.type) || 'unknown'); render(); });
       p.on('connection', onConn); };
     open();
-    async function scan() { if (S.tok !== my || S.them || (S.conn && S.conn.open) || S.scanning || S.slot <= 1 || S.started) return; S.scanning = true;
+    async function scan() { if (S.room || S.tok !== my || S.them || (S.conn && S.conn.open) || S.scanning || S.slot <= 1 || S.started) return; S.scanning = true;
       let gp = null; try { gp = new Peer(undefined, peerOpts()); await peerOpen(gp); if (S.tok !== my || S.them || (S.conn && S.conn.open)) throw 0;
         const got = await dial(gp, 1, S.slot - 1, my); if (S.tok !== my) throw 0;
         if (got) { const hp = S.peer; S.peer = null; S.conn = null; clearInterval(S.pt); S.pt = 0; try { hp.destroy(); } catch (e) {} S.tok++; adopt(gp, got); gp = null; } }
       catch (e) {} finally { S.scanning = false; if (gp) { try { gp.destroy(); } catch (e) {} } } } }
+  /* ---- OPEN ROOMS (the hub lists who is waiting; the fight itself is still peer to peer) ---- */
+  const hubBase = () => String(ADV_HUB_URL || '').replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '');
+  async function hubCall(path, body) { const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), 7000);
+    try { const pid = advHubPid(), tk = advHubTk(), u = hubBase() + path + (body ? '' : (path.indexOf('?') < 0 ? '?' : '&') + 'pid=' + encodeURIComponent(pid) + '&tk=' + tk);
+      const r = await fetch(u, body ? { method:'POST', body:JSON.stringify(Object.assign({ pid, tk }, body)), signal:ctl.signal, headers:{ 'content-type':'text/plain' } } : { signal:ctl.signal }); if (!r.ok) return null; return await r.json(); }
+    catch (e) { return null; } finally { clearTimeout(tm); } }
+  function regRoom() { if (!S.room || !S.slot || !S.me) return; if (S.them || (S.conn && S.conn.open)) { hubCall('/api/axo/close', {}); return; }   /* a challenge is pending or a fight is on: take the room off the list */
+    hubCall('/api/axo/open', { name:myName(), heroes:S.me.heroes.map(k => String(k).slice(2)), peer:slotId(S.slot) }); }
+  async function refreshList() { const d = await hubCall('/api/axo/list'); if (S.scr !== 'list') return; S.rooms = d && d.ok ? d.rows || [] : 'err'; render(); }
+  function openList() { teardown(); S.scr = 'list'; S.msg = ''; S.rooms = null; render(); refreshList(); S.lt = setInterval(() => { if (S.scr === 'list') refreshList(); else { clearInterval(S.lt); S.lt = 0; } }, 6000); }
+  async function challenge(peerId, name) {
+    S.me = myDeck(); if (!S.me || S.me.heroes.length < 3) { S.msg = 'Your deck needs 3 hero cards'; return render(); } if (!/^axdo-pub[1-8]$/.test(String(peerId))) return;
+    teardown(); S.role = 'guest'; S.chal = true; S.chName = String(name || 'the room owner').slice(0, 16); S.code = 'PUBLIC'; S.scr = 'chwait'; S.msg = ''; render(); const my = S.tok;
+    try { await loadPeer(); } catch (e) { teardown(); S.msg = 'Could not load the online module. Check your connection.'; S.scr = 'menu'; return render(); }
+    if (S.tok !== my) return; let p; try { p = new Peer(undefined, peerOpts()); } catch (e) { teardown(); S.msg = 'Could not connect'; S.scr = 'menu'; return render(); }
+    S.peer = p; let done = false; const fail = t => { if (S.tok !== my) return; teardown(true); S.msg = t; S.scr = 'list'; refreshList(); S.lt = setInterval(() => { if (S.scr === 'list') refreshList(); else { clearInterval(S.lt); S.lt = 0; } }, 6000); render(); };
+    p.on('error', e => { if (!done || (e && e.type === 'peer-unavailable')) fail(e && e.type === 'peer-unavailable' ? 'That room is gone' : 'Online error: ' + ((e && e.type) || 'unknown')); });
+    p.on('open', () => { const c = p.connect(peerId, { reliable:true }); wire(c); c.on('open', () => { done = true; }); });
+    setTimeout(() => { if (!done && S.tok === my && S.scr === 'chwait') fail('No answer from that room'); }, 15000);
+    setTimeout(() => { if (S.tok === my && S.scr === 'chwait') { send({ t:'bye' }); fail('The room owner did not answer'); } }, 60000); }
   /* ---- copy / share / paste ---- */
   const inviteLink = () => location.origin + location.pathname + '?axo=' + S.code, inviteMsg = () => 'Join my Extreme Duel Arcade fight! Room code: ' + S.code + '  ' + inviteLink();
   function copyText(t) { const fb = () => { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0'; document.body.appendChild(ta); ta.focus(); ta.select(); try { document.execCommand('copy'); } catch (e) {} ta.remove(); };
@@ -49046,8 +49070,11 @@ function playComic(done) {
     if (!ov.classList.contains('on')) return;
     const top = t => `<div class="hd"><h2>${t}</h2><button data-o="close">${S.scr === 'menu' ? '✕' : '← Leave'}</button></div>`, msg = S.msg ? `<div class="st bad">${esc(S.msg)}</div>` : '';
     let h = '';
-    if (S.scr === 'menu') h = top('🌐 Arcade Online') + `<div class="box"><div class="st">Fight anyone online with your own deck (one round, total team KO).</div><div class="row" style="justify-content:center;margin:10px 0"><button class="go" data-o="quick" style="font-size:18px;padding:14px 22px">⚡ Quick Match</button></div><div class="st" style="font-size:12px">Joins a waiting player, or opens a public room and waits until someone joins. Stay on the screen while you wait.</div></div><div class="box"><div class="st">Play with a friend</div><div class="row" style="justify-content:center;margin:8px 0"><button data-o="host">🔒 Create private room</button></div><div class="st">or paste your friend's code / invite</div><div class="row" style="justify-content:center"><input id="axoCode" placeholder="CODE" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button data-o="paste">📋 Paste</button><button class="go" data-o="join">Join</button></div></div>${msg}`;
-    else if (S.scr === 'wait') h = top('🌐 Waiting for a player') + (S.pub ? `<div class="box"><div class="code" style="font-size:26px;letter-spacing:.1em">PUBLIC ROOM</div><div class="st">${S.code ? 'Open to anyone. Waiting for a player to join…<br>Keep this screen open.' : 'Opening the room…'}</div><div class="row" style="justify-content:center;margin-top:8px"><button data-o="host">🔒 Lock it with a code instead</button></div></div>` : `<div class="box"><div class="st">Send this code to your friend:</div><div class="code">${S.code ? esc(S.code) : '…'}</div><div class="row" style="justify-content:center;margin:8px 0"><button class="go" data-o="cpcode"${S.code ? '' : ' disabled'}>📋 Copy code</button><button data-o="cpinv"${S.code ? '' : ' disabled'}>🔗 Copy invite</button>${navigator.share ? '<button data-o="share"' + (S.code ? '' : ' disabled') + '>📤 Share</button>' : ''}</div><div class="st">${S.code ? 'Waiting for them to join… keep this screen open (leaving closes the room).' : 'Opening the room…'}</div><div class="row" style="justify-content:center"><button data-o="pubmode">🌐 Make it public instead</button></div></div>`) + msg;
+    if (S.scr === 'menu') h = top('🌐 Arcade Online') + `<div class="box"><div class="st">Fight anyone online with your own deck (one round, total team KO).</div><div class="row" style="justify-content:center;margin:10px 0"><button class="go" data-o="quick" style="font-size:18px;padding:14px 22px">⚡ Quick Match</button></div><div class="st" style="font-size:12px">Joins a waiting player, or opens a public room and waits until someone joins. Stay on the screen while you wait.</div></div><div class="box"><div class="st">Free rooms</div><div class="row" style="justify-content:center;margin:8px 0"><button class="go" data-o="mkroom">🏠 Create room</button><button data-o="rooms">📋 Open rooms</button></div><div class="st" style="font-size:12px">Open a room and wait: other players see it in the list and challenge you, and you accept. Or pick a waiting room and challenge its owner. Winner earns more tokens, loser a few.</div></div><div class="box"><div class="st">Play with a friend</div><div class="row" style="justify-content:center;margin:8px 0"><button data-o="host">🔒 Create private room</button></div><div class="st">or paste your friend's code / invite</div><div class="row" style="justify-content:center"><input id="axoCode" placeholder="CODE" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button data-o="paste">📋 Paste</button><button class="go" data-o="join">Join</button></div></div>${msg}`;
+    else if (S.scr === 'wait') h = top('🌐 Waiting for a player') + (S.pub ? `<div class="box"><div class="code" style="font-size:26px;letter-spacing:.1em">PUBLIC ROOM</div><div class="st">${S.code ? (S.room ? 'Your room is listed in <b>Open rooms</b>. Waiting for a challenger…<br>Keep this screen open (leaving closes the room).' : 'Open to anyone. Waiting for a player to join…<br>Keep this screen open.') : 'Opening the room…'}</div><div class="row" style="justify-content:center;margin-top:8px"><button data-o="host">🔒 Lock it with a code instead</button></div></div>` : `<div class="box"><div class="st">Send this code to your friend:</div><div class="code">${S.code ? esc(S.code) : '…'}</div><div class="row" style="justify-content:center;margin:8px 0"><button class="go" data-o="cpcode"${S.code ? '' : ' disabled'}>📋 Copy code</button><button data-o="cpinv"${S.code ? '' : ' disabled'}>🔗 Copy invite</button>${navigator.share ? '<button data-o="share"' + (S.code ? '' : ' disabled') + '>📤 Share</button>' : ''}</div><div class="st">${S.code ? 'Waiting for them to join… keep this screen open (leaving closes the room).' : 'Opening the room…'}</div><div class="row" style="justify-content:center"><button data-o="pubmode">🌐 Make it public instead</button></div></div>`) + msg;
+    else if (S.scr === 'list') h = top('📋 Open rooms') + `<div class="row" style="justify-content:center;margin-bottom:8px"><button data-o="rooms">⟳ Refresh</button><button class="go" data-o="mkroom">🏠 Create room</button><button data-o="back">← Menu</button></div>` + (S.rooms === 'err' ? '<div class="st bad">Could not reach the server</div>' : S.rooms == null ? '<div class="st">Loading…</div>' : !S.rooms.length ? '<div class="st">No open rooms right now. Create one and wait, or try Quick Match.</div>' : S.rooms.map(r => `<div class="box"><div class="hd" style="margin:0 0 6px"><h2 style="font-size:16px">${esc(r.name)}</h2><button class="go" data-o="chg" data-p="${esc(r.peer)}" data-n="${esc(r.name)}">⚔ Challenge</button></div><div class="row">${(r.heroes || []).map(k => card('h:' + k, 1)).join('')}</div></div>`).join('')) + msg;
+    else if (S.scr === 'chal') h = top('⚔ Challenge!') + `<div class="box"><div class="st"><b>${esc((S.them || { name:'A player' }).name)}</b> challenges you to a fight!</div>${deckHTML(S.them && S.them.deck)}<div class="row" style="justify-content:center;margin-top:10px"><button class="go" data-o="acc">✔ Accept</button><button data-o="dec">✖ Decline</button></div></div>` + msg;
+    else if (S.scr === 'chwait') h = top('⚔ Challenge sent') + `<div class="st">Waiting for <b>${esc(S.chName || 'the room owner')}</b> to accept…</div>` + msg;
     else if (S.scr === 'joining') h = top('🌐 Joining ' + esc(S.code)) + `<div class="st">Connecting…</div>${msg}`;
     else if (S.scr === 'lobby' || S.scr === 'go') {
       const go = S.scr === 'go', t = S.them || { name:'Rival' };
@@ -49061,6 +49088,10 @@ function playComic(done) {
   ov.addEventListener('paste', e => { if (e.target.id === 'axoCode') { try { const t = (e.clipboardData || window.clipboardData).getData('text'); e.preventDefault(); setBox(normCode(t)); } catch (er) {} } });
   ov.addEventListener('click', e => { const b = e.target.closest('[data-o]'); if (!b) return; const a = b.dataset.o; try { SFX.click(); } catch (er) {}
     if (a === 'close') { if (S.conn) send({ t:'bye' }); return closeUI(); }
+    if (a === 'mkroom') return hostPub(true); if (a === 'rooms') return openList(); if (a === 'chg') return challenge(b.dataset.p, b.dataset.n);
+    if (a === 'back') { try { clearInterval(S.lt); } catch (er) {} S.lt = 0; S.scr = 'menu'; S.msg = ''; return render(); }
+    if (a === 'acc') { if (!S.them || !S.conn || S.scr !== 'chal') return; S.scr = 'lobby'; hello(); S.rdyMe = true; send({ t:'ready', r:true }); hubCall('/api/axo/close', {}); maybeStart(); return render(); }
+    if (a === 'dec') { send({ t:'reject', why:'The room owner declined' }); const c0 = S.conn; S.conn = null; S.them = null; S.rdyMe = S.rdyThem = false; S.scr = 'wait'; setTimeout(() => { try { c0 && c0.close(); } catch (er) {} }, 300); regRoom(); return render(); }
     if (a === 'host') return host(); if (a === 'quick') return quick(); if (a === 'pubmode') return hostPub();
     if (a === 'cpcode') return copyText(S.code); if (a === 'cpinv') return copyText(inviteMsg());
     if (a === 'share') { try { return navigator.share({ title:'Extreme Duel Arcade', text:'Join my Arcade fight! Room code: ' + S.code, url:inviteLink() }).catch(() => {}); } catch (er) { return; } }
@@ -49377,7 +49408,7 @@ function playComic(done) {
   function fail(msg) { try { toast('⚠ ' + msg); } catch (e) {} cleanup(); try { if (window.axoAfter) window.axoAfter(); } catch (e) {} }
 
   function run(m) {
-    const F = AF(); if (!F) return; F.began = true; F.live = true;
+    const F = AF(); if (!F) return; F.began = true; F.live = true; F.t0 = Date.now();
     const ov = document.getElementById('axo'); if (ov) ov.classList.remove('on');
     const ST = STt(); ST.on = true; ST.up = false; ST.team = null; ST.rw = 0; ST.ro = 0; ST.axp = ST.axo = undefined; ST.you = F.myId;
     document.body.classList.add('towerNet', 'axd'); ADV.ext = 'axd'; ADV.onMap = false; { const a = document.getElementById('adv'); if (a) a.hidden = true; }
@@ -49405,14 +49436,15 @@ function playComic(done) {
   }
 
   function showEnd(res, why) {
-    game.mode = 'over'; const win = res === 'win', draw = res === 'draw', n = win ? 3 : 1, F = AF(); let g = 0;
-    try { if (!draw && window.axpGrant) g = window.axpGrant(n); } catch (e) {}
+    game.mode = 'over'; const win = res === 'win', draw = res === 'draw', n = win ? 10 : 3, F = AF(); let g = 0, why2 = '';   /* online pay: winner +10 tokens, loser +3 (bot fights: +8 / +3 times the difficulty); at most 10 paid online fights a day, and a fight under 20 s pays nothing */
+    try { if (!draw && window.axpGrant) { const cd = ADV.S.axd && ADV.S.axd.cd, dk = new Date().toDateString(), secs = F && F.t0 ? (Date.now() - F.t0) / 1000 : 99;
+      if (cd) { if (!cd.od || cd.od.d !== dk) cd.od = { d:dk, n:0 }; if (secs < 20) why2 = 'The fight was too short to pay tokens'; else if (cd.od.n >= 10) why2 = 'Daily online reward limit reached (10 fights)'; else { cd.od.n++; g = window.axpGrant(n); try { advSave(); } catch (e) {} } } } } catch (e) {}
     const rival = (F && F.s && F.s.them && F.s.them.name) || 'Rival';
     try { SFX[win ? 'win' : 'deny'] && SFX[win ? 'win' : 'deny'](); } catch (e) {}
     $('#overTitle').textContent = draw ? 'Draw' : win ? (why ? 'You win!' : 'K.O.! You win') : 'K.O.! You lose';
     $('#overText').textContent = why || ('Online fight vs ' + rival);
     setOverButtons([['Back to the room', () => { cleanup(); try { if (window.axoAfter) window.axoAfter(); } catch (e) {} }, 'go'], ['Back to Tower City', () => { cleanup(); try { if (window.axoLeave) window.axoLeave(); } catch (e) {} }]]);
-    $('#overRewards').innerHTML = draw ? '<div class="rm" style="font-size:16px">No tokens for a draw</div>' : `<div class="rm" style="font-size:22px">🪙 +${g} token${g === 1 ? '' : 's'}${g < n ? ' (daily limit reached)' : ''}</div>`;
+    $('#overRewards').innerHTML = draw ? '<div class="rm" style="font-size:16px">No tokens for a draw</div>' : `<div class="rm" style="font-size:22px">🪙 +${g} token${g === 1 ? '' : 's'}${g < n && !why2 ? ' (daily limit reached)' : ''}</div><div class="rm" style="font-size:13px;opacity:.85">${why2 ? why2 : 'Online fights: winner +10, loser +3'}</div>`;
     $('#over').hidden = false; }
 
   function oppLeft() { const F = AF(); if (!F || F.left) return; F.left = true; showEnd('win', 'The other player left the match'); }
