@@ -41843,6 +41843,24 @@ const advLearnList = id => ADV_LEARN[id] || ADV_LEARN[String(id).replace(/(mega[
 (function advLearnFill() { try { for (const id of Object.keys(ADV_LEARN)) { const L = ADV_LEARN[id]; if (!Array.isArray(L)) continue; const have = new Set(L.filter(([, k]) => MOVES[k]).map(([, k]) => k)); if (have.size >= 4) continue;
     const base = ROSTER[id] ? id : String(id).replace(/(mega[xy]?|gmax)$/, ''); let extra = []; try { extra = movesOf(base).filter(k => MOVES[k] && !have.has(k)); } catch (e) {}
     const lv = [30, 45, 60]; let n = 0; for (const k of extra) { if (have.size >= 4) break; L.push([lv[Math.min(n, 2)], k]); have.add(k); n++; } } } catch (e) { console.warn('learn fill', e); } })();
+/* ---- SIGNATURE POKEMON LEARN THEIR WHOLE MOVESET BY LEVEL-UP ----
+   Every Pokémon that has a signature move can learn ALL of its moves by leveling up: its roster moves, its Arcade moves and the signature move itself
+   (before, moves that were not on the level-up list were not allowed at all, e.g. Pikachu's Volt Tackle or Charizard's Blast Burn).
+   Missing normal moves are taught between Lv 20 and 60 (weakest first); the signature move comes last: Lv 55, or Lv 70 for Legendary / Mythical Pokémon. Nothing that is already on a list is changed. */
+window.addEventListener('load', function advLearnComplete() { try {
+  const sg = window.__axIsSig || (k => typeof EPIC !== 'undefined' && EPIC.has(k)), pw = k => (MOVES[k] && MOVES[k].power) || 0; let fixed = 0, added = 0;
+  for (const id of Object.keys(ROSTER)) { const L = ADV_LEARN[id]; if (!Array.isArray(L)) continue;
+    const want = [...new Set([...(movesOf(id) || []), ...((window.ARC_SETS && ARC_SETS[id]) || [])])].filter(k => MOVES[k]);
+    if (!want.some(sg)) continue;   /* only Pokémon that have a signature move */
+    const have = new Set(L.filter(([, k]) => MOVES[k]).map(([, k]) => k)), miss = want.filter(k => !have.has(k)); if (!miss.length) continue;
+    const used = new Set(L.map(e => e[0])), slot = lv => { lv = Math.min(100, lv); while (used.has(lv) && lv < 100) lv++; used.add(lv); return lv; };
+    const plain = miss.filter(k => !sg(k)).sort((a, b) => pw(a) - pw(b)), sigs = miss.filter(sg).sort((a, b) => pw(a) - pw(b)); let n = 0, last = 0;
+    for (const k of plain) { const lv = slot(Math.min(60, 20 + 6 * n++)); L.push([lv, k]); last = Math.max(last, lv); added++; }
+    let sl = Math.max(/^(legendary|mythical)$/.test(ROSTER[id].group) ? 70 : 55, last + 3);
+    for (const k of sigs) { L.push([slot(sl), k]); sl += 5; added++; }
+    L.sort((x, y) => x[0] - y[0]); fixed++; }
+  const prev = window.__advLearnFixed || { pokemon:0, moves:0 }; window.__advLearnFixed = { pokemon:prev.pokemon + fixed, moves:prev.moves + added };   /* (the page-load step can run twice; the 2nd run finds nothing left to add) */
+} catch (e) { console.warn('learn complete', e); } });
 /* the n most recently learned moves of a pool (what the main games give a Pokémon by default) */
 const advLatest = (id, pool, n) => { const at = {}; for (const [l, k] of (advLearnList(id) || [])) if (at[k] == null || l < at[k]) at[k] = l; return pool.slice().sort((a, b) => (at[b] || 0) - (at[a] || 0)).slice(0, n); };
 const advStartSet = id => { const L = advLearnList(id); if (!L) return movesOf(id); const p = advLearnUpTo(id, ADV_START_LV); return p.length ? advLatest(id, [...new Set(p)], 4) : movesOf(id).slice(0, 4); };
@@ -48218,6 +48236,17 @@ function playComic(done) {
   let n = 0; for (const id in ROSTER) { try { const s = build(id); if (s && s.every(Boolean)) { ARC_SETS[id] = s; n++; } } catch (e) { console.warn('arcade-sets', id, e); } }
   window.__axSetsCount = n;
   try { let bad = 0; for (const id in ARC_SETS) { const st = ARC_SETS[id], sg = st.map((k, i) => [k, i]).filter(x => isSig(x[0])); if (sg.length > 1 || sg.some(x => x[1] !== 3) || sg.some(x => !((owners[x[0]] || new Set()).has(id)))) bad++; } window.__axSetsBad = bad; } catch (e) {}
+  /* ---- LEVEL-UP GUARANTEE for every Pok\u00e9mon that has a signature move ----
+     Each of them can learn ALL of its moveset by leveling up in Adventure: its signature move and every move of its roster + Arcade set.
+     Anything missing from the level-up list is added: signature move at Lv 60 (Lv 70 for power 150+), other moves by power: status / weak 25, medium 35, strong 45, very strong 55.
+     (Nothing is removed or moved: only missing moves are added, so existing level-up lists stay as they were.) */
+  try { const isSig2 = window.__axIsSig; let added = 0, mons = 0;
+    for (const id in ROSTER) { const want = [...new Set([...(ROSTER[id].moves || []), ...(ARC_SETS[id] || [])])].filter(k => MOVES[k]); if (!want.some(isSig2)) continue;
+      let L = ADV_LEARN[id]; if (!Array.isArray(L)) { const b = (typeof advLearnList === 'function' && advLearnList(id)) || []; L = ADV_LEARN[id] = b.map(e => e.slice()); }
+      const have = new Set(L.filter(([, k]) => MOVES[k]).map(([, k]) => k)); let n = 0;
+      for (const k of want) { if (have.has(k)) continue; const pwr = MOVES[k].power || 0, lv = isSig2(k) ? (pwr >= 150 ? 70 : 60) : (MOVES[k].cat === 'status' || pwr <= 60 ? 25 : pwr <= 90 ? 35 : pwr <= 110 ? 45 : 55); L.push([lv, k]); have.add(k); n++; }
+      if (n) { L.sort((x, y) => x[0] - y[0]); added += n; mons++; } }
+    window.__axLearnAdded = { mons, added }; } catch (e) { console.warn('arcade-sets learn guarantee', e); }
   /* every fighter in an arcade match gets its own move copies tagged with the slot (the cost comes from the slot) */
   const tag = f => { try { if (f && !f._axSl && f.moves) { f._axSl = 1; f.moves = f.moves.map((m, i) => (m && m.key !== 'struggle') ? Object.assign({}, m, { axSlot:i }) : m); } } catch (e) {} };
   { const _bm = window.beginMatch; if (typeof _bm === 'function' && !_bm.__sl) { const w = function () { const r = _bm.apply(this, arguments); try { if (game.match && game.match.axd) { tag(game.player); tag(game.foe); } } catch (e) { console.warn(e); } return r; }; w.__sl = 1; window.beginMatch = w; } }
